@@ -1,5 +1,5 @@
 """
-MadyDorker v3.0 — Master Configuration
+MadyDorker v4.0.0 — Master Configuration
 
 Full-pipeline config: Dorker → Scanner → Exploiter → Dumper → Reporter
 """
@@ -11,7 +11,7 @@ from typing import List, Dict, Optional
 
 @dataclass
 class DorkerConfig:
-    """Configuration for MadyDorker v3.0."""
+    """Configuration for MadyDorker v4.0.0."""
 
     # =============== TELEGRAM ===============
     # SECURITY: All credentials MUST be set via environment variables.

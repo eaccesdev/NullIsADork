@@ -1,5 +1,5 @@
 """
-MadyDorker v3.2 — Main Pipeline & Telegram Bot
+MadyDorker v4.0.0 — Main Pipeline & Telegram Bot
 
 Unified pipeline: Dorker → Scanner → Exploiter → Dumper → Reporter
 
@@ -47,6 +47,8 @@ Commands:
     /export          — Export all findings to .txt now
     /deepscan <url> — Deep scan a URL (crawl + extract + SQLi)
 """
+
+VERSION = "4.0.0"
 
 import os
 import sys
@@ -4023,7 +4025,7 @@ class MadyDorkerPipeline:
         self.running = True
         self.start_time = datetime.now()
 
-        logger.info("🚀 MadyDorker v3.0 Starting...")
+        logger.info(f"🚀 MadyDorker v{VERSION} Starting...")
 
         # Start proxy manager (load files, health check, background tasks)
         if self.proxy_manager:
@@ -4443,7 +4445,7 @@ class MadyDorkerPipeline:
         # ════════════ TXT EXPORT ════════════
         lines = []
         lines.append("=" * 70)
-        lines.append(f"  MadyDorker v3.22 — Export #{self._export_counter}")
+        lines.append(f"  MadyDorker v{VERSION} — Export #{self._export_counter}")
         lines.append(f"  Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
         lines.append(f"  Uptime: {stats.get('uptime', 'N/A')}")
         lines.append("=" * 70)
@@ -4892,7 +4894,7 @@ def _build_stats_header() -> str:
     stats = p.get_stats()
     running = stats["running"]
     return (
-        f"⚡ <b>MadyDorker v3.16</b>\n"
+        f"⚡ <b>MadyDorker v{VERSION}</b>\n"
         f"<i>Automated Recon &amp; Exploitation</i>\n"
         f"\n"
         f"{'🟢 <b>ACTIVE</b>' if running else '⚫ Idle'}"
@@ -5031,7 +5033,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     logger.info(f"[CMD] /start from user {user.id} (@{user.username}) in chat {update.effective_chat.id} (type={update.effective_chat.type})")
     if not _is_authorized(user.id):
         await update.message.reply_text(
-            "🔒 <b>MadyDorker v3.0 — Registration Required</b>\n\n"
+            f"🔒 <b>MadyDorker v{VERSION} — Registration Required</b>\n\n"
             f"Your User ID: <code>{user.id}</code>\n\n"
             "Use /register to request access.\n"
             "An admin must activate you before you can use the bot.",
@@ -8804,7 +8806,7 @@ def main(config: DorkerConfig = None):
         asyncio.run(pipeline.start())
         return
 
-    logger.info("Starting MadyDorker v3.0 Telegram Bot...")
+    logger.info(f"Starting MadyDorker v{VERSION} Telegram Bot...")
 
     # SIGHUP handler for hot-reload from command line (kill -HUP <pid>)
     def _sighup_handler(signum, frame):
