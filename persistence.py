@@ -740,6 +740,38 @@ class DorkerDB:
             row = conn.execute("SELECT COUNT(*) as cnt FROM seen_domains").fetchone()
             return row["cnt"]
 
+    def prune_seen_domains(self, max_age_hours: int) -> int:
+        """Remove seen_domains older than max_age_hours. Returns number removed."""
+        if max_age_hours <= 0:
+            return 0
+        cutoff = time.time() - (max_age_hours * 3600)
+        with self._lock:
+            conn = self._get_conn()
+            before = conn.execute("SELECT COUNT(*) FROM seen_domains").fetchone()[0]
+            conn.execute("DELETE FROM seen_domains WHERE last_seen < ?", (cutoff,))
+            conn.commit()
+            after = conn.execute("SELECT COUNT(*) FROM seen_domains").fetchone()[0]
+            removed = before - after
+            if removed > 0:
+                logger.info(f"Pruned {removed} stale seen_domains (>{max_age_hours}h old), {after} remaining")
+            return removed
+
+    def prune_failed_urls(self, max_age_hours: int) -> int:
+        """Remove failed_urls records older than max_age_hours. Returns number removed."""
+        if max_age_hours <= 0:
+            return 0
+        cutoff = time.time() - (max_age_hours * 3600)
+        with self._lock:
+            conn = self._get_conn()
+            before = conn.execute("SELECT COUNT(*) FROM failed_urls").fetchone()[0]
+            conn.execute("DELETE FROM failed_urls WHERE last_failed < ?", (cutoff,))
+            conn.commit()
+            after = conn.execute("SELECT COUNT(*) FROM failed_urls").fetchone()[0]
+            removed = before - after
+            if removed > 0:
+                logger.info(f"Pruned {removed} stale failed_urls (>{max_age_hours}h old), {after} remaining")
+            return removed
+
     # ═══════════════ VULNERABLE URLS ═══════════════
 
     def add_vulnerable_url(self, vuln: Dict):

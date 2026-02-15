@@ -296,6 +296,44 @@ class MadyDorkerPipeline:
 
             self.searcher.proxy_manager = self.proxy_manager
 
+        # v4.2: Quick proxy connectivity check at startup
+        self._proxy_healthy = True
+        if self.proxy_manager and self.proxy_manager.has_proxies:
+            import subprocess
+            try:
+                _test_proxy = all_inline[0] if all_inline else None
+                if _test_proxy:
+                    # Parse host:port:user:pass format
+                    _pp = _test_proxy.split(':')
+                    if len(_pp) >= 4:
+                        _proxy_str = f"http://{_pp[2]}:{_pp[3]}@{_pp[0]}:{_pp[1]}"
+                    elif len(_pp) >= 2:
+                        _proxy_str = f"http://{_pp[0]}:{_pp[1]}"
+                    else:
+                        _proxy_str = _test_proxy
+                    _r = subprocess.run(
+                        ['curl', '-s', '-o', '/dev/null', '-w', '%{http_code}',
+                         '-x', _proxy_str, '--connect-timeout', '5',
+                         'https://www.bing.com/search?q=test'],
+                        capture_output=True, text=True, timeout=10
+                    )
+                    _code = _r.stdout.strip()
+                    if _code == '000' or _code == '':
+                        logger.warning(f"⚠️  PROXY UNREACHABLE (HTTP {_code}) — falling back to direct connections")
+                        self._proxy_healthy = False
+                        # Clear proxies so searcher goes direct
+                        self.searcher.proxies = []
+                        self.searcher.proxy_manager = None
+                        self.proxy_manager = None
+                    else:
+                        logger.info(f"✅ Proxy check passed (HTTP {_code})")
+            except Exception as e:
+                logger.warning(f"⚠️  Proxy health check failed: {e} — falling back to direct")
+                self._proxy_healthy = False
+                self.searcher.proxies = []
+                self.searcher.proxy_manager = None
+                self.proxy_manager = None
+
         # v3.3: Payment discovery engine placeholder (initialized after DB setup)
         self.payment_discoverer = None
         self._payment_domains = set()
@@ -865,21 +903,11 @@ class MadyDorkerPipeline:
             if any(domain.startswith(pat) or pat in domain for pat in _cdn_patterns):
                 return True
 
-            # v10d: In cards-only mode, aggressively skip non-injectable URLs
-            # URLs without params AND without dynamic extensions are junk
-            if getattr(self.config, 'cards_only_reporting', False):
-                has_params = bool(parsed.query)
-                _injectable_exts = (
-                    '.php', '.asp', '.aspx', '.jsp', '.jspx', '.cfm',
-                    '.cgi', '.pl', '.do', '.action', '.nsf', '.dll',
-                    '.php3', '.php4', '.php5', '.phtml', '.shtml',
-                    '.jsf', '.faces', '.xhtml', '.scala', '.py',
-                )
-                has_injectable_ext = any(path_lower.endswith(ext) or ext + '?' in (path_lower + '?') for ext in _injectable_exts)
-                # Keep URLs that have params OR have injectable extensions
-                # Skip static pages like .html, .htm, plain paths with no extension
-                if not has_params and not has_injectable_ext:
-                    return True
+            # v10e: In cards-only mode, only skip obviously static file URLs.
+            # The downstream _is_store_relevant() handles store-relevance
+            # filtering, so we don't need aggressive param/ext checks here
+            # (the old check killed ~95% of URLs, causing 8-10 sites/hour).
+            # We still block known-static extensions to avoid wasting time.
 
             # ── Skip URLs where ALL param values look non-injectable ──
             # (e.g. ?utm_source=google&utm_medium=cpc — pure tracking)
@@ -3787,6 +3815,21 @@ class MadyDorkerPipeline:
                 logger.debug("Purged old scan history entries")
             except Exception as e:
                 logger.debug(f"purging old scan history: {e}")
+            # v4.2: Auto-prune stale seen_domains and failed_urls to prevent bloat
+            try:
+                _sd_max = getattr(self.config, 'seen_domains_max_age_hours', 72)
+                if _sd_max > 0:
+                    self.db.prune_seen_domains(_sd_max)
+                    # Refresh in-memory set
+                    self.seen_domains = self.db.get_seen_domains()
+            except Exception as e:
+                logger.debug(f"pruning seen_domains: {e}")
+            try:
+                _fu_max = getattr(self.config, 'failed_urls_max_age_hours', 48)
+                if _fu_max > 0:
+                    self.db.prune_failed_urls(_fu_max)
+            except Exception as e:
+                logger.debug(f"pruning failed_urls: {e}")
 
         # Generate dorks (in thread to avoid blocking event loop)
         if dorks is None:

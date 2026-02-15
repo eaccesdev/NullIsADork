@@ -316,6 +316,8 @@ class DorkerConfig:
         1  # Hours before revisiting a domain (0 = never revisit)
     )
     url_dedup_enabled: bool = True  # Skip exact-same URLs permanently
+    seen_domains_max_age_hours: int = 72  # Auto-prune domains older than this (0 = keep forever)
+    failed_urls_max_age_hours: int = 48  # Auto-prune stale failure records
 
     # =============== JS ANALYSIS & API BRUTEFORCE (autonomous pipeline) ===============
     js_analysis_enabled: bool = True  # JS bundle analysis in process_url()
