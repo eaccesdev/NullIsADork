@@ -186,11 +186,13 @@ class PortScanner:
         proxy_manager: Any = None,
         reporter: Any = None,
         db: Any = None,
+        key_validator: Any = None,
     ):
         self.config = config
         self.proxy_manager = proxy_manager
         self.reporter = reporter
         self.db = db
+        self.key_validator = key_validator
 
         # Config
         self.enabled = True
@@ -238,6 +240,7 @@ class PortScanner:
             reporter=self.reporter,
             db=self.db,
             config=self.config,
+            key_validator=self.key_validator,
         )
 
     # ─────────────────────────────────────────────

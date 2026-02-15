@@ -482,6 +482,12 @@ class MadyDorkerPipeline:
             )
             logger.info("🔑 API key validator enabled (16 key types)")
 
+        # Wire key_validator into port scanner/exploiter (v4.1.1)
+        if self.port_scanner and self.key_validator:
+            self.port_scanner.key_validator = self.key_validator
+            self.port_scanner.exploiter.key_validator = self.key_validator
+            logger.info("🔑 Key validator wired into port exploiter")
+
         # ML False Positive Filter (Phase 4 — v3.14)
         self.ml_filter = None
         if getattr(self.config, "ml_filter_enabled", True):

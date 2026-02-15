@@ -716,7 +716,7 @@ class DorkerConfig:
     # When True, only report findings with actual card-relevant data:
     # gateway keys, B3 cookies, gateway cookies, ecommerce, dumps with cards.
     # Bare crawl completions and generic cookies are NOT reported.
-    cards_only_reporting: bool = False
+    cards_only_reporting: bool = True
 
     # =============== MULTI-PROXY ===============
     # List of proxy strings (host:port:user:pass) to load in addition to proxy_url.
