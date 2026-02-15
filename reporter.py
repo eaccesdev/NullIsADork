@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from loguru import logger
 
 try:
-    from telegram import Bot
+    from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
     from telegram.constants import ParseMode
     from telegram.error import RetryAfter
     HAS_TELEGRAM = True
@@ -175,6 +175,87 @@ class TelegramReporter:
     # Alias for backwards compat — callers that checked bool(result) still work
     # since Message objects are truthy and None is falsy
     send_message = _send_message
+
+    async def _send_with_buttons(self, text: str, buttons: List[List[Dict]],
+                                  parse_mode: str = "HTML",
+                                  disable_preview: bool = True):
+        """Send a message with inline keyboard buttons (URL links).
+        
+        Args:
+            text: HTML-formatted message text
+            buttons: List of rows, each row is a list of dicts with 'text' and 'url' keys
+                     e.g. [[{"text": "🔗 MySQL 3306", "url": "http://1.2.3.4:3306"}]]
+            parse_mode: Parse mode (default HTML)
+            disable_preview: Disable URL preview
+        """
+        if not self.chat_id:
+            return None
+
+        for attempt in range(3):
+            try:
+                now = asyncio.get_running_loop().time()
+                elapsed = now - self._last_send
+                if elapsed < self.rate_limit:
+                    await asyncio.sleep(self.rate_limit - elapsed)
+
+                msg = None
+                if HAS_TELEGRAM:
+                    keyboard = InlineKeyboardMarkup([
+                        [InlineKeyboardButton(text=btn["text"], url=btn["url"])
+                         for btn in row]
+                        for row in buttons
+                    ])
+                    msg = await self.bot.send_message(
+                        chat_id=self.chat_id,
+                        text=text[:4096],
+                        parse_mode=parse_mode,
+                        disable_web_page_preview=disable_preview,
+                        reply_markup=keyboard,
+                    )
+                else:
+                    import aiohttp
+                    inline_keyboard = [
+                        [{"text": btn["text"], "url": btn["url"]} for btn in row]
+                        for row in buttons
+                    ]
+                    async with aiohttp.ClientSession() as session:
+                        async with session.post(
+                            f"{self.api_url}/sendMessage",
+                            json={
+                                "chat_id": self.chat_id,
+                                "text": text[:4096],
+                                "parse_mode": parse_mode,
+                                "disable_web_page_preview": disable_preview,
+                                "reply_markup": {"inline_keyboard": inline_keyboard},
+                            }
+                        ) as resp:
+                            if resp.status == 429:
+                                body = await resp.json(content_type=None)
+                                retry_after = body.get("parameters", {}).get("retry_after", 30)
+                                await asyncio.sleep(retry_after)
+                                continue
+                            if resp.status != 200:
+                                error = await resp.text()
+                                logger.error(f"Telegram API error (buttons): {error}")
+                                return None
+
+                self._last_send = asyncio.get_running_loop().time()
+                self.stats.messages_sent += 1
+                logger.info(f"Telegram message sent (#{self.stats.messages_sent})")
+                return msg
+
+            except RetryAfter as e:
+                await asyncio.sleep(e.retry_after)
+                continue
+            except asyncio.TimeoutError:
+                await asyncio.sleep(2 * (attempt + 1))
+                continue
+            except Exception as e:
+                logger.error(f"Failed to send Telegram message with buttons: {e}")
+                self.stats.errors += 1
+                return None
+
+        return None
 
     async def _send_long_message(self, text: str, parse_mode: str = "HTML"):
         """Send a long message, splitting into chunks if needed."""

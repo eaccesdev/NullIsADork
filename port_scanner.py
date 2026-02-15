@@ -341,18 +341,20 @@ class PortScanner:
                 except Exception as e:
                     logger.debug(f"saving port scan to DB: {e}")
 
-        # Report high-value ports
+        # Report high-value ports with clickable access buttons
         if self.reporter and dedup_key not in self._reported:
             high_value = result.high_value_ports
             db_ports = result.database_ports
             admin_ports = result.admin_ports
 
-            if high_value or db_ports:
+            # Also report ALL open ports (not just high-value)
+            all_open = result.open_ports
+            if all_open:
                 self._reported.add(dedup_key)
                 lines = [
                     f"🔌 <b>Port Scan: {domain}</b>",
                     f"IP: <code>{result.ip}</code>",
-                    f"Open: {len(result.open_ports)}/{result.total_scanned}",
+                    f"Open: {len(all_open)}/{result.total_scanned}",
                     "",
                 ]
 
@@ -378,10 +380,58 @@ class PortScanner:
                     for p in other_high:
                         svc = p.service or PORT_SERVICE_MAP.get(p.port, "?")
                         lines.append(f"  • <code>{p.port}</code> {svc}")
+                    lines.append("")
+
+                # Show ALL remaining open ports (low/info risk)
+                reported_ports = set(p.port for p in db_ports + admin_ports + other_high)
+                other_open = [p for p in all_open if p.port not in reported_ports]
+                if other_open:
+                    lines.append("🔵 <b>Other Open:</b>")
+                    for p in other_open:
+                        svc = p.service or PORT_SERVICE_MAP.get(p.port, "?")
+                        lines.append(f"  • <code>{p.port}</code> {svc}")
 
                 text = "\n".join(lines)
+
+                # Build clickable access buttons for browsable ports
+                # HTTP-capable ports get direct links, others get protocol-appropriate URLs
+                HTTP_PORTS = {80, 8000, 8001, 8008, 8080, 8081, 8082, 8180, 8181, 8880, 3000, 5000, 5001, 7001, 8983, 9090, 50000, 50070, 9200, 5601, 5984, 8529, 15672, 28017, 10000}
+                HTTPS_PORTS = {443, 8443, 4443, 9443, 2083, 2087}
+                FTP_PORTS = {21}
+                SSH_PORTS = {22}
+
+                buttons = []
+                ip = result.ip
+                for p in all_open:
+                    svc = p.service or PORT_SERVICE_MAP.get(p.port, "?")
+                    if p.port in HTTPS_PORTS or p.tls:
+                        url = f"https://{ip}:{p.port}"
+                        buttons.append({"text": f"🔗 {svc} :{p.port}", "url": url})
+                    elif p.port in HTTP_PORTS:
+                        url = f"http://{ip}:{p.port}"
+                        buttons.append({"text": f"🔗 {svc} :{p.port}", "url": url})
+                    elif p.port in FTP_PORTS:
+                        url = f"ftp://{ip}:{p.port}"
+                        buttons.append({"text": f"📁 FTP :{p.port}", "url": url})
+                    elif p.port == 2082:
+                        url = f"http://{ip}:2082"
+                        buttons.append({"text": f"🖥 cPanel :{p.port}", "url": url})
+                    elif p.port == 2086:
+                        url = f"http://{ip}:2086"
+                        buttons.append({"text": f"🖥 WHM :{p.port}", "url": url})
+                    elif p.port == 3389:
+                        # RDP — no browser link but show connection info
+                        buttons.append({"text": f"🖥 RDP :{p.port}", "url": f"https://remotedesktop.google.com"})
+                    # Skip ports with no browser-accessible protocol (SSH, SMTP, etc.)
+
                 try:
-                    await self.reporter.send_message(text)
+                    if buttons:
+                        # Telegram allows max 8 buttons per row, max ~100 total
+                        # Layout: 2 buttons per row for readability
+                        button_rows = [buttons[i:i+2] for i in range(0, min(len(buttons), 20), 2)]
+                        await self.reporter._send_with_buttons(text, button_rows)
+                    else:
+                        await self.reporter.send_message(text)
                 except Exception as e:
                     logger.debug(f"Port scan report failed: {e}")
 

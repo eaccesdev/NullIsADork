@@ -234,32 +234,21 @@ class DorkerConfig:
     waf_max_concurrent: int = 200
 
     # =============== SECRET EXTRACTION ===============
-    secret_extraction_enabled: bool = False
+    secret_extraction_enabled: bool = True   # v3.6.3: enabled — report ALL secrets
     secret_timeout: int = 10
     secret_max_concurrent: int = 200
-    # Secret types to suppress from Telegram reporting (noise/non-actionable)
+    # Secret types to suppress from Telegram reporting (truly worthless noise only)
     suppressed_secret_types: List[str] = field(
         default_factory=lambda: [
-            "jwt",              # JWTs are short-lived, worthless by the time they're found
-            "bearer",           # Same — ephemeral bearer tokens
-            "password",         # Hardcoded passwords from docs/examples
-            "email_password",   # Combo from docs/HTML, almost always fake
             "wp_nonce",         # WordPress nonces — per-session, useless
             "wp_ajax_url",      # Just a URL, not a secret
             "wc_ajax_url",      # WooCommerce AJAX endpoint, not a secret
-            "generic_merchant", # Low-confidence merchant ID fragments
+            "wc_checkout_nonce", # WooCommerce nonces, ephemeral like WP nonces
             "mapbox_token",     # Public mapbox tokens (pk.*) are not secrets
             "env_var",          # ENV var references, not actual values
-            "db_host",          # Database hostnames from config, not creds
-            "discord_bot",      # Discord bot tokens from public docs/examples
-            "generic_pk",       # Too broad — matches any "public_key=..." context
-            "generic_sk",       # Too broad — matches any "secret_key=..." context
-            "wc_checkout_nonce", # WooCommerce nonces, ephemeral like WP nonces
-            "braintree_token_nonce",  # Nonce, not an actual token
             "stripe_pmc",       # PaymentMethodConfiguration IDs, not secrets
             "stripe_pi",        # Payment Intent IDs — public-facing order refs, NOT secrets
             "stripe_acct",      # Connect Account IDs — public identifiers, NOT secrets
-            "stripe_client_secret",  # Client-side secrets from documentation, usually FP
         ]
     )
 
@@ -331,7 +320,7 @@ class DorkerConfig:
     key_validation_enabled: bool = True
     key_validation_timeout: float = 10.0  # Timeout per API validation call
     key_validation_concurrent: int = 60  # Max concurrent validations
-    key_validation_report_dead: bool = False  # Also report dead keys
+    key_validation_report_dead: bool = True  # v3.6.3: report ALL keys (dead = intel)
 
     # =============== ML FALSE POSITIVE FILTER (v3.14) ===============
     ml_filter_enabled: bool = True
@@ -445,7 +434,7 @@ class DorkerConfig:
     cookie_hunt_probe_checkout: bool = True  # Probe /checkout, /cart, /payment paths
     cookie_hunt_max_probes: int = 50  # Max checkout pages to probe per domain
     cookie_hunt_report_commerce: bool = True  # Also report generic commerce cookies
-    cookie_hunt_report_b3: bool = False  # B3 tracing headers are noise — suppress Telegram reports
+    cookie_hunt_report_b3: bool = True  # v3.6.3: report B3 tracing (recon intel)
     cookie_hunt_report_html_gateways: bool = (
         True  # Report gateway SDK detections in HTML
     )
