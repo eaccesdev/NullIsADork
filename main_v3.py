@@ -1070,6 +1070,14 @@ class MadyDorkerPipeline:
             if parsed.query:
                 return True
 
+            # ── ACCEPT: classic injectable file extensions (even without params) ──
+            # These extensions are primary SQLi targets; crawl will discover params
+            _injectable_exts = ('.php', '.asp', '.aspx', '.jsp', '.cfm', '.cgi', '.pl')
+            path_lower = parsed.path.lower()
+            for ext in _injectable_exts:
+                if path_lower.endswith(ext) or (ext + '/') in path_lower or (ext + '?') in path_lower:
+                    return True
+
             # No store signals found → skip
             return False
         except Exception:
@@ -1426,6 +1434,11 @@ class MadyDorkerPipeline:
                         except Exception as e:
                             logger.debug(f"Soft-404 detection failed for {domain}: {e}")
 
+                    # v4.2.1 speed mode: skip heavy recon stages when URL already
+                    # has query params (from dork results) — go straight to
+                    # cookies → crawl → SQLi → dump, which is the card-finding path.
+                    _has_query_params = bool(urlparse(url).query)
+
                     # Step 1: WAF Detection
                     waf_info = None
                     waf_name = None
@@ -1502,12 +1515,19 @@ class MadyDorkerPipeline:
                                 _processing_succeeded = True
                                 return result
                         except asyncio.TimeoutError:
-                            logger.debug(f"WAF detection timed out for {url}")
+                            logger.debug(f"WAF detection timed out for {url} — site unreachable, skipping")
+                            _processing_succeeded = True  # Don't retry unreachable sites
+                            return result
+                        except (aiohttp.ClientError, OSError) as e:
+                            logger.debug(f"WAF detection connection error for {url}: {e} — skipping")
+                            _processing_succeeded = True
+                            return result
                         except Exception as e:
                             logger.debug(f"WAF detection failed for {url}: {e}")
 
                     # Step 1b: Port Scanning (v3.10) + Auto-Exploit
-                    if self.port_scanner:
+                    # Skip when URL has params — port scan is domain-level recon
+                    if self.port_scanner and not _has_query_params:
                         try:
                             port_result = await asyncio.wait_for(
                                 self.port_scanner.scan_and_report(url),
@@ -1538,7 +1558,8 @@ class MadyDorkerPipeline:
                             logger.debug(f"Port scan failed: {e}")
 
                     # Step 1c: Subdomain Enumeration (once per base domain)
-                    if getattr(self.config, "subdomain_enum_enabled", True):
+                    # Skip when URL has params — subenum is domain-level recon
+                    if getattr(self.config, "subdomain_enum_enabled", True) and not _has_query_params:
                         try:
                             base_domain = domain
                             # Only run if we haven't enumerated this domain recently
@@ -1640,7 +1661,8 @@ class MadyDorkerPipeline:
                             logger.debug(f"Cookie extraction failed: {e}")
 
                     # Step 2b: Cookie Hunter — active B3 + gateway probing
-                    if self.cookie_hunter:
+                    # Skip when URL has params — cookie hunter is discovery, SQLi path is faster
+                    if self.cookie_hunter and not _has_query_params:
                         try:
                             hunt_result = await asyncio.wait_for(
                                 self.cookie_hunter.hunt_and_report(url, session),
@@ -1687,7 +1709,8 @@ class MadyDorkerPipeline:
                             logger.debug(f"Cookie hunter failed: {e}")
 
                     # Step 2c: E-commerce platform check (Shopify/WooCommerce/Magento)
-                    if self.ecom_checker:
+                    # Skip when URL has params — ecom check is informational
+                    if self.ecom_checker and not _has_query_params:
                         try:
                             ecom_result = await asyncio.wait_for(
                                 self.ecom_checker.check_and_report(url, session),
@@ -1814,10 +1837,10 @@ class MadyDorkerPipeline:
                                 flare_result = await flaresolverr_crawl(
                                     seed_url=url,
                                     max_pages=min(
-                                        self.config.deep_crawl_max_pages, 30
+                                        self.config.deep_crawl_max_pages, 15
                                     ),
                                     max_depth=min(
-                                        self.config.deep_crawl_max_depth, 2
+                                        self.config.deep_crawl_max_depth, 1
                                     ),
                                 )
                                 if (
@@ -2312,7 +2335,8 @@ class MadyDorkerPipeline:
 
                     # ─── Step 3c: API Endpoint Bruteforce ──────────────────────
                     # Probe common REST/GraphQL paths, OpenAPI specs, admin panels
-                    if getattr(self.config, "api_bruteforce_enabled", True):
+                    # Skip when URL has params — API brute is discovery, not attack path
+                    if getattr(self.config, "api_bruteforce_enabled", True) and not _has_query_params:
                         try:
                             # Build custom paths from JS discoveries
                             custom_paths = []
@@ -2407,7 +2431,8 @@ class MadyDorkerPipeline:
 
                     # ─── Step 3d: Directory Fuzzing ────────────────────────────
                     # Probe for sensitive files, backups, configs, exposed repos
-                    if getattr(self.config, "dir_fuzz_enabled", True):
+                    # Skip when URL has params — dir fuzz is discovery, not attack path
+                    if getattr(self.config, "dir_fuzz_enabled", True) and not _has_query_params:
                         try:
                             dir_result = await asyncio.wait_for(
                                 fuzz_directories(url, session=session, timeout=5.0),
