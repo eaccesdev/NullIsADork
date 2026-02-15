@@ -1835,12 +1835,36 @@ class MadyDorkerPipeline:
                                     continue
 
                                 if secret.category == "gateway":
+                                    # ── Pre-validate gateway keys before reporting ──
+                                    # If key_validator has a checker for this type,
+                                    # validate first and only report if live.
+                                    is_validated_live = None  # None = no validator
+                                    if self.key_validator:
+                                        detected = self.key_validator.detect_keys(secret.value)
+                                        if detected:
+                                            try:
+                                                kv_result = await self.key_validator.validate_and_report(
+                                                    detected[0]["type"],
+                                                    detected[0]["value"],
+                                                    source_url=url,
+                                                )
+                                                is_validated_live = kv_result.is_live
+                                                if not kv_result.is_live:
+                                                    logger.info(
+                                                        f"🔴 Dead gateway key filtered: {secret.type} from {url[:50]}"
+                                                    )
+                                            except Exception as e:
+                                                logger.debug(f"Gateway pre-validation failed: {e}")
+                                                is_validated_live = None  # Fallback — treat as unvalidated
+
+                                    # Always store in DB (dead keys = intel)
                                     self.found_gateways.append(
                                         {
                                             "url": url,
                                             "type": secret.type,
                                             "value": secret.value,
                                             "time": datetime.now().isoformat(),
+                                            "is_live": is_validated_live,
                                         }
                                     )
                                     self.db.add_gateway_key(
@@ -1850,20 +1874,35 @@ class MadyDorkerPipeline:
                                         source="secret_extraction",
                                         confidence=secret.confidence,
                                     )
-                                    await self.reporter.report_gateway(
-                                        url,
-                                        secret.type,
-                                        secret.value,
-                                        {"confidence": secret.confidence},
-                                    )
-                                    # Auto-feed to Mady bot (disk + Telegram)
-                                    if self.mady_feeder:
+
+                                    # Only report to Telegram if:
+                                    # - validated live, OR
+                                    # - no validator exists (unvalidatable type)
+                                    if is_validated_live is True:
+                                        # validate_and_report already sent the
+                                        # "🔥 LIVE STRIPE SK" / "🔑 LIVE API Key"
+                                        # message, so skip duplicate report_gateway.
+                                        pass
+                                    elif is_validated_live is None:
+                                        # No validator — report with confidence tag
+                                        await self.reporter.report_gateway(
+                                            url,
+                                            secret.type,
+                                            secret.value,
+                                            {"confidence": secret.confidence,
+                                             "status": "⚠️ unvalidated"},
+                                        )
+                                    # is_validated_live is False → dead key, skip Telegram
+
+                                    # Auto-feed to Mady bot (only live or unvalidated)
+                                    if self.mady_feeder and is_validated_live is not False:
                                         try:
                                             fed = self.mady_feeder.feed_gateway(
                                                 url,
                                                 secret.type,
                                                 secret.value,
-                                                extra={"confidence": secret.confidence},
+                                                extra={"confidence": secret.confidence,
+                                                       "is_live": is_validated_live},
                                                 source="gateway_secrets",
                                             )
                                             if fed:
@@ -1876,12 +1915,33 @@ class MadyDorkerPipeline:
                                         except Exception as e:
                                             logger.debug(f"Mady feed failed: {e}")
                                 else:
+                                    # ── Non-gateway secrets: validate if possible ──
+                                    is_validated_live = None
+                                    if self.key_validator:
+                                        detected = self.key_validator.detect_keys(secret.value)
+                                        if detected:
+                                            try:
+                                                kv_result = await self.key_validator.validate_and_report(
+                                                    detected[0]["type"],
+                                                    detected[0]["value"],
+                                                    source_url=url,
+                                                )
+                                                is_validated_live = kv_result.is_live
+                                                if not kv_result.is_live:
+                                                    logger.info(
+                                                        f"🔴 Dead secret filtered: {secret.type} from {url[:50]}"
+                                                    )
+                                            except Exception as e:
+                                                logger.debug(f"Secret pre-validation failed: {e}")
+
+                                    # Always store in DB
                                     self.found_secrets.append(
                                         {
                                             "url": url,
                                             "type": secret.type,
                                             "value": secret.value,
                                             "time": datetime.now().isoformat(),
+                                            "is_live": is_validated_live,
                                         }
                                     )
                                     self.db.add_secret(
@@ -1892,7 +1952,12 @@ class MadyDorkerPipeline:
                                         secret.category,
                                         secret.confidence,
                                     )
-                                    if secret.confidence >= 0.80:
+
+                                    # Telegram: validated live → already reported by validate_and_report
+                                    # No validator → use confidence gate as before
+                                    if is_validated_live is True:
+                                        pass  # Already reported by validate_and_report
+                                    elif is_validated_live is None and secret.confidence >= 0.80:
                                         await self.reporter.report_secret(
                                             url,
                                             secret.type,
@@ -1900,8 +1965,10 @@ class MadyDorkerPipeline:
                                             secret.value,
                                             secret.category,
                                         )
+                                    # is_validated_live is False → dead, skip Telegram
+
                                     # Feed ALL high-confidence secrets to Mady (API keys, tokens, etc.)
-                                    if self.mady_feeder and secret.confidence >= 0.70:
+                                    if self.mady_feeder and secret.confidence >= 0.70 and is_validated_live is not False:
                                         try:
                                             fed = self.mady_feeder.feed_gateway(
                                                 url,
@@ -1910,6 +1977,7 @@ class MadyDorkerPipeline:
                                                 extra={
                                                     "confidence": secret.confidence,
                                                     "category": secret.category,
+                                                    "is_live": is_validated_live,
                                                 },
                                                 source="api_secrets",
                                             )
@@ -2066,12 +2134,29 @@ class MadyDorkerPipeline:
                                     secret_val = getattr(s, "value", "")
                                     secret_key = getattr(s, "key_name", "")
                                     secret_conf = getattr(s, "confidence", 0.5)
+
+                                    # ── Pre-validate JS secrets before reporting ──
+                                    js_is_live = None
+                                    if self.key_validator:
+                                        js_detected = self.key_validator.detect_keys(secret_val)
+                                        if js_detected:
+                                            try:
+                                                kv_result = await self.key_validator.validate_and_report(
+                                                    js_detected[0]["type"],
+                                                    js_detected[0]["value"],
+                                                    source_url=url,
+                                                )
+                                                js_is_live = kv_result.is_live
+                                            except Exception as e:
+                                                logger.debug(f"JS secret pre-validation failed: {e}")
+
                                     result["secrets"].append(
                                         {
                                             "type": secret_obj_type,
                                             "name": secret_key,
                                             "value": secret_val,
                                             "category": "js_bundle",
+                                            "is_live": js_is_live,
                                         }
                                     )
                                     self.db.add_secret(
@@ -2088,9 +2173,14 @@ class MadyDorkerPipeline:
                                             "type": secret_obj_type,
                                             "value": secret_val,
                                             "time": datetime.now().isoformat(),
+                                            "is_live": js_is_live,
                                         }
                                     )
-                                    if secret_conf >= 0.80:
+                                    # Only report unvalidated secrets to Telegram
+                                    # (validated live ones already reported by validate_and_report)
+                                    if js_is_live is True:
+                                        pass  # Already reported
+                                    elif js_is_live is None and secret_conf >= 0.80:
                                         await self.reporter.report_secret(
                                             url,
                                             secret_obj_type,
@@ -2098,8 +2188,10 @@ class MadyDorkerPipeline:
                                             secret_val,
                                             "js_bundle",
                                         )
-                                    # Feed ALL JS-discovered secrets to Mady bot
-                                    if self.mady_feeder:
+                                    # js_is_live is False → dead, skip Telegram
+
+                                    # Feed non-dead JS secrets to Mady bot
+                                    if self.mady_feeder and js_is_live is not False:
                                         try:
                                             fed = self.mady_feeder.feed_gateway(
                                                 url,

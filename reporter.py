@@ -701,7 +701,7 @@ class TelegramReporter:
         minutes = int((uptime.total_seconds() % 3600) // 60)
         
         text = (
-            f"📊 <b>MadyDorker v3.5 STATUS</b> 📊\n"
+            f"📊 <b>MadyDorker v4.0.0 STATUS</b> 📊\n"
             f"\n"
             f"⏱ <b>Uptime:</b> {hours}h {minutes}m\n"
             f"🔍 <b>URLs Scanned:</b> {self.stats.urls_scanned}\n"

