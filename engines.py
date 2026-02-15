@@ -8,7 +8,8 @@ import random
 import asyncio
 import time
 from typing import List, Optional, Dict, Tuple
-from urllib.parse import quote, urljoin, urlparse
+import base64
+from urllib.parse import quote, urljoin, urlparse, parse_qs, unquote
 from bs4 import BeautifulSoup
 import aiohttp
 from loguru import logger
@@ -393,6 +394,30 @@ class DuckDuckGoSearch(SearchEngine):
 class BingSearch(SearchEngine):
     name = "bing"
 
+    @staticmethod
+    def _unwrap_bing_url(href: str) -> str:
+        """Unwrap Bing /ck/a? redirect URLs to extract the real destination.
+        Bing encodes the real URL in the 'u' parameter as base64url with 'a1' prefix."""
+        if '/ck/a?' not in href and 'bing.com/ck/' not in href:
+            return href
+        try:
+            parsed = urlparse(href)
+            qs = parse_qs(parsed.query)
+            if 'u' in qs:
+                raw = qs['u'][0]
+                if raw.startswith('a1'):
+                    b64_part = raw[2:]
+                    padded = b64_part + '=' * (4 - len(b64_part) % 4)
+                    decoded = base64.urlsafe_b64decode(padded).decode('utf-8', errors='replace')
+                    if decoded.startswith('http'):
+                        return decoded
+            # Fallback: try 'r' or direct URL params
+            if 'r' in qs:
+                return unquote(qs['r'][0])
+        except Exception:
+            pass
+        return href
+
     async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
         offset = page * num_results
         url = f"https://www.bing.com/search?q={quote(query)}&count={num_results}&first={offset + 1}"
@@ -412,6 +437,7 @@ class BingSearch(SearchEngine):
                         if link:
                             href = link.get("href", "")
                             if href and href.startswith("http"):
+                                href = self._unwrap_bing_url(href)
                                 results.append(href)
                                 if len(results) >= num_results:
                                     break
@@ -1353,6 +1379,7 @@ class BingRegionalSearch(SearchEngine):
                         if link:
                             href = link.get("href", "")
                             if href and href.startswith("http"):
+                                href = BingSearch._unwrap_bing_url(href)
                                 results.append(href)
                                 if len(results) >= num_results:
                                     break
@@ -4037,13 +4064,50 @@ class MultiSearch:
         seen = set()
         unique = []
         for u in all_results:
-            if u not in seen:
+            # Unwrap any remaining search engine redirect URLs
+            u = self._unwrap_search_redirect(u)
+            if u and u not in seen:
                 seen.add(u)
                 unique.append(u)
 
         self.dork_scorer.record(query, len(unique))
         logger.info(f"SEARCH | {len(unique)} unique URLs (from {len(all_results)} total)")
         return unique[:num_results]
+
+    @staticmethod
+    def _unwrap_search_redirect(url: str) -> str:
+        """Unwrap common search engine redirect/tracking URLs to get the real destination."""
+        try:
+            parsed = urlparse(url)
+            domain = parsed.netloc.lower()
+            # Bing /ck/a? redirects
+            if 'bing.com' in domain and '/ck/' in parsed.path:
+                return BingSearch._unwrap_bing_url(url)
+            # Google redirects
+            if 'google.com' in domain and '/url' in parsed.path:
+                qs = parse_qs(parsed.query)
+                if 'q' in qs:
+                    return qs['q'][0]
+                if 'url' in qs:
+                    return qs['url'][0]
+            # Yahoo RU= redirects
+            if 'yahoo.com' in domain and 'RU=' in url:
+                m = re.search(r'RU=([^/]+)', url)
+                if m:
+                    return unquote(m.group(1))
+            # DuckDuckGo redirects
+            if 'duckduckgo.com' in domain and '/l/' in parsed.path:
+                qs = parse_qs(parsed.query)
+                if 'uddg' in qs:
+                    return unquote(qs['uddg'][0])
+            # Generic: skip any search engine domain URLs entirely
+            _se_domains = ('bing.com', 'google.com', 'yahoo.com', 'duckduckgo.com',
+                           'yandex.', 'naver.com', 'brave.com')
+            if any(se in domain for se in _se_domains):
+                return ''  # Drop unresolvable search engine URLs
+        except Exception:
+            pass
+        return url
 
     def get_engine_stats(self) -> Dict:
         return self.health.get_stats()

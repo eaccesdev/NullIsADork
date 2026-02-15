@@ -1063,20 +1063,12 @@ class MadyDorkerPipeline:
                     if word in part:
                         return True
 
-            # ── ACCEPT: has injectable params with numeric values (might be product DB) ──
+            # ── ACCEPT: any URL with query parameters ──
+            # v4.2.1: Dorks already target SQLi/e-commerce patterns, so any URL
+            # that made it through the search engine with params is worth testing.
+            # The SQLi scanner will determine injectability; the dumper will find cards.
             if parsed.query:
-                _injectable_id_params = ('id', 'pid', 'uid', 'cid', 'num', 'record', 'row', 'idx')
-                from urllib.parse import parse_qs
-                try:
-                    qs = parse_qs(parsed.query)
-                    for pname, pvals in qs.items():
-                        if pname.lower() in _injectable_id_params:
-                            if any(v.isdigit() for v in pvals):
-                                # Generic ID param with numeric value — could be store DB
-                                # Allow but with lower confidence (the scoring will handle priority)
-                                return True
-                except Exception:
-                    pass
+                return True
 
             # No store signals found → skip
             return False
@@ -1439,8 +1431,10 @@ class MadyDorkerPipeline:
                     waf_name = None
                     if self.config.waf_detection_enabled:
                         try:
-                            waf_info = await self.waf_detector.detect(url, session,
-                                                                      proxy=_url_proxy)
+                            waf_info = await asyncio.wait_for(
+                                self.waf_detector.detect(url, session, proxy=_url_proxy),
+                                timeout=self.config.stage_timeout_waf,
+                            )
                             waf_name = waf_info.waf
                             result["waf"] = {
                                 "name": waf_info.waf,
@@ -1507,13 +1501,18 @@ class MadyDorkerPipeline:
                                 # Cloudflare/Imperva/DataDome won't disappear between cycles
                                 _processing_succeeded = True
                                 return result
+                        except asyncio.TimeoutError:
+                            logger.debug(f"WAF detection timed out for {url}")
                         except Exception as e:
                             logger.debug(f"WAF detection failed for {url}: {e}")
 
                     # Step 1b: Port Scanning (v3.10) + Auto-Exploit
                     if self.port_scanner:
                         try:
-                            port_result = await self.port_scanner.scan_and_report(url)
+                            port_result = await asyncio.wait_for(
+                                self.port_scanner.scan_and_report(url),
+                                timeout=self.config.stage_timeout_port_scan,
+                            )
                             if port_result and port_result.open_ports:
                                 result["ports"] = [
                                     {
@@ -1533,6 +1532,8 @@ class MadyDorkerPipeline:
                                         self.found_gateways.extend(er.gateway_keys)
                                     if pe.alt_http_ports:
                                         result["alt_http_ports"] = pe.alt_http_ports
+                        except asyncio.TimeoutError:
+                            logger.debug(f"Port scan timed out for {url}")
                         except Exception as e:
                             logger.debug(f"Port scan failed: {e}")
 
@@ -1544,8 +1545,11 @@ class MadyDorkerPipeline:
                             if not self.db.is_domain_on_cooldown(
                                 f"_subenum_{base_domain}", 24
                             ):
-                                sub_result = await enumerate_subdomains(
-                                    base_domain, check_live=True, timeout=5.0
+                                sub_result = await asyncio.wait_for(
+                                    enumerate_subdomains(
+                                        base_domain, check_live=True, timeout=5.0
+                                    ),
+                                    timeout=self.config.stage_timeout_subenum,
                                 )
                                 if sub_result.live_subdomains:
                                     result["subdomains"] = {
@@ -1587,13 +1591,23 @@ class MadyDorkerPipeline:
                                     )
                                 # Mark as enumerated so we don't repeat for 24h
                                 self.db.add_seen_domain(f"_subenum_{base_domain}")
+                        except asyncio.TimeoutError:
+                            logger.debug(f"Subdomain enumeration timed out for {domain}")
+                            # Still mark as enumerated to avoid retrying this cycle
+                            try:
+                                self.db.add_seen_domain(f"_subenum_{domain}")
+                            except Exception:
+                                pass
                         except Exception as e:
                             logger.debug(f"Subdomain enumeration failed: {e}")
 
                     # Step 2: Cookie Extraction
                     if self.config.cookie_extraction_enabled:
                         try:
-                            jar = await self.sqli_scanner.extract_cookies(url, session)
+                            jar = await asyncio.wait_for(
+                                self.sqli_scanner.extract_cookies(url, session),
+                                timeout=self.config.stage_timeout_cookies,
+                            )
                             if jar.cookies:
                                 result["cookies"] = {
                                     "all": jar.cookies,
@@ -1620,14 +1634,17 @@ class MadyDorkerPipeline:
                                     logger.debug(
                                         f"B3 cookies found at {url}: {list(jar.b3_cookies.keys())}"
                                     )
+                        except asyncio.TimeoutError:
+                            logger.debug(f"Cookie extraction timed out for {url}")
                         except Exception as e:
                             logger.debug(f"Cookie extraction failed: {e}")
 
                     # Step 2b: Cookie Hunter — active B3 + gateway probing
                     if self.cookie_hunter:
                         try:
-                            hunt_result = await self.cookie_hunter.hunt_and_report(
-                                url, session
+                            hunt_result = await asyncio.wait_for(
+                                self.cookie_hunter.hunt_and_report(url, session),
+                                timeout=self.config.stage_timeout_cookie_hunter,
                             )
                             if hunt_result.total_finds > 0:
                                 result["cookie_hunt"] = {
@@ -1664,14 +1681,17 @@ class MadyDorkerPipeline:
                                 self.reporter.stats.commerce_cookies_found += len(
                                     hunt_result.commerce_finds
                                 )
+                        except asyncio.TimeoutError:
+                            logger.debug(f"Cookie hunter timed out for {url}")
                         except Exception as e:
                             logger.debug(f"Cookie hunter failed: {e}")
 
                     # Step 2c: E-commerce platform check (Shopify/WooCommerce/Magento)
                     if self.ecom_checker:
                         try:
-                            ecom_result = await self.ecom_checker.check_and_report(
-                                url, session
+                            ecom_result = await asyncio.wait_for(
+                                self.ecom_checker.check_and_report(url, session),
+                                timeout=self.config.stage_timeout_ecommerce,
                             )
                             if ecom_result.total_findings > 0:
                                 result["ecommerce"] = {
@@ -1732,6 +1752,8 @@ class MadyDorkerPipeline:
                                         logger.debug(
                                             f"Shopify store persist error: {e}"
                                         )
+                        except asyncio.TimeoutError:
+                            logger.debug(f"E-commerce check timed out for {url}")
                         except Exception as e:
                             logger.debug(f"E-commerce check failed: {e}")
 
@@ -1767,16 +1789,23 @@ class MadyDorkerPipeline:
                         else:
                             _on_crawl_page = None
 
-                        crawl_result = await self.crawler.quick_crawl(
-                            url,
-                            session=session,
-                            max_depth=min(self.config.deep_crawl_max_depth, 2),
-                            max_pages=min(self.config.deep_crawl_max_pages, 30),
-                            on_page=_on_crawl_page,
-                        )
+                        try:
+                            crawl_result = await asyncio.wait_for(
+                                self.crawler.quick_crawl(
+                                    url,
+                                    session=session,
+                                    max_depth=min(self.config.deep_crawl_max_depth, 1),
+                                    max_pages=min(self.config.deep_crawl_max_pages, 15),
+                                    on_page=_on_crawl_page,
+                                ),
+                                timeout=self.config.stage_timeout_crawl,
+                            )
+                        except asyncio.TimeoutError:
+                            logger.debug(f"Crawl timed out for {url}")
+                            crawl_result = None
 
                         # ── FlareSolverr fallback: if aiohttp got very few pages ──
-                        if self.config.secret_extraction_enabled and getattr(self.config, 'flaresolverr_fallback', True) and crawl_result.total_fetched <= 2:
+                        if self.config.secret_extraction_enabled and getattr(self.config, 'flaresolverr_fallback', True) and crawl_result and crawl_result.total_fetched <= 2:
                             logger.info(
                                 f"[FlareFallback] aiohttp only got {crawl_result.total_fetched} pages "
                                 f"for {url}, trying FlareSolverr crawl..."
@@ -1818,27 +1847,28 @@ class MadyDorkerPipeline:
                                     f"[FlareFallback] FlareSolverr crawl failed: {e}"
                                 )
 
-                        discovered_param_urls = crawl_result.param_urls
+                        if crawl_result:
+                            discovered_param_urls = crawl_result.param_urls
 
-                        # Store crawl cookies
-                        for cname, cval in crawl_result.all_cookies.items():
-                            if cname not in result.get("cookies", {}).get(
-                                "all", {}
-                            ):
-                                self.db.add_cookie(url, cname, cval, "crawl")
-                        for cname, cval in crawl_result.b3_cookies.items():
-                            self.db.add_b3_cookie(url, cname, cval)
-                            logger.info(f"🔵 B3 cookie via crawl: {cname} at {url}")
+                            # Store crawl cookies
+                            for cname, cval in crawl_result.all_cookies.items():
+                                if cname not in result.get("cookies", {}).get(
+                                    "all", {}
+                                ):
+                                    self.db.add_cookie(url, cname, cval, "crawl")
+                            for cname, cval in crawl_result.b3_cookies.items():
+                                self.db.add_b3_cookie(url, cname, cval)
+                                logger.info(f"🔵 B3 cookie via crawl: {cname} at {url}")
 
-                        result["crawl"] = {
-                            "pages_fetched": crawl_result.total_fetched,
-                            "max_depth": crawl_result.max_depth_reached,
-                            "urls_discovered": len(crawl_result.all_urls),
-                            "param_urls": len(crawl_result.param_urls),
-                            "forms": len(crawl_result.form_targets),
-                            "cookies": len(crawl_result.all_cookies),
-                            "b3_cookies": len(crawl_result.b3_cookies),
-                        }
+                            result["crawl"] = {
+                                "pages_fetched": crawl_result.total_fetched,
+                                "max_depth": crawl_result.max_depth_reached,
+                                "urls_discovered": len(crawl_result.all_urls),
+                                "param_urls": len(crawl_result.param_urls),
+                                "forms": len(crawl_result.form_targets),
+                                "cookies": len(crawl_result.all_cookies),
+                                "b3_cookies": len(crawl_result.b3_cookies),
+                            }
                     elif self.config.secret_extraction_enabled:
                         # --- Fallback: flat deep_extract_site ---
                         scan_data = await self.secret_extractor.deep_extract_site(
@@ -2098,12 +2128,15 @@ class MadyDorkerPipeline:
                                     else None
                                 )
 
-                            js_analysis_result = await analyze_js_bundles(
-                                url,
-                                cookies=collected_cookies
-                                if collected_cookies
-                                else None,
-                                html_content=crawl_html,
+                            js_analysis_result = await asyncio.wait_for(
+                                analyze_js_bundles(
+                                    url,
+                                    cookies=collected_cookies
+                                    if collected_cookies
+                                    else None,
+                                    html_content=crawl_html,
+                                ),
+                                timeout=self.config.stage_timeout_js_analysis,
                             )
                             detected_framework = js_analysis_result.framework or ""
 
@@ -2272,6 +2305,8 @@ class MadyDorkerPipeline:
                                     f"[JS] {url[:50]} → {len(js_analysis_result.api_endpoints)} endpoints, "
                                     f"{len(js_analysis_result.secrets)} secrets, {len(js_analysis_result.page_routes)} routes"
                                 )
+                        except asyncio.TimeoutError:
+                            logger.debug(f"[JS] Analysis timed out for {url[:60]}")
                         except Exception as e:
                             logger.warning(f"[JS] Analysis failed for {url[:60]}: {e}")
 
@@ -2290,13 +2325,16 @@ class MadyDorkerPipeline:
 
                             collected_cookies = result.get("cookies", {}).get("all", {})
 
-                            api_brute_result = await bruteforce_api(
-                                url=url,
-                                framework=detected_framework,
-                                cookies=collected_cookies
-                                if collected_cookies
-                                else None,
-                                custom_paths=custom_paths if custom_paths else None,
+                            api_brute_result = await asyncio.wait_for(
+                                bruteforce_api(
+                                    url=url,
+                                    framework=detected_framework,
+                                    cookies=collected_cookies
+                                    if collected_cookies
+                                    else None,
+                                    custom_paths=custom_paths if custom_paths else None,
+                                ),
+                                timeout=self.config.stage_timeout_api_brute,
                             )
 
                             if api_brute_result.endpoints_found:
@@ -2360,6 +2398,8 @@ class MadyDorkerPipeline:
                                     f"{len(api_brute_result.auth_endpoints)} auth, "
                                     f"graphql={'YES' if api_brute_result.graphql_introspection else 'no'}"
                                 )
+                        except asyncio.TimeoutError:
+                            logger.debug(f"[API] Bruteforce timed out for {url[:60]}")
                         except Exception as e:
                             logger.warning(
                                 f"[API] Bruteforce failed for {url[:60]}: {e}"
@@ -2369,8 +2409,9 @@ class MadyDorkerPipeline:
                     # Probe for sensitive files, backups, configs, exposed repos
                     if getattr(self.config, "dir_fuzz_enabled", True):
                         try:
-                            dir_result = await fuzz_directories(
-                                url, session=session, timeout=5.0
+                            dir_result = await asyncio.wait_for(
+                                fuzz_directories(url, session=session, timeout=5.0),
+                                timeout=self.config.stage_timeout_dir_fuzz,
                             )
                             if dir_result.hits:
                                 result["dir_fuzz"] = {
@@ -2417,6 +2458,8 @@ class MadyDorkerPipeline:
                                         f"[DirFuzz] {url[:50]} → {dir_result.total_found} hits "
                                         f"({len(dir_result.sensitive_files)} sensitive)"
                                     )
+                        except asyncio.TimeoutError:
+                            logger.debug(f"[DirFuzz] Timed out for {url[:60]}")
                         except Exception as e:
                             logger.debug(f"[DirFuzz] Failed for {url[:60]}: {e}")
 
@@ -2453,11 +2496,14 @@ class MadyDorkerPipeline:
                         try:
                             # Set proxy for SQLi requests (avoids exposing server IP)
                             self.sqli_scanner.proxy = _url_proxy
-                            sqli_results = await self.sqli_scanner.scan(
-                                url,
-                                session,
-                                waf_name=waf_name,
-                                protection_info=waf_info,
+                            sqli_results = await asyncio.wait_for(
+                                self.sqli_scanner.scan(
+                                    url,
+                                    session,
+                                    waf_name=waf_name,
+                                    protection_info=waf_info,
+                                ),
+                                timeout=self.config.stage_timeout_sqli,
                             )
 
                             # Alt-HTTP WAF bypass: if no SQLi on port 443 but alt-HTTP ports open

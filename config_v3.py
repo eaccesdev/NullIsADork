@@ -325,6 +325,22 @@ class DorkerConfig:
     subdomain_enum_enabled: bool = True  # Subdomain discovery via crt.sh + DNS brute
     dir_fuzz_enabled: bool = True  # Directory/file fuzzing for sensitive paths
 
+    # =============== PER-STAGE TIMEOUTS (v4.2.1 — speed tuning) ===============
+    # Each pipeline stage gets a hard asyncio timeout so no single step can
+    # blow the entire url_process_timeout budget.  Values in seconds.
+    stage_timeout_waf: float = 8.0
+    stage_timeout_port_scan: float = 8.0
+    stage_timeout_subenum: float = 10.0
+    stage_timeout_cookies: float = 5.0
+    stage_timeout_cookie_hunter: float = 6.0
+    stage_timeout_ecommerce: float = 5.0
+    stage_timeout_crawl: float = 12.0
+    stage_timeout_js_analysis: float = 10.0
+    stage_timeout_api_brute: float = 10.0
+    stage_timeout_dir_fuzz: float = 8.0
+    stage_timeout_sqli: float = 15.0
+    stage_timeout_dump: float = 20.0
+
     # =============== MADY BOT INTEGRATION ===============
     mady_bot_feed: bool = True  # Auto-feed found gateways to Mady bot
     mady_bot_path: str = os.getenv(
