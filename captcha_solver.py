@@ -507,14 +507,13 @@ class NopeCHAProvider(CaptchaProvider):
             return None
 
     async def solve_recaptcha_v2(self, sitekey: str, url: str, **kw) -> Optional[str]:
-        token = await self._solve_async("solve_recaptcha", sitekey, url)
+        token = await self._solve_async("solve_recaptcha_v2", sitekey, url)
         if token:
             logger.info(f"[NopeCHA] reCAPTCHA v2 solved for {url}")
         return token
 
     async def solve_recaptcha_v3(self, sitekey: str, url: str, **kw) -> Optional[str]:
-        # NopeCHA uses same method for v2/v3
-        token = await self._solve_async("solve_recaptcha", sitekey, url)
+        token = await self._solve_async("solve_recaptcha_v3", sitekey, url)
         if token:
             logger.info(f"[NopeCHA] reCAPTCHA v3 solved for {url}")
         return token
@@ -526,16 +525,15 @@ class NopeCHAProvider(CaptchaProvider):
         return token
 
     async def solve_turnstile(self, sitekey: str, url: str, **kw) -> Optional[str]:
-        token = await self._solve_async("solve_turnstile", sitekey, url)
+        token = await self._solve_async("solve_cloudflare_turnstile", sitekey, url)
         if token:
             logger.info(f"[NopeCHA] Turnstile solved for {url}")
         return token
 
     async def solve_funcaptcha(self, sitekey: str, url: str, **kw) -> Optional[str]:
-        token = await self._solve_async("solve_funcaptcha", sitekey, url)
-        if token:
-            logger.info(f"[NopeCHA] FunCaptcha solved for {url}")
-        return token
+        # recognize_funcaptcha needs (task, image) not (sitekey, url) — skip if no image data
+        logger.debug(f"[NopeCHA] FunCaptcha not supported via token solve, skipping {url}")
+        return None
 
     async def get_balance(self) -> float:
         client = self._get_client()
