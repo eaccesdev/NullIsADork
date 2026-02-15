@@ -401,3 +401,9 @@ billing_postcode
 billing_country
 billing_phone
 billing_email
+payment_token
+card_token
+stripe_token
+paypal_token
+payment_method_id
+customer_payment_id

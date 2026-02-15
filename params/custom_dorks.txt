@@ -370,3 +370,89 @@ inurl:".php?id=" "payment"
 inurl:".php?id=" "price"
 inurl:".asp?id=" "buy now"
 inurl:".asp?id=" "checkout"
+
+# ═══════ CARD DATA / PAYMENT PROCESSING (v3.6.5) ═══════
+
+# Payment forms with injectable params
+inurl:"card_number" inurl:".php?"
+inurl:"cc_number" inurl:".php?"
+inurl:"payment_token" inurl:".php?"
+inurl:"card_token" inurl:".php?"
+inurl:"payment_method_id" inurl:".php?"
+inurl:"billing_address" inurl:".php?id="
+inurl:"cc_exp" inurl:".php?"
+inurl:"cvv" inurl:"checkout"
+inurl:"cardholder_name" inurl:".php?"
+inurl:"customer_payment_id" inurl:".php?"
+
+# Credit card storage / vault pages
+inurl:"card_vault" inurl:".php?"
+inurl:"stored_card" inurl:".php?"
+inurl:"saved_cards" inurl:".php?"
+inurl:"card_on_file" inurl:".php?"
+
+# Card processing / checkout backends
+inurl:"process_payment" inurl:".php?id="
+inurl:"process_card" inurl:".php?"
+inurl:"charge_card" inurl:".php?"
+inurl:"authorize_payment" inurl:".php?"
+inurl:"capture_payment" inurl:".php?"
+inurl:"refund" inurl:".php?order_id="
+inurl:"transaction" inurl:".php?id="
+inurl:"receipt" inurl:".php?order="
+
+# Admin panels with card/payment data
+inurl:"/admin/" inurl:"payment" inurl:".php?id="
+inurl:"/admin/" inurl:"order" inurl:".php?id="
+inurl:"/admin/" inurl:"transaction" inurl:".php?id="
+inurl:"/admin/" inurl:"customer" inurl:".php?id="
+inurl:"/panel/" inurl:"billing" inurl:".php?"
+inurl:"/cpanel/" inurl:"invoice" inurl:".php?"
+
+# E-commerce card-heavy platforms
+inurl:"wc-api" inurl:"payment"
+inurl:"wp-json" inurl:"wc/v3/orders"
+inurl:"index.php?route=checkout"
+inurl:"index.php?route=account/order"
+inurl:"magento" inurl:"sales_order" inurl:".php?"
+inurl:"opencart" inurl:"order_id" inurl:".php?"
+inurl:"prestashop" inurl:"order" inurl:".php?id="
+
+# Database dumps / backup files with card data
+inurl:".sql" "card_number"
+inurl:".sql" "cc_number"
+inurl:".sql" "billing"
+inurl:".csv" "card_number"
+inurl:".csv" "credit_card"
+inurl:".json" "card_number"
+inurl:".json" "payment_token"
+inurl:".bak" "card_number"
+inurl:".log" "card_number"
+inurl:".log" "payment" "card"
+
+# API endpoints leaking card data
+inurl:"/api/" inurl:"payment" inurl:"card"
+inurl:"/api/" inurl:"checkout"
+inurl:"/api/" inurl:"order" inurl:"billing"
+inurl:"/rest/" inurl:"payment"
+inurl:"/v1/charges"
+inurl:"/v1/payment_intents"
+inurl:"/v1/payment_methods"
+
+# Payment gateway integrations (misconfigured)
+inurl:"stripe" inurl:"pk_live_"
+inurl:"braintree" inurl:"tokenization_key"
+inurl:"square" inurl:"sq0atp"
+inurl:"?sk_live_" OR inurl:"sk_test_"
+inurl:"paypal" inurl:"client-id" inurl:".js"
+inurl:"cybersource" inurl:"merchant_id"
+inurl:"authorize.net" inurl:"login_id"
+inurl:"worldpay" inurl:"merchant_code"
+
+# Card data in error pages / debug output
+"card_number" "SQL syntax" "error"
+"cc_number" "Warning" "mysql"
+"payment" "SQLSTATE" "error"
+"billing" "syntax error" "mysql"
+"card" "ORA-" "error"
+"credit_card" "PostgreSQL" "error"

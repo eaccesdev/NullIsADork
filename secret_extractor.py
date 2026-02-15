@@ -254,6 +254,47 @@ class SecretExtractor:
         ("Secret Key (Django/Flask)", "credential", "framework_secret",
          re.compile(r'SECRET_KEY["\s:=]+["\']([A-Za-z0-9!@#$%^&*()_+-=]{20,100})["\']', re.I), 0.85),
         
+        # =============== CARD DATA / PAN / PII (v3.6.5) ===============
+        # Raw credit card numbers (Luhn-validated at extraction time downstream)
+        # These match card numbers in page content, HTML, JSON responses, logs
+        
+        ("Visa Card Number", "card", "visa_pan",
+         re.compile(r'(?<![0-9])4[0-9]{3}[\s\-]?[0-9]{4}[\s\-]?[0-9]{4}[\s\-]?[0-9]{1,4}(?![0-9])'), 0.70),
+        ("Mastercard Number", "card", "mastercard_pan",
+         re.compile(r'(?<![0-9])(?:5[1-5][0-9]{2}|222[1-9]|22[3-9][0-9]|2[3-6][0-9]{2}|27[0-1][0-9]|2720)[\s\-]?[0-9]{4}[\s\-]?[0-9]{4}[\s\-]?[0-9]{4}(?![0-9])'), 0.70),
+        ("Amex Card Number", "card", "amex_pan",
+         re.compile(r'(?<![0-9])3[47][0-9]{2}[\s\-]?[0-9]{6}[\s\-]?[0-9]{5}(?![0-9])'), 0.70),
+        ("Discover Card Number", "card", "discover_pan",
+         re.compile(r'(?<![0-9])6(?:011|5[0-9]{2})[\s\-]?[0-9]{4}[\s\-]?[0-9]{4}[\s\-]?[0-9]{4}(?![0-9])'), 0.70),
+        ("JCB Card Number", "card", "jcb_pan",
+         re.compile(r'(?<![0-9])(?:2131|1800|35\d{3})[\s\-]?[0-9]{4}[\s\-]?[0-9]{4}[\s\-]?[0-9]{4}(?![0-9])'), 0.65),
+        ("UnionPay Card Number", "card", "unionpay_pan",
+         re.compile(r'(?<![0-9])62[0-9]{2}[\s\-]?[0-9]{4}[\s\-]?[0-9]{4}[\s\-]?[0-9]{4}(?![0-9])'), 0.65),
+        ("Diners Club Card", "card", "diners_pan",
+         re.compile(r'(?<![0-9])3(?:0[0-5]|[68][0-9])[0-9][\s\-]?[0-9]{4}[\s\-]?[0-9]{4}[\s\-]?[0-9]{2}(?![0-9])'), 0.65),
+        
+        # Card-adjacent data exposed in pages/APIs
+        ("CVV/CVC in Content", "card", "cvv_exposed",
+         re.compile(r'(?:cvv|cvc|cvv2|cvc2|security.?code)["\s:=]+["\']?(\d{3,4})["\']?', re.I), 0.60),
+        ("Card Expiry Date", "card", "card_expiry",
+         re.compile(r'(?:exp(?:iry|iration)?[_\-\s]?(?:date)?|card_exp|cc_exp)["\s:=]+["\']?((?:0[1-9]|1[0-2])[/\-]\d{2,4})["\']?', re.I), 0.60),
+        ("Card + CVV JSON", "card", "card_json",
+         re.compile(r'"(?:card_number|cc_number|creditcard|pan)"[:\s]+"?(\d{13,19})"?', re.I), 0.80),
+        ("Card Holder Name", "card", "cardholder",
+         re.compile(r'(?:cardholder[_\-\s]?name|name_on_card|card_holder|cc_name)["\s:=]+["\']([A-Z][a-z]+ [A-Z][a-z]+)["\']', re.I), 0.55),
+        
+        # PII: Government IDs exposed in pages
+        ("US SSN", "pii", "ssn",
+         re.compile(r'(?<![0-9])(?!000|666|9\d{2})\d{3}[-\s](?!00)\d{2}[-\s](?!0000)\d{4}(?![0-9])'), 0.65),
+        ("UK NINO", "pii", "nino",
+         re.compile(r'(?i)\b[A-CEGHJ-PR-TW-Z]{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?[A-D]\b'), 0.70),
+        ("US EIN", "pii", "ein",
+         re.compile(r'(?<![0-9])\d{2}[-]\d{7}(?![0-9])'), 0.50),
+        ("Passport Number", "pii", "passport",
+         re.compile(r'(?:passport[_\-\s]?(?:number|no|num)?)["\s:=]+["\']?([A-Z0-9]{6,12})["\']?', re.I), 0.60),
+        ("Driver License", "pii", "drivers_license",
+         re.compile(r'(?:driver[_\-\s]?(?:license|licence)[_\-\s]?(?:number|no|num)?|dl[_\-\s]?number)["\s:=]+["\']?([A-Z0-9]{5,20})["\']?', re.I), 0.55),
+        
         # =============== .ENV FILE PATTERNS ===============
         
         ("ENV Variable", "config", "env_var",
@@ -509,9 +550,9 @@ class SecretExtractor:
         return [s for s in secrets if s.category == "gateway"]
 
     def get_high_value_secrets(self, secrets: List[ExtractedSecret]) -> List[ExtractedSecret]:
-        """Filter to high-value secrets (gateways, cloud, database)."""
-        return [s for s in secrets if s.confidence >= 0.80 and 
-                s.category in ("gateway", "cloud", "database", "credential")]
+        """Filter to high-value secrets (gateways, cloud, database, cards, PII)."""
+        return [s for s in secrets if s.confidence >= 0.50 and 
+                s.category in ("gateway", "cloud", "database", "credential", "card", "pii")]
 
     # Payment-related paths to auto-discover
     PAYMENT_PATHS = [

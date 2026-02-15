@@ -417,4 +417,13 @@ gateway token
 recurring billing
 saved cards
 subscription payment
-payment method token
+payment method tokenpayment_token
+card_token
+stripe_token
+paypal_token
+payment_method
+payment_method_id
+customer_payment_id
+card_vault
+card_on_file
+stored_card

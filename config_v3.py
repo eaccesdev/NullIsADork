@@ -40,14 +40,45 @@ class DorkerConfig:
     results_per_dork: int = 50
     engines: List[str] = field(
         default_factory=lambda: [
-            # v3.6.4: ONLY engines that actually return results.
-            # Diagnosis showed 30/31 engines returning 0 results for 2 days.
-            # DDG=735 errors/hr, QwantLite=647, Petal=556. Only Bing worked.
-            # Regional Bing variants give diverse results across countries.
+            # v3.6.5: Expanded engine pool — Bing + Yahoo regional + independent engines
+            # ── Core global engines ──
             "bing",             # Primary — consistent 100 results/query
             "startpage",        # Proxied Google results
-            "brave",            # Independent index — sometimes works
+            "brave",            # Independent index
             "yahoo",            # Bing-powered but different result ordering
+            "mojeek",           # UK independent index (own crawler, no Bing/Google)
+            "ecosia",           # Bing-powered, different rate limiting
+            "dogpile",          # Meta-search aggregator
+            "yep",              # Ahrefs own index — unique results
+            "gigablast",        # US independent index (own crawler)
+            "oscobo",           # UK privacy search
+            # ── Independent international engines (own indexes) ──
+            "naver",            # South Korea #1 — own index, returned 15/query
+            "seznam",           # Czech Republic — own index
+            "nate",             # South Korea — returned 45/query in v3.6.3
+            "rambler",          # Russia — returned 15/query in v3.6.3
+            "excite_jp",        # Japan — Excite portal
+            # ── Yahoo regional (20 countries — separate rate limits) ──
+            "yahoo_uk",         # United Kingdom
+            "yahoo_ca",         # Canada
+            "yahoo_au",         # Australia
+            "yahoo_in",         # India
+            "yahoo_de",         # Germany
+            "yahoo_fr",         # France
+            "yahoo_es",         # Spain
+            "yahoo_it",         # Italy
+            "yahoo_br",         # Brazil
+            "yahoo_mx",         # Mexico
+            "yahoo_ar",         # Argentina
+            "yahoo_tw",         # Taiwan
+            "yahoo_hk",         # Hong Kong
+            "yahoo_sg",         # Singapore
+            "yahoo_ph",         # Philippines
+            "yahoo_th",         # Thailand
+            "yahoo_id",         # Indonesia
+            "yahoo_my",         # Malaysia
+            "yahoo_vn",         # Vietnam
+            "yahoo_nz",         # New Zealand
             # ── Bing regional (diverse country results) ──
             "bing_au",          # Australia
             "bing_br",          # Brazil
