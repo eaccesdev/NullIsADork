@@ -91,7 +91,7 @@ class TelegramReporter:
             self.api_url = f"https://api.telegram.org/bot{bot_token}"
 
     async def _send_message(self, text: str, parse_mode: str = "HTML", 
-                            disable_preview: bool = True):
+                            disable_preview: bool = True, reply_markup=None):
         """Send a single message to the chat. Returns the Message object or None."""
         # Guard: skip if no chat_id is set (e.g. test/CLI mode)
         if not self.chat_id:
@@ -107,12 +107,15 @@ class TelegramReporter:
                 
                 msg = None
                 if HAS_TELEGRAM:
-                    msg = await self.bot.send_message(
+                    kwargs = dict(
                         chat_id=self.chat_id,
                         text=text[:4096],  # Telegram limit
                         parse_mode=parse_mode,
                         disable_web_page_preview=disable_preview,
                     )
+                    if reply_markup:
+                        kwargs["reply_markup"] = reply_markup
+                    msg = await self.bot.send_message(**kwargs)
                 else:
                     import aiohttp
                     async with aiohttp.ClientSession() as session:
@@ -514,8 +517,9 @@ class TelegramReporter:
         await self._send_long_message(text)
 
     async def report_sqli_vuln(self, url: str, param: str, dbms: str,
-                                injection_type: str, details: Dict = None):
-        """Report a SQL injection vulnerability.
+                                injection_type: str, details: Dict = None,
+                                port_data: List = None):
+        """Report a SQL injection vulnerability with optional port access buttons.
         
         Args:
             url: Vulnerable URL
@@ -523,6 +527,7 @@ class TelegramReporter:
             dbms: Database type
             injection_type: Type of injection
             details: Additional details
+            port_data: List of {port, service, banner} dicts from port scanner
         """
         self.stats.sqli_vulns_found += 1
         
@@ -548,12 +553,60 @@ class TelegramReporter:
                 tables_str = ", ".join(details["tables"])
                 text += f"<b>Tables:</b> <code>{html.escape(tables_str)}</code>\n"
         
+        # Show open ports in message
+        if port_data:
+            text += f"\n<b>🔌 Open Ports ({len(port_data)}):</b>\n"
+            for pd in port_data[:15]:
+                _p = pd.get('port', 0)
+                _svc = pd.get('service', 'unknown')
+                text += f"  • :{_p} ({_svc})\n"
+        
         text += (
             f"\n<b>Time:</b> {datetime.now().strftime('%H:%M:%S')}\n"
             f"#sqli #{dbms} #{injection_type} #{self.stats.sqli_vulns_found}"
         )
         
-        await self._send_message(text)
+        # Build port access inline buttons
+        port_markup = None
+        if port_data:
+            try:
+                from urllib.parse import urlparse as _urlparse
+                _base = _urlparse(url).hostname or ""
+                _HTTP = {80, 8000, 8001, 8008, 8080, 8081, 8888, 3000, 5000, 9090, 8180}
+                _HTTPS = {443, 8443, 4443, 9443}
+                _btns = []
+                for pd in port_data:
+                    _p = pd.get('port', 0)
+                    _svc = pd.get('service', 'unknown')
+                    if _p in _HTTPS:
+                        _btns.append(InlineKeyboardButton(f"🔗 {_svc} :{_p}", url=f"https://{_base}:{_p}"))
+                    elif _p in _HTTP:
+                        _btns.append(InlineKeyboardButton(f"🔗 {_svc} :{_p}", url=f"http://{_base}:{_p}"))
+                    elif _p == 21:
+                        _btns.append(InlineKeyboardButton(f"📁 FTP :{_p}", url=f"ftp://{_base}:{_p}"))
+                    elif _p == 2082:
+                        _btns.append(InlineKeyboardButton(f"⚙️ cPanel", url=f"http://{_base}:2082"))
+                    elif _p == 2083:
+                        _btns.append(InlineKeyboardButton(f"⚙️ cPanel SSL", url=f"https://{_base}:2083"))
+                    elif _p == 2086:
+                        _btns.append(InlineKeyboardButton(f"🛠 WHM", url=f"http://{_base}:2086"))
+                    elif _p == 2087:
+                        _btns.append(InlineKeyboardButton(f"🛠 WHM SSL", url=f"https://{_base}:2087"))
+                    elif _p == 3306:
+                        _btns.append(InlineKeyboardButton(f"🗄 MySQL :{_p}", url=f"http://{_base}:{_p}"))
+                    elif _p == 5432:
+                        _btns.append(InlineKeyboardButton(f"🐘 PgSQL :{_p}", url=f"http://{_base}:{_p}"))
+                    elif _p == 27017:
+                        _btns.append(InlineKeyboardButton(f"🍃 Mongo :{_p}", url=f"http://{_base}:{_p}"))
+                    elif _p == 6379:
+                        _btns.append(InlineKeyboardButton(f"⚡ Redis :{_p}", url=f"http://{_base}:{_p}"))
+                if _btns:
+                    rows = [_btns[i:i+2] for i in range(0, min(len(_btns), 20), 2)]
+                    port_markup = InlineKeyboardMarkup(rows)
+            except Exception:
+                pass
+        
+        await self._send_message(text, reply_markup=port_markup)
 
     async def report_data_dump(self, url: str, dbms: str, database: str,
                                 tables: Dict[str, List[str]], 

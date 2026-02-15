@@ -230,7 +230,7 @@ class DorkerConfig:
 
     # =============== DATA DUMPER ===============
     dumper_enabled: bool = True
-    dumper_max_rows: int = 1000
+    dumper_max_rows: int = 5000
     dumper_timeout: int = 20
     dumper_output_dir: str = os.path.join(os.path.dirname(__file__), "dumps")
     dumper_targeted: bool = True  # Focus on card data tables
@@ -239,7 +239,7 @@ class DorkerConfig:
     # Blind dumper (boolean + time-based extraction)
     dumper_blind_enabled: bool = True
     dumper_blind_delay: float = 3.0  # Sleep delay for time-based (seconds)
-    dumper_blind_max_rows: int = 50  # Max rows per table (blind is slow)
+    dumper_blind_max_rows: int = 200  # Max rows per table (blind is slow)
     dumper_blind_max_tables: int = 15  # Max tables to enumerate
     dumper_blind_max_string: int = 256  # Max chars per field extraction
 
@@ -275,8 +275,8 @@ class DorkerConfig:
 
     # =============== MULTI-DBMS UNION DUMPER (v3.12) ===============
     union_dump_enabled: bool = True
-    union_dump_max_tables: int = 20  # Max tables to dump per target (prioritized)
-    union_dump_max_rows: int = 500  # Max rows per table
+    union_dump_max_tables: int = 50  # Max tables to dump per target (prioritized)
+    union_dump_max_rows: int = 2000  # Max rows per table
     union_dump_timeout: float = 12.0  # Timeout per request
     union_dump_max_columns_per_table: int = 60
 

@@ -2388,7 +2388,7 @@ class MadyDorkerPipeline:
                                     self.vulnerable_urls.append(vuln_record)
                                     self.db.add_vulnerable_url(vuln_record)
 
-                                    # Report vulnerability
+                                    # Report vulnerability (with port access buttons)
                                     await self.reporter.report_sqli_vuln(
                                         url,
                                         sqli.parameter,
@@ -2400,6 +2400,7 @@ class MadyDorkerPipeline:
                                             "column_count": sqli.column_count,
                                             "injection_point": sqli.injection_point,
                                         },
+                                        port_data=result.get("ports"),
                                     )
 
                                     # Step 5: Unified Auto-Dump (v3.18 — replaces old steps 5/5b)
@@ -2814,6 +2815,7 @@ class MadyDorkerPipeline:
                                                     "injection_point": sqli.injection_point,
                                                     "source": "Discovered via recursive crawl",
                                                 },
+                                                port_data=result.get("ports"),
                                             )
 
                                             # Auto-dump crawl-discovered SQLi too
@@ -6352,6 +6354,7 @@ async def _do_scan(update: Update, url: str):
                                     ),
                                     "source": "/scan",
                                 },
+                                port_data=all_port_results if all_port_results else None,
                             )
 
                             # ═══════ PHASE 5: Auto-Dump (full pipeline) ═══════

