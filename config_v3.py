@@ -49,8 +49,8 @@ class DorkerConfig:
             "mojeek",           # UK independent index (own crawler, no Bing/Google)
             "ecosia",           # Bing-powered, different rate limiting
             "dogpile",          # Meta-search aggregator
-            "yep",              # Ahrefs own index — unique results
-            "gigablast",        # US independent index (own crawler)
+            # "yep",            # Ahrefs own index — returning 503 (disabled v3.6.5)
+            # "gigablast",      # US independent index — returning 500 (disabled v3.6.5)
             "oscobo",           # UK privacy search
             # ── Independent international engines (own indexes) ──
             "naver",            # South Korea #1 — own index, returned 15/query
