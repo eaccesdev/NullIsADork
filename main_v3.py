@@ -239,7 +239,7 @@ class MadyDorkerPipeline:
                 ban_duration=getattr(self.config, "proxy_ban_duration", 600),
                 country_filter=getattr(self.config, "proxy_country_filter", []),
                 sticky_per_domain=getattr(self.config, "proxy_sticky_per_domain", 3),
-                health_check=False if has_inline else getattr(self.config, "proxy_health_check", True),
+                health_check=getattr(self.config, "proxy_health_check", True),
                 health_check_interval=getattr(
                     self.config, "proxy_health_interval", 300
                 ),
