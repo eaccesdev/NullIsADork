@@ -684,7 +684,7 @@ class CookieHunter:
                 f"<b>Value:</b> <code>{html_mod.escape(find.display_value)}</code>\n"
                 f"<b>Domain:</b> <code>{html_mod.escape(find.domain)}</code>\n"
                 f"<b>Source:</b> {html_mod.escape(find.source)}\n"
-                f"<b>URL:</b> <code>{html_mod.escape(find.url[:120])}</code>\n"
+                f"<b>URL:</b> <code>{html_mod.escape(find.url)}</code>\n"
                 f"<b>Time:</b> {datetime.now().strftime('%H:%M:%S')}\n"
                 f"\n#b3 #tracing #cookie #{len(self.stats.domains_with_b3)}domains"
             )
@@ -706,7 +706,7 @@ class CookieHunter:
                 f"<b>Domain:</b> <code>{html_mod.escape(find.domain)}</code>\n"
                 f"<b>Source:</b> {html_mod.escape(find.source)}\n"
                 f"<b>Description:</b> {html_mod.escape(find.description)}\n"
-                f"<b>URL:</b> <code>{html_mod.escape(find.url[:120])}</code>\n"
+                f"<b>URL:</b> <code>{html_mod.escape(find.url)}</code>\n"
                 f"<b>Time:</b> {datetime.now().strftime('%H:%M:%S')}\n"
                 f"\n#{find.gateway} #gateway #cookie #{self.stats.gateway_total}found"
             )
@@ -725,7 +725,7 @@ class CookieHunter:
                 f"<b>Count:</b> {len(finds)} cookies\n"
                 f"\n"
             )
-            for i, find in enumerate(finds[:15], 1):  # Max 15 in message
+            for i, find in enumerate(finds, 1):  # ALL cookies, no limit
                 text += (
                     f"<b>#{i}</b> <code>{html_mod.escape(find.cookie_name)}</code>"
                     f" = <code>{html_mod.escape(find.display_value)}</code>\n"
@@ -747,12 +747,12 @@ class CookieHunter:
                 f"\n"
                 f"<b>Gateways:</b> {html_mod.escape(gateways)}\n"
                 f"<b>Domain:</b> <code>{html_mod.escape(result.domain)}</code>\n"
-                f"<b>URL:</b> <code>{html_mod.escape(result.url[:120])}</code>\n"
+                f"<b>URL:</b> <code>{html_mod.escape(result.url)}</code>\n"
             )
             if result.checkout_pages:
                 text += f"<b>Checkout pages found:</b> {len(result.checkout_pages)}\n"
-                for cp in result.checkout_pages[:5]:
-                    text += f"  → <code>{html_mod.escape(cp[:100])}</code>\n"
+                for cp in result.checkout_pages:
+                    text += f"  → <code>{html_mod.escape(cp)}</code>\n"
             
             text += f"\n#gateway #detected #{' #'.join(result.detected_gateways)}"
             await self.reporter._send_message(text)

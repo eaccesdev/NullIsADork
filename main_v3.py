@@ -3004,7 +3004,7 @@ class MadyDorkerPipeline:
                                         "param": r.parameter,
                                         "type": r.xss_type,
                                         "context": r.context,
-                                        "payload": r.payload_used[:80],
+                                        "payload": r.payload_used,
                                         "confidence": r.confidence,
                                     }
                                     for r in xss_results
@@ -3013,9 +3013,10 @@ class MadyDorkerPipeline:
                                     await self.reporter.report_finding(
                                         url,
                                         f"🎯 <b>XSS Found!</b>\n"
-                                        f"URL: <code>{url[:80]}</code>\n"
+                                        f"URL: <code>{url}</code>\n"
                                         f"Param: <code>{xr.parameter}</code>\n"
                                         f"Type: {xr.xss_type} | Context: {xr.context}\n"
+                                        f"Payload: <code>{xr.payload_used}</code>\n"
                                         f"Confidence: {xr.confidence:.0%}",
                                     )
                         except Exception as e:
@@ -3033,7 +3034,7 @@ class MadyDorkerPipeline:
                                         "param": r.parameter,
                                         "engine": r.engine,
                                         "rce": r.rce_confirmed,
-                                        "payload": r.payload_used[:80],
+                                        "payload": r.payload_used,
                                         "confidence": r.confidence,
                                     }
                                     for r in ssti_results
@@ -3042,9 +3043,10 @@ class MadyDorkerPipeline:
                                     await self.reporter.report_finding(
                                         url,
                                         f"🔥 <b>SSTI Found!</b>\n"
-                                        f"URL: <code>{url[:80]}</code>\n"
+                                        f"URL: <code>{url}</code>\n"
                                         f"Param: <code>{sr.parameter}</code>\n"
                                         f"Engine: {sr.engine} | RCE: {'YES' if sr.rce_confirmed else 'No'}\n"
+                                        f"Payload: <code>{sr.payload_used}</code>\n"
                                         f"Confidence: {sr.confidence:.0%}",
                                     )
                         except Exception as e:
@@ -3071,7 +3073,7 @@ class MadyDorkerPipeline:
                                     await self.reporter.report_finding(
                                         url,
                                         f"🍃 <b>NoSQL Injection!</b>\n"
-                                        f"URL: <code>{url[:80]}</code>\n"
+                                        f"URL: <code>{url}</code>\n"
                                         f"Param: <code>{nr.parameter}</code>\n"
                                         f"DB: {nr.dbms} | Type: {nr.nosql_type}\n"
                                         f"Auth Bypass: {'YES' if getattr(nr, 'auth_bypass', False) else 'No'}",
@@ -3123,7 +3125,7 @@ class MadyDorkerPipeline:
                                     await self.reporter.report_finding(
                                         url,
                                         f"📂 <b>LFI/Path Traversal!</b>\n"
-                                        f"URL: <code>{url[:80]}</code>\n"
+                                        f"URL: <code>{url}</code>\n"
                                         f"Param: <code>{lr.parameter}</code>\n"
                                         f"File: {lr.file_read} | OS: {lr.os_detected}\n"
                                         f"Type: {lr.lfi_type} | Confidence: {lr.confidence:.0%}",
@@ -3152,7 +3154,7 @@ class MadyDorkerPipeline:
                                     await self.reporter.report_finding(
                                         url,
                                         f"🌐 <b>SSRF Found!</b>\n"
-                                        f"URL: <code>{url[:80]}</code>\n"
+                                        f"URL: <code>{url}</code>\n"
                                         f"Param: <code>{sr.parameter}</code>\n"
                                         f"Target: {sr.target_reached}\n"
                                         f"{'Cloud: ' + sr.cloud_provider if sr.cloud_provider else ''}",
@@ -3180,7 +3182,7 @@ class MadyDorkerPipeline:
                                     await self.reporter.report_finding(
                                         url,
                                         f"🔓 <b>CORS Misconfig!</b>\n"
-                                        f"URL: <code>{url[:80]}</code>\n"
+                                        f"URL: <code>{url}</code>\n"
                                         f"Type: {cr.cors_type}\n"
                                         f"ACAO: {cr.acao_header} | Creds: {cr.acac_header}",
                                     )
@@ -3198,7 +3200,7 @@ class MadyDorkerPipeline:
                                     {
                                         "param": r.parameter,
                                         "type": r.redirect_type,
-                                        "final_url": r.final_url[:80],
+                                        "final_url": r.final_url,
                                     }
                                     for r in redir_results
                                 ]
@@ -3206,9 +3208,9 @@ class MadyDorkerPipeline:
                                     await self.reporter.report_finding(
                                         url,
                                         f"↪️ <b>Open Redirect!</b>\n"
-                                        f"URL: <code>{url[:80]}</code>\n"
+                                        f"URL: <code>{url}</code>\n"
                                         f"Param: <code>{rr.parameter}</code>\n"
-                                        f"Redirects to: {rr.final_url[:60]}",
+                                        f"Redirects to: {rr.final_url}",
                                     )
                         except Exception as e:
                             logger.debug(f"Redirect scan error: {e}")
@@ -3232,7 +3234,7 @@ class MadyDorkerPipeline:
                                     await self.reporter.report_finding(
                                         url,
                                         f"💉 <b>CRLF Injection!</b>\n"
-                                        f"URL: <code>{url[:80]}</code>\n"
+                                        f"URL: <code>{url}</code>\n"
                                         f"Param: <code>{cr.parameter}</code>\n"
                                         f"Injected: {cr.injected_header}",
                                     )
