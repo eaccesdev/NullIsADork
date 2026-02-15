@@ -26,132 +26,65 @@ class DorkerConfig:
     custom_dork_file: str = os.path.join(
         os.path.dirname(__file__), "params", "custom_dorks.txt"
     )
-    priority_dork_file: str = ""  # High-priority dorks served first every cycle
-    max_dorks: int = 3300000
-    max_per_pattern: int = 800
+    priority_dork_file: str = os.path.join(
+        os.path.dirname(__file__), "params", "sqli_card_dorks.txt"
+    )  # High-priority dorks served first every cycle
+    max_dorks: int = 15000  # v3.6.4: Was 3.3M garbage — smaller curated pool >> massive junk
+    max_per_pattern: int = 200  # Was 800 — less junk generation
     dork_shuffle: bool = True
+    priority_dork_ratio: float = 0.60  # v3.6.4: 60% of every cycle = priority dorks
 
     # =============== SEARCH ENGINE ===============
-    search_delay_min: float = 0.5  # Premium proxy — minimal delay needed
-    search_delay_max: float = 2.0  # Was 8s with free proxies
+    search_delay_min: float = 0.3  # v3.6.4: Faster — premium proxy handles it
+    search_delay_max: float = 1.5  # v3.6.4: Was 2.0
     results_per_dork: int = 50
     engines: List[str] = field(
         default_factory=lambda: [
-            # ── Core global engines ──
-            "duckduckgo",
-            "bing",
-            "startpage",
-            "yahoo",
-            "ecosia",
-            "qwant",
-            "brave",
-            "aol",
-            "yandex",
-            "ask",
-            "dogpile",
-            "searxng",
-            "you",
-            "mojeek",
-            "naver",
-            # ── Independent international engines (Wave 1) ──
-            "baidu",            # China #1
-            "sogou",            # China #2
-            "yahoo_jp",         # Japan
-            "goo_jp",           # Japan (NTT)
-            "daum",             # South Korea #2
-            "seznam",           # Czech Republic
-            "coccoc",           # Vietnam
-            "yandex_ru",        # Russia domestic
-            "yandex_tr",        # Turkey
-            "qwant_lite",       # France HTML
-            "swisscows",        # Switzerland
-            "metager",          # Germany
-            "presearch",        # Decentralized
-            "yep",              # Ahrefs index
-            "alexandria",       # Netherlands/EU
-            "gibiru",           # Uncensored
-            "exalead",          # France (Dassault)
-            # ── Independent country engines (Wave 2) ──
-            "mailru",           # Russia — go.mail.ru
-            "rambler",          # Russia — oldest portal
-            "haosou",           # China #3 — 360/so.com
-            "shenma",           # China — Alibaba mobile
-            "petal",            # China — Huawei search
-            "zum",              # South Korea #3
-            "nate",             # South Korea — SK Comms
-            "parsijoo",         # Iran — Persian search
-            "najdi",            # Slovenia — najdi.si
-            "search_ch",        # Switzerland — search.ch
-            "sapo",             # Portugal — oldest portal
-            "virgilio",         # Italy — first portal (1996)
-            "fireball",         # Germany — native (1996)
-            "walla",            # Israel — Hebrew search
-            "kvasir",           # Norway — native portal
-            "leit",             # Iceland — leit.is
-            "onet",             # Poland #1 portal
-            "interia",          # Poland #2 portal
-            "centrum",          # Czech Republic #2
-            "meta_ua",          # Ukraine — morphology
-            "sanook",           # Thailand — major portal
-            "cari",             # Malaysia — first engine
-            "rediff",           # India — native portal
-            "uol",              # Brazil — largest portal
-            "ananzi",           # South Africa — first engine
-            "marginalia",       # Sweden — indie DIY
-            "wiby",             # Canada — classic web
-            "egerin",           # Kurdistan — Kurdish language
-            "yongzin",          # Tibet — Tibetan language
-            # ── Bing regional (48 country variants) ──
-            "bing_ar",          # Argentina
+            # v3.6.4: ONLY engines that actually return results.
+            # Diagnosis showed 30/31 engines returning 0 results for 2 days.
+            # DDG=735 errors/hr, QwantLite=647, Petal=556. Only Bing worked.
+            # Regional Bing variants give diverse results across countries.
+            "bing",             # Primary — consistent 100 results/query
+            "startpage",        # Proxied Google results
+            "brave",            # Independent index — sometimes works
+            "yahoo",            # Bing-powered but different result ordering
+            # ── Bing regional (diverse country results) ──
             "bing_au",          # Australia
-            "bing_at",          # Austria
-            "bing_be",          # Belgium
             "bing_br",          # Brazil
             "bing_ca",          # Canada
-            "bing_cl",          # Chile
-            "bing_dk",          # Denmark
-            "bing_fi",          # Finland
-            "bing_fr",          # France
             "bing_de",          # Germany
+            "bing_fr",          # France
+            "bing_gb",          # United Kingdom
             "bing_in",          # India
             "bing_id",          # Indonesia
             "bing_it",          # Italy
             "bing_jp",          # Japan
             "bing_kr",          # South Korea
-            "bing_my",          # Malaysia
             "bing_mx",          # Mexico
             "bing_nl",          # Netherlands
-            "bing_nz",          # New Zealand
-            "bing_no",          # Norway
             "bing_pl",          # Poland
-            "bing_pt",          # Portugal
             "bing_ru",          # Russia
-            "bing_sa",          # Saudi Arabia
-            "bing_za",          # South Africa
             "bing_es",          # Spain
-            "bing_se",          # Sweden
-            "bing_ch",          # Switzerland
-            "bing_tw",          # Taiwan
             "bing_th",          # Thailand
             "bing_tr",          # Turkey
-            "bing_gb",          # United Kingdom
+            "bing_za",          # South Africa
+            "bing_ar",          # Argentina
+            "bing_co",          # Colombia
             "bing_ph",          # Philippines
             "bing_vn",          # Vietnam
-            "bing_eg",          # Egypt
-            "bing_ng",          # Nigeria
-            "bing_ke",          # Kenya
-            "bing_co",          # Colombia
-            "bing_pe",          # Peru
-            "bing_ua",          # Ukraine
             "bing_ro",          # Romania
             "bing_cz",          # Czech Republic
             "bing_hu",          # Hungary
-            "bing_il",          # Israel
+            "bing_ua",          # Ukraine
+            "bing_eg",          # Egypt
+            "bing_ng",          # Nigeria
+            "bing_sa",          # Saudi Arabia
             "bing_ae",          # UAE
-            "bing_sg",          # Singapore
-            "bing_hk",          # Hong Kong
             "bing_pk",          # Pakistan
-            "bing_bd",          # Bangladesh
+            "bing_my",          # Malaysia
+            "bing_sg",          # Singapore
+            "bing_tw",          # Taiwan
+            "bing_hk",          # Hong Kong
         ]
     )
     engine_shuffle: bool = True
@@ -371,9 +304,9 @@ class DorkerConfig:
     auto_start_pipeline: bool = (
         True  # Auto-start dorking on bot startup (no /dorkon needed)
     )
-    dorks_per_cycle: int = 150  # Dorks per cycle (was 50, premium proxy handles more)
+    dorks_per_cycle: int = 300  # v3.6.4: Was 150 — more dorks per cycle with clean pool
     cycle_max_time: int = 3600  # Max seconds per cycle (3600 = 1 hour)
-    cycle_max_urls: int = 1000  # Max URLs per cycle (was 300)
+    cycle_max_urls: int = 2000  # v3.6.4: Was 1000 — process more URLs per cycle
     url_process_timeout: int = 45  # Per-URL timeout (was 120s — kills hanging URLs faster)
 
     # =============== STORAGE ===============
@@ -389,7 +322,7 @@ class DorkerConfig:
     use_sqlite: bool = True  # Use SQLite instead of JSON files
 
     # =============== SEARCH PAGINATION ===============
-    search_max_pages: int = 15  # Search pages 1-5 per engine per dork
+    search_max_pages: int = 10  # v3.6.4: More pages = more URLs from good dorks
     engine_health_cooldown: int = 300  # Seconds to cool down a failing engine
 
     # =============== CONCURRENT PROCESSING ===============
@@ -656,6 +589,51 @@ class DorkerConfig:
             "geeksforgeeks.org",
             "baeldung.com",
             "digitalocean.com",
+            # v3.6.4: Additional waste-of-time domains found in scan logs
+            "adp.com",
+            "danawa.com",
+            "bricklink.com",
+            "naver.com",
+            "daum.net",
+            "coupang.com",
+            "tistory.com",
+            "ebay.com",
+            "walmart.com",
+            "target.com",
+            "bestbuy.com",
+            "homedepot.com",
+            "lowes.com",
+            "costco.com",
+            "etsy.com",
+            "aliexpress.com",
+            "wish.com",
+            "rakuten.com",
+            "lazada.com",
+            "shopee.com",
+            "flipkart.com",
+            "snapdeal.com",
+            "mercadolibre.com",
+            "mercadolivre.com",
+            "tokopedia.com",
+            "bukalapak.com",
+            "zillow.com",
+            "realtor.com",
+            "trulia.com",
+            "booking.com",
+            "expedia.com",
+            "tripadvisor.com",
+            "yelp.com",
+            "trustpilot.com",
+            "glassdoor.com",
+            "craigslist.org",
+            "quora.com",
+            "pinterest.com",
+            "instagram.com",
+            "tiktok.com",
+            "spotify.com",
+            "netflix.com",
+            "twitch.tv",
+            "imdb.com",
         ]
     )
 
@@ -688,7 +666,7 @@ class DorkerConfig:
     # =============== FAST PRE-CHECK ===============
     # When enabled, does a 2s HEAD request before entering the full pipeline.
     # Sites that don't respond in 2s are skipped immediately.
-    fast_precheck: bool = False
+    fast_precheck: bool = True  # v3.6.4: Skip unresponsive sites fast (2s HEAD)
 
     # =============== SKIP CRAWL IF URL HAS PARAMS ===============
     # When True, skip deep crawl for URLs that already have query parameters.

@@ -1,0 +1,372 @@
+# MadyDorker v3.6.4 — CURATED EFFECTIVE DORKS (replaced 3.5M garbage)
+
+# §1 CLASSIC SQLi-PRONE PRODUCT PAGES (PHP)
+inurl:"product.php?id="
+inurl:"products.php?id="
+inurl:"product_detail.php?id="
+inurl:"product-detail.php?id="
+inurl:"item.php?id="
+inurl:"item_detail.php?id="
+inurl:"shop.php?id="
+inurl:"store.php?id="
+inurl:"buy.php?id="
+inurl:"catalog.php?id="
+inurl:"catalogue.php?id="
+inurl:"category.php?id="
+inurl:"cat.php?id="
+inurl:"brand.php?id="
+inurl:"detail.php?id="
+inurl:"details.php?id="
+inurl:"view.php?id="
+inurl:"view_item.php?id="
+inurl:"show.php?id="
+inurl:"show_product.php?id="
+inurl:"display.php?id="
+inurl:"page.php?id="
+inurl:"index.php?id="
+inurl:"gallery.php?id="
+inurl:"article.php?id="
+inurl:"news.php?id="
+inurl:"content.php?id="
+inurl:"info.php?id="
+inurl:"listing.php?id="
+inurl:"list.php?id="
+inurl:"book.php?id="
+inurl:"event.php?id="
+inurl:"offer.php?id="
+
+# §2 ASP/ASPX INJECTABLE
+inurl:"product.asp?id="
+inurl:"detail.asp?id="
+inurl:"item.asp?id="
+inurl:"category.asp?id="
+inurl:"view.asp?id="
+inurl:"show.asp?id="
+inurl:"page.asp?id="
+inurl:"product.aspx?id="
+inurl:"detail.aspx?id="
+inurl:"item.aspx?id="
+inurl:"category.aspx?id="
+inurl:"ProductDetail.aspx?id="
+inurl:"Products.aspx?catid="
+
+# §3 CGI/CFM/JSP
+inurl:"product.cfm?id="
+inurl:"detail.cfm?id="
+inurl:"category.cfm?id="
+inurl:"product.jsp?id="
+inurl:"detail.jsp?id="
+inurl:"item.jsp?id="
+inurl:"category.jsp?id="
+inurl:"product.cgi?id="
+
+# §4 E-COMMERCE PARAMS
+inurl:"shop.php?cat="
+inurl:"shop.php?catid="
+inurl:"shop.php?pid="
+inurl:"store.php?cat="
+inurl:"products.php?cat="
+inurl:"products.php?catid="
+inurl:"checkout.php?id="
+inurl:"cart.php?id="
+inurl:"order.php?id="
+inurl:"invoice.php?id="
+inurl:"payment.php?id="
+inurl:"billing.php?id="
+inurl:"account.php?id="
+inurl:"profile.php?id="
+inurl:"user.php?id="
+inurl:"member.php?id="
+inurl:"customer.php?id="
+
+# §5 KNOWN-VULNERABLE CMS
+inurl:"index.php?route=product/product&product_id="
+inurl:"index.php?route=product/category&path="
+"powered by opencart" inurl:"product_id="
+"powered by opencart" inurl:"?route="
+inurl:"id_product=" inurl:"controller=product"
+"powered by prestashop" inurl:"id_product="
+"powered by oscommerce" inurl:".php?products_id="
+"powered by zen cart" inurl:".php?products_id="
+"powered by x-cart" inurl:"product.php?productid="
+"powered by cubecart" inurl:"?_a=viewProd&productId="
+"powered by virtuemart" inurl:"product_id="
+"powered by cs-cart" inurl:"product_id="
+"powered by loaded commerce" inurl:"products_id="
+"powered by volusion" inurl:"product.asp"
+"powered by 3dcart" inurl:"product.asp"
+"powered by nopcommerce" inurl:"productid="
+"powered by xtcommerce" inurl:"products_id="
+"powered by gambio" inurl:"products_id="
+"powered by shopware" inurl:"sArticle="
+inurl:"?add-to-cart=" "woocommerce"
+"powered by joomla" inurl:"?option=com_" inurl:"&id="
+"powered by vbulletin" inurl:"showthread.php?t="
+"powered by phpbb" inurl:"viewtopic.php?t="
+"powered by mybb" inurl:"showthread.php?tid="
+"powered by phpnuke" inurl:"modules.php?name="
+
+# §6 DATABASE ERROR EXPOSURE
+"sql syntax" inurl:".php?id="
+"mysql_fetch" inurl:".php?"
+"mysql error" inurl:".php?id="
+"warning" "mysql_" inurl:".php?"
+"unclosed quotation mark" inurl:".asp?"
+"ORA-" inurl:".php?id="
+"ODBC" "error" inurl:".asp?id="
+"Microsoft OLE DB Provider" inurl:"?"
+"PostgreSQL" "ERROR" inurl:".php?"
+"You have an error in your SQL syntax"
+"Warning: mysql_" inurl:".php?"
+"Server Error in '/' Application" inurl:".aspx?"
+inurl:"id=" inurl:".php" "error in your sql"
+inurl:"id=" inurl:".php" "mysql_fetch_array"
+inurl:"id=" inurl:".asp" "Microsoft OLE DB"
+inurl:"id=" inurl:".asp" "BOF or EOF"
+inurl:"id=" inurl:".jsp" "java.sql.SQLException"
+
+# §7 PAYMENT GATEWAY KEY EXPOSURE
+intext:"pk_live_" -github -docs -stripe.com
+intext:"sk_live_" -github -docs -stripe.com
+"stripe" "pk_live_" inurl:".js"
+"stripe" "pk_live_" inurl:".html"
+"stripe" "pk_live_" inurl:".php"
+intext:"STRIPE_SECRET_KEY" -github
+intext:"braintree" "merchant_id" "public_key" -github
+intext:"paypal" "client_id" "secret" -github -paypal.com
+intext:"square" "access_token" -github -squareup.com
+intext:"razorpay" "key_id" "key_secret" -github
+intext:"mollie" "api_key" "live_" -github
+intext:"adyen" "api_key" "merchant" -github -adyen.com
+intext:"authorize.net" "login_id" "transaction_key" -github
+intext:"paystack" "secret_key" "pk_live" -github
+intext:"flutterwave" "secret_key" "FLWSECK" -github
+
+# §8 API KEY / ENV FILE EXPOSURE
+filetype:env "SECRET_KEY" -github
+filetype:env "API_KEY" -github
+filetype:env "DATABASE_URL" -github
+filetype:env "DB_PASSWORD" -github
+filetype:env "AWS_SECRET" -github
+filetype:env "STRIPE" -github
+filetype:env "PAYPAL" -github
+filetype:env "SMTP_PASSWORD" -github
+filetype:env "JWT_SECRET" -github
+filetype:env "MYSQL_PASSWORD" -github
+filetype:env "POSTGRES_PASSWORD" -github
+intitle:"index of" ".env"
+intitle:"index of" ".env.production"
+intitle:"index of" "wp-config.php"
+intitle:"index of" "config.php"
+intitle:"index of" "database.yml"
+intitle:"index of" "settings.py"
+
+# §9 EXPOSED DATABASE FILES
+filetype:sql "INSERT INTO" "card"
+filetype:sql "INSERT INTO" "credit"
+filetype:sql "INSERT INTO" "payment"
+filetype:sql "INSERT INTO" "users" "password"
+filetype:sql "INSERT INTO" "customer"
+filetype:sql "INSERT INTO" "orders"
+filetype:csv "card_number" "cvv"
+filetype:csv "credit_card" "expiry"
+filetype:csv "email" "password"
+filetype:csv "username" "password"
+filetype:log "card_number"
+filetype:log "password" "login"
+filetype:xls "credit card" "cvv"
+filetype:bak "password"
+filetype:bak inurl:"sql"
+
+# §10 DIRECTORY LISTINGS
+intitle:"index of" "/backup"
+intitle:"index of" "/sql"
+intitle:"index of" "/dump"
+intitle:"index of" "/database"
+intitle:"index of" "/db"
+intitle:"index of" "/admin"
+intitle:"index of" "/config"
+intitle:"index of" "backup.sql"
+intitle:"index of" "dump.sql"
+intitle:"index of" ".sql.gz"
+intitle:"index of" ".git"
+
+# §11 INJECTABLE PARAM HUNTING
+inurl:".php?prod_id="
+inurl:".php?product_id="
+inurl:".php?item_id="
+inurl:".php?goods_id="
+inurl:".php?page_id="
+inurl:".php?news_id="
+inurl:".php?event_id="
+inurl:".php?order_id="
+inurl:".php?invoice_id="
+inurl:".php?user_id="
+inurl:".php?member_id="
+inurl:".php?customer_id="
+inurl:".php?record_id="
+inurl:".php?photo_id="
+inurl:".php?video_id="
+inurl:".php?comment_id="
+inurl:".php?review_id="
+inurl:".php?booking_id="
+inurl:".php?ticket_id="
+inurl:".php?transaction_id="
+
+# §12 COUNTRY-SPECIFIC E-COMMERCE
+site:*.in inurl:".php?id=" "buy"
+site:*.in inurl:"product.php?id="
+site:*.br inurl:"produto.php?id="
+site:*.ru inurl:"product.php?id="
+site:*.tr inurl:"urun.php?id="
+site:*.id inurl:"produk.php?id="
+site:*.th inurl:"product.php?id="
+site:*.vn inurl:"sanpham.php?id="
+site:*.mx inurl:"producto.php?id="
+site:*.pl inurl:"produkt.php?id="
+site:*.fr inurl:"produit.php?id="
+site:*.de inurl:"produkt.php?id="
+site:*.es inurl:"producto.php?id="
+site:*.it inurl:"prodotto.php?id="
+site:*.kr inurl:"detail.html?product_no="
+site:*.jp inurl:"product.php?id="
+site:*.ar inurl:"producto.php?id="
+site:*.ng inurl:"product.php?id="
+site:*.eg inurl:"product.php?id="
+site:*.pk inurl:"product.php?id="
+site:*.za inurl:"product.php?id="
+site:*.ro inurl:"produs.php?id="
+site:*.cz inurl:"detail.php?id="
+site:*.ua inurl:"product.php?id="
+site:*.ph inurl:"product.php?id="
+site:*.my inurl:"product.php?id="
+
+# §13 CLOUD/S3 EXPOSURE
+site:s3.amazonaws.com "payment"
+site:s3.amazonaws.com "card"
+site:s3.amazonaws.com "backup"
+site:s3.amazonaws.com ".sql"
+site:blob.core.windows.net "backup"
+site:storage.googleapis.com "backup"
+site:firebaseio.com "users"
+site:firebaseio.com "payment"
+"AKIA" filetype:env -github
+"aws_access_key_id" filetype:env -github
+
+# §14 GIT/CONFIG EXPOSURE
+inurl:"/.git/config"
+inurl:"/.git/HEAD"
+inurl:"/.svn/entries"
+inurl:"/.env" "APP_KEY"
+inurl:"/.env" "DB_PASSWORD"
+"DB_HOST" "DB_USER" "DB_PASSWORD" ext:php
+
+# §15 ADMIN/DASHBOARD EXPOSURE
+inurl:"/admin/login.php"
+intitle:"phpMyAdmin" "Welcome to phpMyAdmin"
+intitle:"Adminer" "Login"
+inurl:"/adminer.php"
+inurl:"phpinfo.php"
+
+# §16 INFRA EXPOSURE
+inurl:"/actuator/env"
+inurl:"/actuator/heapdump"
+intitle:"Kibana" "Discover"
+inurl:":9200/_cat/indices"
+intitle:"Dashboard [Jenkins]"
+
+# §17 CLASSIC KNOWN-SQLI-PRONE PAGES
+inurl:"trainers.php?id="
+inurl:"newsDetail.php?id="
+inurl:"newsone.php?id="
+inurl:"aboutbook.php?id="
+inurl:"material.php?id="
+inurl:"opinions.php?id="
+inurl:"announce.php?id="
+inurl:"view_faq.php?id="
+inurl:"artikelinfo.php?id="
+inurl:"shop_category.php?id="
+inurl:"productinfo.php?id="
+inurl:"productsDetail.php?id="
+inurl:"prod_info.php?id="
+inurl:"shop.php?do=part&id="
+inurl:"shop_detail.php?id="
+inurl:"productDetail.php?id="
+inurl:"product_ranges_view.php?ID="
+inurl:"shop_cat.php?id="
+inurl:"ViewProduct.asp?misc="
+inurl:"view_items.php?id="
+inurl:"readnews.php?id="
+inurl:"top10.php?cat="
+inurl:"Fellows.php?id="
+inurl:"prod_detail.php?id="
+inurl:"offerings.php?id="
+inurl:"shopping.php?id="
+inurl:"showproduct.php?id="
+inurl:"shoppingcart.php?id="
+inurl:"publications.php?id="
+inurl:"film.php?id="
+inurl:"story.php?id="
+
+# §18 HEALTHCARE/FINANCE PARAMS
+inurl:".php?patient_id="
+inurl:".php?account_id="
+inurl:".php?claim_id="
+inurl:".php?policy_id="
+inurl:".php?loan_id="
+inurl:".php?payment_id="
+inurl:".php?booking_id="
+inurl:".php?contract_id="
+inurl:".php?subscriber_id="
+
+# §19 CMS VULN PATTERNS
+inurl:"option=com_fabrik" inurl:"id="
+inurl:"option=com_content" inurl:"id="
+inurl:"/wp-content/plugins/revslider/"
+inurl:"/wp-admin/admin-ajax.php" "action="
+inurl:"/wp-content/plugins/" inurl:"download.php"
+
+# §20 LFI/SSRF/REDIRECT TARGETS
+inurl:"download.php?file="
+inurl:"readfile.php?file="
+inurl:"include.php?file="
+inurl:"include.php?page="
+inurl:"redirect=" inurl:".php"
+inurl:"return_url=" inurl:".php"
+inurl:"callback=" inurl:".php"
+
+# §21 SECRET EXPOSURE IN JS
+"AKIA" filetype:js -github
+"sk_live_" filetype:js -github
+"pk_live_" filetype:js -github
+"api_key" filetype:json -github
+
+# §22 PASTEBIN/LEAK SITES
+site:pastebin.com "credit card"
+site:pastebin.com "sk_live_"
+site:pastebin.com "api_key" "secret"
+site:pastebin.com "password" "database"
+
+# §23 PAYMENT PROCESSING PAGES
+inurl:"checkout" "credit card" "cvv"
+inurl:"payment" inurl:".php" "card number"
+inurl:"process_payment.php"
+inurl:"complete_order.php"
+inurl:"confirm_order.php"
+
+# §24 MULTI-PARAM COMBOS
+inurl:".php?id=" inurl:"&cat="
+inurl:".php?cat=" inurl:"&id="
+inurl:".php?action=" inurl:"&id="
+inurl:".php?type=" inurl:"&id="
+inurl:".php?section=" inurl:"&id="
+
+# §25 COMMERCE WITH PRICE/CART CONTEXT
+inurl:".php?id=" "buy now"
+inurl:".php?id=" "add to cart"
+inurl:".php?id=" "checkout"
+inurl:".php?id=" "shopping cart"
+inurl:".php?id=" "payment"
+inurl:".php?id=" "price"
+inurl:".asp?id=" "buy now"
+inurl:".asp?id=" "checkout"

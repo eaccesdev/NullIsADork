@@ -1940,56 +1940,67 @@ class DorkGenerator:
         
         return dorks
 
-    def generate_all(self, max_total: int = 1500000, max_per_pattern: int = 500) -> List[str]:
+    def generate_all(self, max_total: int = 1500000, max_per_pattern: int = 500,
+                     priority_ratio: float = 0.0) -> List[str]:
         """Generate all dorks from all patterns + static dorks.
         
-        Custom dorks (1.5M) are loaded first as the primary pool.
-        Static and pattern-generated dorks serve as fallback.
+        v3.6.4: Priority dorks are INTERLEAVED throughout the entire pool,
+        not just placed at the front. This ensures every cycle slice contains
+        a healthy mix of high-quality priority dorks.
         
         Args:
             max_total: Maximum total dorks to generate
             max_per_pattern: Maximum dorks per pattern
+            priority_ratio: If > 0, interleave priority dorks at this ratio
+                           (e.g. 0.6 = 60% priority, 40% other)
             
         Returns:
-            Deduplicated list of dork queries, custom dorks first
+            Deduplicated list of dork queries with priority dorks interleaved
         """
         seen: Set[str] = set()
-        ordered: list = []
+        priority_list: list = []
+        other_list: list = []
         
-        def _add(dork: str) -> bool:
-            if dork not in seen and len(seen) < max_total:
+        def _add_priority(dork: str) -> bool:
+            if dork not in seen:
                 seen.add(dork)
-                ordered.append(dork)
+                priority_list.append(dork)
                 return True
             return False
         
-        # 0. PRIORITY dorks ALWAYS first (SQLi-focused, never diluted)
+        def _add_other(dork: str) -> bool:
+            if dork not in seen and len(seen) < max_total:
+                seen.add(dork)
+                other_list.append(dork)
+                return True
+            return False
+        
+        # 0. PRIORITY dorks (SQLi-focused, proven patterns)
         priority_pool = self.priority_dorks.copy()
         random.shuffle(priority_pool)
         for dork in priority_pool:
-            _add(dork)
+            _add_priority(dork)
         
-        priority_count = len(ordered)
-        if priority_count:
-            logger.info(f"Added {priority_count:,} PRIORITY dorks (always first)")
+        if priority_list:
+            logger.info(f"Added {len(priority_list):,} PRIORITY dorks")
         
-        # 1. Custom dorks (primary pool — user-supplied)
+        # 1. Custom dorks (user-supplied pool)
         custom_pool = self.custom_dorks.copy()
         random.shuffle(custom_pool)
         for dork in custom_pool:
             if len(seen) >= max_total:
                 break
-            _add(dork)
+            _add_other(dork)
         
-        custom_count = len(ordered) - priority_count
+        custom_count = len(other_list)
         logger.info(f"Added {custom_count:,} custom dorks (from {len(self.custom_dorks):,} loaded)")
         
         # 2. Static dorks as supplement (operator-rich, hand-crafted)
         for dork in self.STATIC_DORKS:
-            _add(dork)
+            _add_other(dork)
         
-        static_count = len(ordered) - custom_count
-        logger.info(f"Added {static_count} static dorks")
+        static_added = len(other_list) - custom_count
+        logger.info(f"Added {static_added} static dorks")
         
         # 3. Pattern-generated dorks as fallback (fill remaining capacity)
         for pattern in self.patterns:
@@ -1999,11 +2010,47 @@ class DorkGenerator:
             for dork in generated:
                 if len(seen) >= max_total:
                     break
-                _add(dork)
+                _add_other(dork)
         
-        dynamic_count = len(ordered) - custom_count - static_count
+        # v3.6.4: INTERLEAVE priority dorks throughout the final list
+        # Instead of all-priority-first (which gets consumed in cycle 1),
+        # distribute them evenly so EVERY cycle slice gets priority dorks.
+        if priority_ratio > 0 and priority_list and other_list:
+            ordered = []
+            pi, oi = 0, 0
+            p_len, o_len = len(priority_list), len(other_list)
+            
+            # Calculate how many priority vs other per "block"
+            # E.g. ratio 0.6 → for every 10 dorks, 6 priority + 4 other
+            block_size = 10
+            p_per_block = max(1, int(block_size * priority_ratio))
+            o_per_block = block_size - p_per_block
+            
+            while pi < p_len or oi < o_len:
+                # Add priority dorks
+                for _ in range(p_per_block):
+                    if pi < p_len:
+                        ordered.append(priority_list[pi])
+                        pi += 1
+                # Add other dorks
+                for _ in range(o_per_block):
+                    if oi < o_len:
+                        ordered.append(other_list[oi])
+                        oi += 1
+            
+            # Append any remaining
+            ordered.extend(priority_list[pi:])
+            ordered.extend(other_list[oi:])
+            
+            logger.info(f"INTERLEAVED {len(priority_list):,} priority dorks at {priority_ratio:.0%} ratio "
+                        f"throughout {len(ordered):,} total dorks")
+        else:
+            # No ratio specified — priority first, then others (legacy behavior)
+            ordered = priority_list + other_list
+        
         logger.info(f"Generated {len(ordered):,} total unique dorks "
-                    f"({custom_count:,} custom + {static_count} static + {dynamic_count:,} dynamic fallback)")
+                    f"({len(priority_list):,} priority + {custom_count:,} custom + "
+                    f"{static_added} static + {len(other_list) - custom_count - static_added:,} dynamic)")
         
         return ordered
 

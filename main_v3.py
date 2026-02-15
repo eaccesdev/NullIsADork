@@ -3636,6 +3636,7 @@ class MadyDorkerPipeline:
                     lambda: self.generator.generate_all(
                         max_total=self.config.max_dorks,
                         max_per_pattern=self.config.max_per_pattern,
+                        priority_ratio=getattr(self.config, 'priority_dork_ratio', 0.0),
                     )
                 )
 
