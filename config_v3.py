@@ -175,12 +175,13 @@ class DorkerConfig:
     proxy_ban_threshold: int = 5  # Consecutive failures before auto-ban
     proxy_ban_duration: int = 600  # Seconds to ban a failing proxy
     proxy_health_check: bool = True  # Test proxies on startup
-    proxy_health_interval: int = 300  # Seconds between background health checks
-    proxy_health_timeout: int = 10  # Timeout per proxy health check
+    proxy_health_interval: int = 60  # Seconds between background health checks
+    proxy_health_timeout: int = 5  # Timeout per proxy health check
     proxy_country_filter: List[str] = field(default_factory=list)  # e.g. ["US", "CA"]
     proxy_sticky_per_domain: int = 3  # Use same proxy for N requests to same domain
     proxy_protocol: str = "http"  # http, https, socks5
     proxy_timeout: int = 15
+    proxy_ban_threshold: int = 3
     rotate_proxy_every: int = 5  # Legacy (unused with new manager)
 
     # =============== FIRECRAWL ===============

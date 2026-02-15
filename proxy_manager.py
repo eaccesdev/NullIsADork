@@ -86,6 +86,16 @@ class ProxyInfo:
         return f"{self.protocol.value}://{self.host}:{self.port}"
 
     @property
+    def masked_url(self) -> str:
+        """Return proxy URL with credentials masked for safe logging."""
+        if self.username and self.password:
+            return f"{self.protocol.value}://{self.username}:****@{self.host}:{self.port}"
+        return self.url
+
+    def __repr__(self) -> str:
+        return f"ProxyInfo({self.masked_url})"
+
+    @property
     def is_banned(self) -> bool:
         return self.banned_until > time.time()
 
