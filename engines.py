@@ -420,7 +420,7 @@ class BingSearch(SearchEngine):
 
     async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
         offset = page * num_results
-        url = f"https://www.bing.com/search?q={quote(query)}&count={num_results}&first={offset + 1}"
+        url = f"https://www.bing.com/search?q={quote(query)}&count={num_results}&first={offset + 1}&mkt=en-US"
         try:
             session = await self._get_session()
             own = session is not self._session
@@ -3844,6 +3844,65 @@ class MultiSearch:
         "yahoo", "aol",
     })
 
+    # Engines that DON'T support `inurl:` operator — strip it from query
+    _NO_INURL_ENGINES = frozenset({
+        "bing", "yahoo", "aol", "ecosia", "dogpile", "oscobo",
+        "naver", "daum", "nate", "rambler", "presearch", "sogou",
+        "baidu", "seznam", "yandex", "zum", "yep", "you",
+        # Bing regional
+        "bing_ae", "bing_ar", "bing_at", "bing_au", "bing_bd", "bing_be",
+        "bing_br", "bing_ca", "bing_ch", "bing_cl", "bing_co", "bing_cz",
+        "bing_de", "bing_dk", "bing_eg", "bing_es", "bing_fi", "bing_fr",
+        "bing_gb", "bing_hk", "bing_hu", "bing_id", "bing_il", "bing_in",
+        "bing_it", "bing_jp", "bing_ke", "bing_kr", "bing_mx", "bing_my",
+        "bing_ng", "bing_nl", "bing_no", "bing_nz", "bing_ph", "bing_pl",
+        "bing_pt", "bing_ro", "bing_ru", "bing_se", "bing_tw", "bing_ua",
+        "bing_za",
+        # Yahoo regional
+        "yahoo_au", "yahoo_br", "yahoo_ca", "yahoo_es", "yahoo_fr",
+        "yahoo_hk", "yahoo_id", "yahoo_in", "yahoo_jp", "yahoo_mx",
+        "yahoo_my", "yahoo_nz", "yahoo_ph", "yahoo_sg", "yahoo_th",
+        "yahoo_tw", "yahoo_uk", "yahoo_vn",
+        # Yandex regional
+        "yandex_by", "yandex_kz", "yandex_ru", "yandex_tr", "yandex_ua",
+    })
+
+    @staticmethod
+    def _sanitize_query_for_engine(query: str, engine_name: str) -> str:
+        """Strip unsupported search operators for engines that don't handle them.
+        
+        Bing, Yahoo, Naver, etc. don't support `inurl:` — they treat it as literal
+        text, returning pages ABOUT dork syntax instead of actual matching URLs.
+        
+        For these engines, we strip `inurl:"..."` and keep just the quoted content
+        phrases, which makes the engine search for actual page content.
+        """
+        if engine_name not in MultiSearch._NO_INURL_ENGINES:
+            return query
+        
+        import re
+        # Strip inurl:"..." — extract the literal content if useful
+        # e.g. inurl:"product.php?id=" "add to cart" → "product.php?id=" "add to cart"
+        sanitized = re.sub(r'\binurl:"[^"]*"', '', query)
+        sanitized = re.sub(r"\binurl:'[^']*'", '', sanitized)
+        sanitized = re.sub(r'\binurl:\S+', '', sanitized)
+        
+        # Strip intitle:"..." for non-Google engines  
+        sanitized = re.sub(r'\bintitle:"[^"]*"', '', sanitized)
+        sanitized = re.sub(r'\bintitle:\S+', '', sanitized)
+        
+        # Strip ext: / filetype: operators
+        sanitized = re.sub(r'\b(?:ext|filetype):\S+', '', sanitized)
+        
+        # Clean up extra whitespace
+        sanitized = ' '.join(sanitized.split())
+        
+        # If stripping left us with almost nothing, return original
+        if len(sanitized.strip()) < 10:
+            return query
+        
+        return sanitized.strip()
+
     async def _get_engine_proxy(self, engine_name: str) -> Tuple[Optional[str], Optional['ProxyInfo']]:
         """Get proxy tiered by engine value.
         
@@ -3938,10 +3997,13 @@ class MultiSearch:
                 else:
                     engine = engine_cls(proxy=use_proxy, session=session)
 
+                # Sanitize query for this engine (strip inurl: etc. for Bing/Yahoo/Naver)
+                engine_query = self._sanitize_query_for_engine(query, name)
+
                 for pg in range(self.max_pages):
                     try:
                         _req_start = time.time()
-                        results = await engine.search(query, num_results, page=pg)
+                        results = await engine.search(engine_query, num_results, page=pg)
                         if results:
                             all_errored = False
                             self.health.record_success(name, len(results))

@@ -40,82 +40,65 @@ class DorkerConfig:
     results_per_dork: int = 50
     engines: List[str] = field(
         default_factory=lambda: [
-            # v3.6.5: Expanded engine pool — Bing + Yahoo regional + independent engines
-            # ── Core global engines ──
-            "bing",             # Primary — consistent 100 results/query
-            "startpage",        # Proxied Google results
-            "brave",            # Independent index
-            "yahoo",            # Bing-powered but different result ordering
-            "mojeek",           # UK independent index (own crawler, no Bing/Google)
-            "ecosia",           # Bing-powered, different rate limiting
-            "dogpile",          # Meta-search aggregator
-            # "yep",            # Ahrefs own index — returning 503 (disabled v3.6.5)
-            # "gigablast",      # US independent index — returning 500 (disabled v3.6.5)
-            "oscobo",           # UK privacy search
-            # ── Independent international engines (own indexes) ──
-            "naver",            # South Korea #1 — own index, returned 15/query
-            "seznam",           # Czech Republic — own index
-            "nate",             # South Korea — returned 45/query in v3.6.3
-            "rambler",          # Russia — returned 15/query in v3.6.3
-            "excite_jp",        # Japan — Excite portal
-            # ── Yahoo regional (20 countries — separate rate limits) ──
-            "yahoo_uk",         # United Kingdom
-            "yahoo_ca",         # Canada
-            "yahoo_au",         # Australia
-            "yahoo_in",         # India
-            "yahoo_de",         # Germany
-            "yahoo_fr",         # France
-            "yahoo_es",         # Spain
-            "yahoo_it",         # Italy
-            "yahoo_br",         # Brazil
-            "yahoo_mx",         # Mexico
-            "yahoo_ar",         # Argentina
-            "yahoo_tw",         # Taiwan
-            "yahoo_hk",         # Hong Kong
-            "yahoo_sg",         # Singapore
-            "yahoo_ph",         # Philippines
-            "yahoo_th",         # Thailand
-            "yahoo_id",         # Indonesia
-            "yahoo_my",         # Malaysia
-            "yahoo_vn",         # Vietnam
-            "yahoo_nz",         # New Zealand
-            # ── Bing regional (diverse country results) ──
-            "bing_au",          # Australia
+            # v4.2.2e: Only engines CONFIRMED working through DC proxies (51 total)
+            # inurl: stripped automatically by MultiSearch._sanitize_query_for_engine()
+            #
+            # ── TIER 1: Independent indexes (valuable for diverse results) ──
+            "naver",            # South Korea #1 — own index, works through DC proxies
+            "presearch",        # Decentralized — independent index
+            "yandex_tr",        # Yandex Turkey — works when main yandex blocked
+            "daum",             # South Korea — Kakao-powered
+            "nate",             # South Korea — Nate.com
+            "rambler",          # Russia — independent
+            "sogou",            # China — independent index
+            "baidu",            # China — largest Chinese search engine
+            "aol",              # Bing-powered but different rate limits
+            #
+            # ── TIER 2: Bing main + regional (28 confirmed working) ──
+            "bing",             # Primary Bing (mkt=en-US)
             "bing_br",          # Brazil
-            "bing_ca",          # Canada
-            "bing_de",          # Germany
-            "bing_fr",          # France
-            "bing_gb",          # United Kingdom
             "bing_in",          # India
             "bing_id",          # Indonesia
-            "bing_it",          # Italy
-            "bing_jp",          # Japan
-            "bing_kr",          # South Korea
-            "bing_mx",          # Mexico
-            "bing_nl",          # Netherlands
-            "bing_pl",          # Poland
-            "bing_ru",          # Russia
-            "bing_es",          # Spain
-            "bing_th",          # Thailand
-            "bing_tr",          # Turkey
-            "bing_za",          # South Africa
-            "bing_ar",          # Argentina
-            "bing_co",          # Colombia
             "bing_ph",          # Philippines
-            "bing_vn",          # Vietnam
+            "bing_za",          # South Africa
             "bing_ro",          # Romania
-            "bing_cz",          # Czech Republic
-            "bing_hu",          # Hungary
             "bing_ua",          # Ukraine
             "bing_eg",          # Egypt
-            "bing_ng",          # Nigeria
-            "bing_sa",          # Saudi Arabia
-            "bing_ae",          # UAE
-            "bing_pk",          # Pakistan
-            "bing_my",          # Malaysia
-            "bing_sg",          # Singapore
+            "bing_co",          # Colombia
+            "bing_pl",          # Poland
+            "bing_cz",          # Czech Republic
+            "bing_hu",          # Hungary
+            "bing_ru",          # Russia
             "bing_tw",          # Taiwan
-            "bing_hk",          # Hong Kong
+            "bing_il",          # Israel
+            "bing_au",          # Australia
+            "bing_at",          # Austria
+            "bing_be",          # Belgium
+            "bing_dk",          # Denmark
+            "bing_fr",          # France
+            "bing_it",          # Italy
+            "bing_nl",          # Netherlands
+            "bing_nz",          # New Zealand
+            "bing_pt",          # Portugal
+            "bing_se",          # Sweden
+            #
+            # ── TIER 3: Yahoo regional (confirm working) ──
+            "yahoo",            # Main Yahoo
+            "yahoo_br",         # Brazil
+            "yahoo_in",         # India
+            "yahoo_id",         # Indonesia
+            "yahoo_ph",         # Philippines
+            "yahoo_fr",         # France
+            "yahoo_es",         # Spain
+            "yahoo_hk",         # Hong Kong
+            "yahoo_tw",         # Taiwan
+            "yahoo_ca",         # Canada
+            "yahoo_au",         # Australia
+            "yahoo_mx",         # Mexico
+            "yahoo_my",         # Malaysia
+            "yahoo_nz",         # New Zealand
+            "yahoo_sg",         # Singapore
+            "yahoo_vn",         # Vietnam
         ]
     )
     engine_shuffle: bool = True
@@ -691,6 +674,118 @@ class DorkerConfig:
             "netflix.com",
             "twitch.tv",
             "imdb.com",
+            # v4.2.2: Additional noise domains found in benchmarks
+            # SEO/tutorial/dork-list sites
+            "scribd.com",
+            "paste2.org",
+            "pdfcoffee.com",
+            "quickcreator.io",
+            "russianblogs.com",
+            "arimetrics.com",
+            "freelancer.com",
+            "navercorp.com",
+            "widelynext.co.th",
+            "techvomit.net",
+            "acunetix.com",
+            "invicti.com",
+            "portswigger.net",
+            "pentestmonkey.net",
+            "exploit-db.com",
+            "packetstormsecurity.com",
+            "rapid7.com",
+            "tenable.com",
+            "securityfocus.com",
+            "cvedetails.com",
+            "vulnweb.com",
+            "testphp.vulnweb.com",
+            "php.net",
+            "python.org",
+            "rubyonrails.org",
+            "java.com",
+            "oracle.com",
+            "mongodb.com",
+            "postgresql.org",
+            "mysql.com",
+            "mariadb.org",
+            "elastic.co",
+            "datadoghq.com",
+            "sentry.io",
+            "newrelic.com",
+            "splunk.com",
+            "sumologic.com",
+            # SEO/marketing/comparison sites
+            "g2.com",
+            "capterra.com",
+            "trustradius.com",
+            "alternativeto.net",
+            "producthunt.com",
+            "similarweb.com",
+            "semrush.com",
+            "ahrefs.com",
+            "moz.com",
+            "searchenginejournal.com",
+            "searchengineland.com",
+            "backlinko.com",
+            "neilpatel.com",
+            # v4.2.2e: Dictionary/reference/definition sites (match "product" etc.)
+            "merriam-webster.com",
+            "thefreedictionary.com",
+            "dictionary.com",
+            "thesaurus.com",
+            "wiktionary.org",
+            "dictionary.cambridge.org",
+            "oxfordlearnersdictionaries.com",
+            "collinsdictionary.com",
+            "macmillandictionary.com",
+            "longman.com",
+            "urbandictionary.com",
+            # Analytics/BI/SaaS (matched by SQL-related content)
+            "sisense.com",
+            "tableau.com",
+            "looker.com",
+            "metabase.com",
+            "powerbi.microsoft.com",
+            "mode.com",
+            "chartio.com",
+            "sqlshack.com",
+            "sqlservertutorial.net",
+            "sqltutorial.org",
+            "sql-tutorial.com",
+            "sqlzoo.net",
+            "sqlbolt.com",
+            "learnsql.com",
+            "pgexercises.com",
+            # v4.2.2e: SEO/dork aggregator sites
+            "google-dorking.com",
+            "intelx.io",
+            "rbcafe.com",
+            "blog.inurl.com.br",
+            "googleguide.com",
+            "link-assistant.com",
+            "seo-kompaniya.ru",
+            "gist.github.com",
+            "raw.githubusercontent.com",
+            # v4.2.2e: Chinese Q&A/social (matched by Bing default locale)
+            "zhihu.com",
+            "weibo.com",
+            "csdn.net",
+            "jianshu.com",
+            "cnblogs.com",
+            "bilibili.com",
+            "douyin.com",
+            "xiaohongshu.com",
+            # v4.2.2f: CMS homepages / hosting providers / commodity sites
+            "abantecart.com",
+            "oilprice.com",
+            "interserver.net",
+            "hostpapa.com",
+            "bluehost.com",
+            "godaddy.com",
+            "siteground.com",
+            "dreamhost.com",
+            "a2hosting.com",
+            "hostgator.com",
+            "inmotionhosting.com",
         ]
     )
 

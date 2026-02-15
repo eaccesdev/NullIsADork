@@ -16,184 +16,73 @@ from loguru import logger
 class DorkGenerator:
     """Generates dork queries from keyword files and pattern templates."""
 
-    # Pattern templates (from XDumpGO + custom additions)
+    # Pattern templates — v4.2.2 SQLi-FOCUSED ONLY
+    # Every pattern MUST produce URLs with ?param=value for injection testing.
+    # No filetype:, no intext:"pk_live_", no cloud storage — those produce noise.
     DEFAULT_PATTERNS = [
-        # === SQLi-focused (find injectable URLs) ===
+        # ── Core injectable URL patterns (high yield) ──
         'inurl:"(KW)(PT)?(PP)="',
         'inurl:"(PF)(PT)?(PP)=" (KW)',
         'site:*(DE) inurl:"(PT)?(PP)=" (KW)',
         'inurl:"(PP)=" "(KW)" ext:php',
         'inurl:"(PP)=" "(KW)" ext:asp',
-        
-        # === Payment gateway focused ===
-        '"(KW)" intext:"pk_live_" -github -docs',
-        '"(KW)" intext:"stripe" checkout -github',
-        '"(KW)" intext:"braintree" payment -docs',
-        '"(KW)" intext:"paypal" checkout -docs -github',
-        'site:*(DE) "(KW)" intext:"pk_live_"',
-        'site:*(DE) "(KW)" intext:"stripe" checkout',
-        
-        # === Secret/key extraction focused ===
-        '"(KW)" intext:"sk_live_" -github -stackoverflow',
-        '"(KW)" intext:"AKIA" -github -docs',
-        '"(KW)" intext:"api_key" -github -docs',
-        '"(KW)" intext:"secret_key" -github',
-        '"(KW)" intext:"client_secret" -github',
-        '"(KW)" intext:"access_token" -github',
-        '"(KW)" filetype:env',
-        '"(KW)" filetype:sql',
-        '"(KW)" filetype:log',
-        '"(KW)" filetype:conf',
-        '"(KW)" filetype:cfg',
-        '"(KW)" filetype:bak',
-        
-        # === Database exposure focused ===
-        '"(KW)" inurl:phpmyadmin',
-        '"(KW)" inurl:adminer',
-        '"(KW)" intitle:"index of" "sql"',
-        '"(KW)" intitle:"index of" "backup"',
-        '"(KW)" intitle:"index of" "database"',
-        '"(KW)" inurl:wp-config.php',
-        '"(KW)" inurl:.env intext:"DB_PASSWORD"',
-        '"(KW)" intext:"mysql_connect" ext:php',
-        
-        # === Admin panel focused ===
-        'site:*(DE) inurl:admin "(KW)"',
-        'site:*(DE) inurl:panel "(KW)"',
-        'site:*(DE) inurl:dashboard "(KW)"',
-        'site:*(DE) intitle:"admin" "(KW)"',
-        
-        # === Deep SQLi patterns (expanded) ===
+
+        # ── Param-in-URL with store context ──
+        'inurl:"(PT)?(PP)=" "(KW)" "add to cart" -github',
+        'inurl:"(PT)?(PP)=" "(KW)" "buy now" -github',
+        'inurl:"(PT)?(PP)=" "(KW)" "checkout" -github',
+        'inurl:"(PT)?(PP)=" "(KW)" "price" -github',
+        'inurl:"(PT)?(PP)=" "(KW)" "order" -github',
+
+        # ── Page-type + param combos ──
+        'inurl:"(PF)(PT)?(PP)=" "shop" -github',
+        'inurl:"(PF)(PT)?(PP)=" "store" -github',
+        'inurl:"(PF)(PT)?(PP)=" "cart" -github',
+        'inurl:"(PF)(PT)?(PP)=" "payment" -github',
+
+        # ── International injectable per domain ──
+        'site:*(DE) inurl:"(PT)?(PP)=" "(KW)" -captcha',
+        'site:*(DE) inurl:"(PF)(PT)?(PP)=" -github',
+        'site:*(DE) inurl:".php?(PP)=" "(KW)"',
+        'site:*(DE) inurl:".asp?(PP)=" "(KW)"',
+
+        # ── SQL error + injectable URL (already vulnerable) ──
         'inurl:"(PF)(PT)?(PP)=" "error" "sql"',
         'inurl:"(PF)(PT)?(PP)=" "mysql" "warning"',
-        'site:*(DE) inurl:"(PT)?(PP)=" "checkout" OR "payment"',
-        'inurl:"(PP)=" "(KW)" intext:"error"',
-        
-        # === Payment checkout URL patterns ===
-        'inurl:"/checkout" "(KW)" intext:"pk_live_"',
-        'inurl:"/payment" "(KW)" intext:"stripe" -docs',
-        'inurl:"/donate" "(KW)" intext:"pk_live_" -captcha',
-        'inurl:"/cart" "(KW)" intext:"stripe" -github',
-        'inurl:"/billing" "(KW)" intext:"pk_live_"',
-        'inurl:"/subscribe" "(KW)" intext:"stripe"',
-        
-        # === Exposed config/files ===
-        '"(KW)" filetype:json "api_key" OR "secret" -github -npm',
-        '"(KW)" filetype:xml "password" OR "secret" -github',
-        '"(KW)" filetype:yml "api_key" OR "token" -github',
-        '"(KW)" filetype:ini "password" OR "secret" -github',
-        '"(KW)" filetype:properties "password" -github',
-        
-        # === International injectable ===
-        'site:*(DE) inurl:"(PT)?(PP)=" "(KW)" -captcha',
-        'site:*(DE) "(KW)" checkout intext:"stripe"',
-        
-        # === Card data in URL/file patterns ===
-        'inurl:"(PP)=" intext:"credit card" "(KW)" -github -docs',
-        'inurl:"(PP)=" intext:"card_number" "(KW)" -github',
-        'inurl:"(PP)=" intext:"cvv" "(KW)" -github -docs',
-        '"(KW)" intext:"card_number" "expiry" -github -tutorial',
-        '"(KW)" intext:"cc_number" "cvv" -github -docs',
-        
-        # === Payment processor credential patterns ===
-        '"(KW)" intext:"rzp_live_" -github -razorpay.com',
-        '"(KW)" intext:"sq0atp-" -github -docs',
-        '"(KW)" intext:"FLWPUBK" -github -docs',
-        '"(KW)" intext:"paystack" "pk_live_" -github',
-        '"(KW)" intext:"mollie" "live_" -github',
-        '"(KW)" intext:"conekta" "key_" -github',
-        '"(KW)" intext:"midtrans" "server_key" -github',
-        '"(KW)" intext:"omise" "pkey_" -github',
-        '"(KW)" intext:"paymongo" "pk_live_" -github',
-        '"(KW)" intext:"2checkout" "merchant_code" -github',
-        '"(KW)" intext:"cybersource" "merchant_id" -github',
-        '"(KW)" intext:"authorize.net" "transaction_key" -github',
-        '"(KW)" intext:"worldpay" "installation_id" -github',
-        '"(KW)" intext:"nmi" "security_key" -github',
-        
-        # === E-commerce platform patterns ===
-        '"(KW)" inurl:"index.php?route=checkout" -demo',
-        '"(KW)" inurl:"onepage/checkout" -docs -demo',
-        '"(KW)" "woocommerce" intext:"pk_live_" -github',
-        '"(KW)" "prestashop" inurl:order -github -demo',
-        '"(KW)" "magento" inurl:checkout -github -demo',
-        '"(KW)" "opencart" checkout -github -demo',
-        '"(KW)" "zen cart" inurl:checkout -github',
-        '"(KW)" "oscommerce" inurl:checkout -github',
-        '"(KW)" "xcart" inurl:cart -github',
-        
-        # === Webhook / API endpoint patterns ===
-        '"(KW)" inurl:"/api/" "payment" -github -docs',
-        '"(KW)" inurl:"/webhook" "stripe" -github -docs',
-        '"(KW)" inurl:"/api/" "charge" "card" -github',
-        '"(KW)" inurl:"/rest/" "payment" "order" -github',
-        '"(KW)" inurl:"/graphql" "payment" -github',
-        
-        # === POS / Terminal patterns ===
-        '"(KW)" intitle:"POS" "terminal" -github -docs',
-        '"(KW)" intext:"point of sale" inurl:login -github',
-        '"(KW)" intext:"card reader" "payment" -github -docs',
-        
-        # === Subscription / Recurring billing patterns ===
-        '"(KW)" inurl:"/subscribe" intext:"pk_live_" -github',
-        '"(KW)" inurl:"/membership" intext:"stripe" -github',
-        '"(KW)" inurl:"/upgrade" intext:"pk_live_" -github',
-        '"(KW)" inurl:"/pricing" intext:"stripe" checkout',
-        '"(KW)" "recurring" "billing" intext:"pk_live_" -github',
-        
-        # === Exposed backup / dump patterns ===
-        '"(KW)" filetype:sql "INSERT INTO" "card" OR "payment"',
-        '"(KW)" filetype:csv "card" "number" "expiry"',
-        '"(KW)" filetype:xls "credit card" "expires"',
-        '"(KW)" filetype:xlsx "card number" "security code"',
-        '"(KW)" intitle:"index of" "payment" ext:sql',
-        '"(KW)" intitle:"index of" "orders" ext:csv',
-        
-        # === Error-based SQLi with payment context ===
-        'inurl:"(PF)(PT)?(PP)=" "(KW)" "checkout" "error"',
-        'inurl:"(PP)=" "(KW)" "cart" intext:"mysql"',
-        'inurl:"(PP)=" "(KW)" "order" intext:"sql syntax"',
-        'inurl:"(PP)=" "(KW)" intext:"payment" "warning"',
-        
-        # === Cloud storage with payment data ===
-        '"(KW)" site:s3.amazonaws.com "payment" OR "card"',
-        '"(KW)" site:blob.core.windows.net "payment"',
-        '"(KW)" site:storage.googleapis.com "payment"',
-        '"(KW)" site:firebaseio.com "payment" OR "order"',
-        
-        # === WHMCS / Hosting billing ===
-        '"(KW)" inurl:"whmcs" "clientarea" -demo',
-        '"(KW)" inurl:"hostbill" payment -github',
-        '"(KW)" inurl:"blesta" order -github',
-        
-        # === Authorize.net / Accept.js ===
-        '"(KW)" intext:"apiLoginID" "clientKey" -github',
-        '"(KW)" intext:"Accept.js" "authorize" -github',
-        
-        # === Nuvei / SafeCharge ===
-        '"(KW)" intext:"SafeCharge" "merchantId" -github',
-        '"(KW)" intext:"nuvei" "sessionToken" -github',
-        
-        # === BlueSnap ===
-        '"(KW)" intext:"bluesnap" "data-bluesnap" -github',
-        
-        # === Paysafe ===
-        '"(KW)" intext:"paysafe.checkout" -github',
-        
-        # === Opayo / Sage Pay ===
-        '"(KW)" intext:"sagepay" "vendor" -github',
-        
-        # === Global Payments ===
-        '"(KW)" intext:"GlobalPayments" "accessToken" -github',
-        
-        # === GoCardless ===
-        '"(KW)" intext:"gocardless" "access_token" -github',
-        
-        # === Shift4 ===
-        '"(KW)" intext:"shift4" "api_key" -github',
-        
-        # === Bambora ===
-        '"(KW)" intext:"bambora" "merchant_id" -github',
+        'inurl:"(PP)=" "(KW)" intext:"error" ext:php',
+        'inurl:"(PP)=" "(KW)" "sql syntax"',
+        'inurl:"(PP)=" "(KW)" "mysql_fetch"',
+
+        # ── E-commerce platform with params ──
+        'inurl:"index.php?route=product/product&product_id=" "(KW)"',
+        'inurl:"product_info.php?products_id=" "(KW)"',
+        'inurl:"index.php?main_page=product_info&products_id=" "(KW)"',
+        'inurl:"index.php?id_product=" "(KW)"',
+        '"(KW)" inurl:"(PT)?(PP)=" "woocommerce" -github',
+        '"(KW)" inurl:"(PT)?(PP)=" "prestashop" -github',
+        '"(KW)" inurl:"(PT)?(PP)=" "opencart" -github',
+
+        # ── Multi-param injection targets ──
+        'inurl:"(PT)?(PP)=" "&cat=" "(KW)"',
+        'inurl:"(PT)?action=view&(PP)=" "(KW)"',
+        'inurl:"(PT)?action=buy&(PP)=" "(KW)"',
+        'inurl:"(PT)?module=product&(PP)=" "(KW)"',
+        'inurl:"(PT)?page=product&(PP)=" "(KW)"',
+
+        # ── Sort/order injection (ORDER BY) ──
+        'inurl:"(PT)?sort=" "(KW)" "products"',
+        'inurl:"(PT)?order=" "(KW)" "catalog"',
+        'inurl:"(PT)?orderby=" "(KW)" "shop"',
+
+        # ── API endpoints with injectable params ──
+        'inurl:"/api/product?(PP)=" "(KW)"',
+        'inurl:"/api/v1/product?(PP)=" "(KW)"',
+        'inurl:"/api/item?(PP)=" "(KW)"',
+
+        # ── Search pages (injectable search param) ──
+        'inurl:"search(PT)?q=" "(KW)" "add to cart"',
+        'inurl:"search(PT)?keyword=" "(KW)" "price"',
+        'inurl:"result(PT)?search=" "(KW)" "store"',
     ]
 
     # High-value static dorks — DISABLED (using custom_dorks.txt only)

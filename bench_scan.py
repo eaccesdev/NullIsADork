@@ -61,9 +61,12 @@ async def bench():
     t_filter = time.time()
     filtered = []
     skip_reasons = {"blacklist": 0, "cooldown": 0, "dedup": 0, "non_store": 0}
+    rejected_samples = {"blacklist": [], "non_store": []}
     for url in unique:
         if p._should_skip_url(url):
             skip_reasons["blacklist"] += 1
+            if len(rejected_samples["blacklist"]) < 8:
+                rejected_samples["blacklist"].append(url[:100])
             continue
         domain = urlparse(url).netloc
         if p.db.is_domain_on_cooldown(domain, cfg.domain_revisit_hours):
@@ -71,11 +74,22 @@ async def bench():
             continue
         if cfg.cards_only_reporting and not p._is_store_relevant(url):
             skip_reasons["non_store"] += 1
+            if len(rejected_samples["non_store"]) < 8:
+                rejected_samples["non_store"].append(url[:100])
             continue
         filtered.append(url)
     filter_time = time.time() - t_filter
     print(f"[{time.time()-t0:.1f}s] Filtered in {filter_time:.3f}s: {len(filtered)}/{len(unique)} passed")
     print(f"  Rejected: {skip_reasons}")
+    for reason, samples in rejected_samples.items():
+        if samples:
+            print(f"  {reason} samples:")
+            for s in samples:
+                print(f"    {s}")
+    if filtered:
+        print(f"  Passed samples:")
+        for u in filtered[:5]:
+            print(f"    {u[:100]}")
 
     if not filtered:
         print(f"\n[{time.time()-t0:.1f}s] No URLs passed filter. Showing what was blocked:")
@@ -83,7 +97,6 @@ async def bench():
             bl = p._should_skip_url(url)
             sr = p._is_store_relevant(url) if not bl else "N/A"
             print(f"  blacklist={bl}, store_relevant={sr} -- {url[:80]}")
-        await p.shutdown()
         return
 
     # Process phase -- take first 20
@@ -122,8 +135,6 @@ async def bench():
     print(f"  Slowest: {max(url_times):.2f}s")
     print(f"Projected rate: {len(to_process)/total*3600:.0f} URLs/hour (sequential)")
     print(f"  With {cfg.concurrent_url_limit}x parallelism: ~{len(to_process)/total*3600*cfg.concurrent_url_limit:.0f} URLs/hour")
-
-    await p.shutdown()
 
 
 if __name__ == "__main__":

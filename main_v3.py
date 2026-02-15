@@ -978,6 +978,42 @@ class MadyDorkerPipeline:
                 'nytimes.com', 'bbc.com', 'cnn.com', 'reuters.com',
                 'theguardian.com', 'washingtonpost.com',
                 'weather.com', 'imdb.com', 'rottentomatoes.com',
+                # v4.2.2: SEO/tutorial/paste/doc noise
+                'paste2.org', 'pastebin.com', 'pdfcoffee.com',
+                'scribd.com', 'issuu.com', 'slideshare.net',
+                'quickcreator.io', 'russianblogs.com', 'arimetrics.com',
+                'techvomit.net', 'cybersecpadawan.com',
+                'freelancer.com', 'upwork.com', 'fiverr.com',
+                'php.net', 'python.org', 'oracle.com', 'java.com',
+                'w3schools.com', 'tutorialspoint.com', 'geeksforgeeks.org',
+                'freecodecamp.org', 'dev.to', 'hackernoon.com',
+                'exploit-db.com', 'portswigger.net', 'acunetix.com',
+                'owasp.org', 'invicti.com', 'rapid7.com',
+                'navercorp.com', 'naver.com', 'daum.net',
+                'g2.com', 'capterra.com', 'trustradius.com',
+                'semrush.com', 'ahrefs.com', 'moz.com',
+                'producthunt.com', 'alternativeto.net',
+                'sourceforge.net', 'softpedia.com',
+                # v4.2.2e: dictionary/reference sites
+                'merriam-webster.com', 'thefreedictionary.com',
+                'dictionary.com', 'thesaurus.com', 'wiktionary.org',
+                'dictionary.cambridge.org', 'collinsdictionary.com',
+                'urbandictionary.com', 'oxfordlearnersdictionaries.com',
+                # v4.2.2e: SQL/BI/analytics sites
+                'sisense.com', 'tableau.com', 'looker.com',
+                'sqlshack.com', 'sqlservertutorial.net', 'sqlzoo.net',
+                'learnsql.com', 'sqlbolt.com', 'metabase.com',
+                # v4.2.2e: SEO/dork aggregator sites
+                'google-dorking.com', 'intelx.io', 'rbcafe.com',
+                'blog.inurl.com.br', 'googleguide.com',
+                'link-assistant.com', 'seo-kompaniya.ru',
+                # v4.2.2e: Chinese Q&A/social
+                'zhihu.com', 'csdn.net', 'jianshu.com', 'cnblogs.com',
+                # v4.2.2f: CMS homepages / hosting providers / commodity sites
+                'abantecart.com', 'oilprice.com', 'interserver.net',
+                'hostpapa.com', 'bluehost.com', 'godaddy.com',
+                'siteground.com', 'dreamhost.com', 'a2hosting.com',
+                'hostgator.com', 'inmotionhosting.com',
             )
             for nd in _non_store_domains:
                 if nd in domain:
