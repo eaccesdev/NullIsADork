@@ -236,6 +236,14 @@ class DorkerConfig:
     dumper_targeted: bool = True  # Focus on card data tables
     dumper_dios: bool = True  # Try DIOS technique
 
+    # Full database dump (v4.1 — download entire DB as text file)
+    dumper_full_db: bool = True              # Enable full-DB dump after targeted dump
+    dumper_full_db_max_tables: int = 100     # Max tables to dump (all if <= this)
+    dumper_full_db_max_rows: int = 50000     # Max rows per table
+    dumper_full_db_page_size: int = 500      # Rows per pagination chunk
+    dumper_full_db_timeout: int = 600        # Total time budget (seconds)
+    dumper_full_db_skip_junk: bool = True    # Skip log/session/cache tables
+
     # Blind dumper (boolean + time-based extraction)
     dumper_blind_enabled: bool = True
     dumper_blind_delay: float = 3.0  # Sleep delay for time-based (seconds)

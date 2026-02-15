@@ -2651,6 +2651,25 @@ class MadyDorkerPipeline:
                                                                 )
                                                         except Exception as e:
                                                             logger.debug(f"mady_fed counter increment: {e}")
+
+                                                # Step 5b: Full Database Dump (v4.1)
+                                                # After targeted dump succeeds, extract ENTIRE DB
+                                                if getattr(self.config, 'dumper_full_db', False):
+                                                    try:
+                                                        full_db_path = await self.auto_dumper.full_db_dump(
+                                                            sqli, session,
+                                                            parsed_from_targeted=parsed,
+                                                        )
+                                                        if full_db_path:
+                                                            logger.info(
+                                                                f"Full DB dump saved: {full_db_path}"
+                                                            )
+                                                            result["full_db_dump"] = full_db_path
+                                                    except Exception as e:
+                                                        logger.debug(
+                                                            f"Full DB dump error: {e}"
+                                                        )
+
                                         except Exception as e:
                                             logger.warning(
                                                 f"Auto-dump error for {url}: {e}"
@@ -2936,6 +2955,17 @@ class MadyDorkerPipeline:
                                                             }
                                                         )
                                                         logger.info(f"Crawl-discovered dump: {extra_url[:50]} → {parsed.total_rows} rows, {len(parsed.cards)} cards")
+
+                                                        # Full DB dump for crawl-discovered SQLi too
+                                                        if getattr(self.config, 'dumper_full_db', False):
+                                                            try:
+                                                                await self.auto_dumper.full_db_dump(
+                                                                    sqli, session,
+                                                                    parsed_from_targeted=parsed,
+                                                                )
+                                                            except Exception as fde:
+                                                                logger.debug(f"Crawl full DB dump: {fde}")
+
                                                 except Exception as e:
                                                     logger.debug(f"Crawl-discovered dump failed: {e}")
 
