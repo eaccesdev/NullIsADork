@@ -167,6 +167,7 @@ class SearchEngine:
     def __init__(self, proxy_manager: ProxyManager, timeout: int = 15):
         self.proxy_manager = proxy_manager
         self.timeout = timeout
+        self._shared_session: Optional[aiohttp.ClientSession] = None  # v3.6.6
         self.headers = {
             "User-Agent": self._random_ua(),
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -182,6 +183,24 @@ class SearchEngine:
         ]
         return random.choice(uas)
     
+    async def _get_session(self) -> aiohttp.ClientSession:
+        """v3.6.6: Get or create a reusable HTTP session with connection pooling."""
+        if self._shared_session is None or self._shared_session.closed:
+            connector = aiohttp.TCPConnector(
+                limit=50, ttl_dns_cache=300, ssl=False,
+                enable_cleanup_closed=True,
+            )
+            self._shared_session = aiohttp.ClientSession(
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+                connector=connector,
+            )
+        return self._shared_session
+    
+    async def close(self):
+        """v3.6.6: Close the shared session."""
+        if self._shared_session and not self._shared_session.closed:
+            await self._shared_session.close()
+    
     async def search(self, query: str, num_results: int = 15) -> Tuple[List[str], Optional[str]]:
         """Search and return (urls, error_message)."""
         raise NotImplementedError
@@ -195,30 +214,30 @@ class BingSearch(SearchEngine):
         proxy = await self.proxy_manager.get_proxy()
         
         try:
-            timeout = aiohttp.ClientTimeout(total=self.timeout)
-            async with aiohttp.ClientSession(timeout=timeout) as session:
-                async with session.get(url, headers=self.headers, proxy=proxy, ssl=False) as resp:
-                    if resp.status != 200:
-                        error = f"HTTP {resp.status}"
-                        if proxy:
-                            await self.proxy_manager.report_failure(proxy, error)
-                        return [], error
-                    
-                    html = await resp.text()
-                    soup = BeautifulSoup(html, "html.parser")
-                    
-                    results = []
-                    for li in soup.find_all("li", class_="b_algo"):
-                        link = li.find("a")
-                        if link:
-                            href = link.get("href", "")
-                            if href and str(href).startswith("http"):
-                                results.append(str(href))
-                    
-                    if proxy and results:
-                        await self.proxy_manager.report_success(proxy)
-                    
-                    return results[:num_results], None
+            session = await self._get_session()
+            async with session.get(url, headers=self.headers, proxy=proxy, ssl=False,
+                                   timeout=aiohttp.ClientTimeout(total=self.timeout)) as resp:
+                if resp.status != 200:
+                    error = f"HTTP {resp.status}"
+                    if proxy:
+                        await self.proxy_manager.report_failure(proxy, error)
+                    return [], error
+                
+                html = await resp.text()
+                soup = BeautifulSoup(html, "html.parser")
+                
+                results = []
+                for li in soup.find_all("li", class_="b_algo"):
+                    link = li.find("a")
+                    if link:
+                        href = link.get("href", "")
+                        if href and str(href).startswith("http"):
+                            results.append(str(href))
+                
+                if proxy and results:
+                    await self.proxy_manager.report_success(proxy)
+                
+                return results[:num_results], None
                     
         except asyncio.TimeoutError:
             error = "Timeout"
@@ -240,33 +259,33 @@ class DuckDuckGoSearch(SearchEngine):
         proxy = await self.proxy_manager.get_proxy()
         
         try:
-            timeout = aiohttp.ClientTimeout(total=self.timeout)
-            async with aiohttp.ClientSession(timeout=timeout) as session:
-                async with session.get(url, headers=self.headers, proxy=proxy, ssl=False) as resp:
-                    if resp.status != 200:
-                        error = f"HTTP {resp.status}"
-                        if proxy:
-                            await self.proxy_manager.report_failure(proxy, error)
-                        return [], error
-                    
-                    html = await resp.text()
-                    soup = BeautifulSoup(html, "html.parser")
-                    
-                    results = []
-                    for link in soup.find_all("a", class_="result__a"):
-                        href = link.get("href", "")
-                        if href and not str(href).startswith("/"):
-                            # Extract from DDG redirect
-                            if "uddg=" in str(href):
-                                match = re.search(r'uddg=([^&]+)', str(href))
-                                if match:
-                                    href = unquote(match.group(1))
-                            results.append(str(href))
-                    
-                    if proxy and results:
-                        await self.proxy_manager.report_success(proxy)
-                    
-                    return results[:num_results], None
+            session = await self._get_session()
+            async with session.get(url, headers=self.headers, proxy=proxy, ssl=False,
+                                   timeout=aiohttp.ClientTimeout(total=self.timeout)) as resp:
+                if resp.status != 200:
+                    error = f"HTTP {resp.status}"
+                    if proxy:
+                        await self.proxy_manager.report_failure(proxy, error)
+                    return [], error
+                
+                html = await resp.text()
+                soup = BeautifulSoup(html, "html.parser")
+                
+                results = []
+                for link in soup.find_all("a", class_="result__a"):
+                    href = link.get("href", "")
+                    if href and not str(href).startswith("/"):
+                        # Extract from DDG redirect
+                        if "uddg=" in str(href):
+                            match = re.search(r'uddg=([^&]+)', str(href))
+                            if match:
+                                href = unquote(match.group(1))
+                        results.append(str(href))
+                
+                if proxy and results:
+                    await self.proxy_manager.report_success(proxy)
+                
+                return results[:num_results], None
                     
         except asyncio.TimeoutError:
             error = "Timeout"
@@ -288,35 +307,35 @@ class YahooSearch(SearchEngine):
         proxy = await self.proxy_manager.get_proxy()
         
         try:
-            timeout = aiohttp.ClientTimeout(total=self.timeout)
-            async with aiohttp.ClientSession(timeout=timeout) as session:
-                async with session.get(url, headers=self.headers, proxy=proxy, ssl=False) as resp:
-                    if resp.status != 200:
-                        error = f"HTTP {resp.status}"
-                        if proxy:
-                            await self.proxy_manager.report_failure(proxy, error)
-                        return [], error
-                    
-                    html = await resp.text()
-                    soup = BeautifulSoup(html, "html.parser")
-                    
-                    results = []
-                    for div in soup.find_all("div", class_="compTitle"):
-                        link = div.find("a")
-                        if link:
-                            href = link.get("href", "")
-                            # Extract from Yahoo redirect
-                            if href and "RU=" in str(href):
-                                match = re.search(r'RU=([^/]+)', str(href))
-                                if match:
-                                    href = unquote(match.group(1))
-                            if href and str(href).startswith("http"):
-                                results.append(str(href))
-                    
-                    if proxy and results:
-                        await self.proxy_manager.report_success(proxy)
-                    
-                    return results[:num_results], None
+            session = await self._get_session()
+            async with session.get(url, headers=self.headers, proxy=proxy, ssl=False,
+                                   timeout=aiohttp.ClientTimeout(total=self.timeout)) as resp:
+                if resp.status != 200:
+                    error = f"HTTP {resp.status}"
+                    if proxy:
+                        await self.proxy_manager.report_failure(proxy, error)
+                    return [], error
+                
+                html = await resp.text()
+                soup = BeautifulSoup(html, "html.parser")
+                
+                results = []
+                for div in soup.find_all("div", class_="compTitle"):
+                    link = div.find("a")
+                    if link:
+                        href = link.get("href", "")
+                        # Extract from Yahoo redirect
+                        if href and "RU=" in str(href):
+                            match = re.search(r'RU=([^/]+)', str(href))
+                            if match:
+                                href = unquote(match.group(1))
+                        if href and str(href).startswith("http"):
+                            results.append(str(href))
+                
+                if proxy and results:
+                    await self.proxy_manager.report_success(proxy)
+                
+                return results[:num_results], None
                     
         except asyncio.TimeoutError:
             error = "Timeout"
@@ -338,38 +357,38 @@ class StartpageSearch(SearchEngine):
         proxy = await self.proxy_manager.get_proxy()
         
         try:
-            timeout = aiohttp.ClientTimeout(total=self.timeout)
-            async with aiohttp.ClientSession(timeout=timeout) as session:
-                data = {"query": query, "cat": "web", "language": "english"}
-                async with session.post(url, headers=self.headers, data=data, proxy=proxy, ssl=False) as resp:
-                    if resp.status != 200:
-                        error = f"HTTP {resp.status}"
-                        if proxy:
-                            await self.proxy_manager.report_failure(proxy, error)
-                        return [], error
-                    
-                    html = await resp.text()
-                    soup = BeautifulSoup(html, "html.parser")
-                    
-                    results = []
-                    for div in soup.find_all("div", class_="w-gl__result"):
-                        link = div.find("a", class_="w-gl__result-url")
-                        if link:
-                            href = link.get("href", "")
-                            if href and str(href).startswith("http"):
-                                results.append(str(href))
-                    
-                    # Alternative selector
-                    if not results:
-                        for a in soup.find_all("a", class_="result-link"):
-                            href = a.get("href", "")
-                            if href and str(href).startswith("http"):
-                                results.append(str(href))
-                    
-                    if proxy and results:
-                        await self.proxy_manager.report_success(proxy)
-                    
-                    return results[:num_results], None
+            session = await self._get_session()
+            data = {"query": query, "cat": "web", "language": "english"}
+            async with session.post(url, headers=self.headers, data=data, proxy=proxy, ssl=False,
+                                   timeout=aiohttp.ClientTimeout(total=self.timeout)) as resp:
+                if resp.status != 200:
+                    error = f"HTTP {resp.status}"
+                    if proxy:
+                        await self.proxy_manager.report_failure(proxy, error)
+                    return [], error
+                
+                html = await resp.text()
+                soup = BeautifulSoup(html, "html.parser")
+                
+                results = []
+                for div in soup.find_all("div", class_="w-gl__result"):
+                    link = div.find("a", class_="w-gl__result-url")
+                    if link:
+                        href = link.get("href", "")
+                        if href and str(href).startswith("http"):
+                            results.append(str(href))
+                
+                # Alternative selector
+                if not results:
+                    for a in soup.find_all("a", class_="result-link"):
+                        href = a.get("href", "")
+                        if href and str(href).startswith("http"):
+                            results.append(str(href))
+                
+                if proxy and results:
+                    await self.proxy_manager.report_success(proxy)
+                
+                return results[:num_results], None
                     
         except asyncio.TimeoutError:
             error = "Timeout"
@@ -401,6 +420,14 @@ class ParallelSearcher:
             "engine_results": defaultdict(int),
             "engine_errors": defaultdict(int),
         }
+    
+    async def close(self):
+        """v3.6.6: Close all engine sessions."""
+        for engine in self.engines:
+            try:
+                await engine.close()
+            except Exception:
+                pass
     
     async def search(self, query: str, num_results: int = 15) -> Tuple[List[str], Dict]:
         """Search all engines in parallel, return unique URLs and stats."""

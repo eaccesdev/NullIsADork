@@ -195,7 +195,7 @@ class DorkerConfig:
     waf_skip_extreme: bool = True  # Skip targets with extreme protection
     waf_skip_high: bool = False
     waf_timeout: int = 10
-    waf_max_concurrent: int = 200
+    waf_max_concurrent: int = 300  # v3.6.6: Increased to match URL concurrency headroom
 
     # =============== SECRET EXTRACTION ===============
     secret_extraction_enabled: bool = True   # v3.6.3: enabled — report ALL secrets
@@ -219,7 +219,7 @@ class DorkerConfig:
     # =============== SQL INJECTION SCANNER ===============
     sqli_enabled: bool = True
     sqli_timeout: int = 12
-    sqli_max_concurrent: int = 150
+    sqli_max_concurrent: int = 250  # v3.6.6: Increased — need headroom for multi-param scanning
     sqli_delay: int = 3  # For time-based injection (3s sufficient to distinguish from jitter)
     sqli_techniques: List[str] = field(
         default_factory=lambda: ["error", "union", "boolean", "time"]
@@ -357,7 +357,7 @@ class DorkerConfig:
     engine_health_cooldown: int = 300  # Seconds to cool down a failing engine
 
     # =============== CONCURRENT PROCESSING ===============
-    concurrent_url_limit: int = 160  # Max URLs processed in parallel
+    concurrent_url_limit: int = 100  # v3.6.6: Reduced from 160 — each URL needs ~10 scanner slots
     dork_batch_size: int = 5  # Dorks searched in parallel per batch
     flaresolverr_fallback: bool = True  # Use FlareSolverr when aiohttp gets few pages
 

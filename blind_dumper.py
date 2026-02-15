@@ -104,6 +104,7 @@ class BlindExtractor:
         self.max_string_len = max_string_len
         self.max_retries = max_retries
         self.stats = BlindExtractionStats(start_time=time.monotonic())
+        self._blind_concurrency = 5  # v3.6.6: Concurrent char extraction positions
         
         # Parse URL & params
         self.base, self.params = scanner._parse_url(sqli.url)
@@ -243,6 +244,9 @@ class BlindExtractor:
     async def extract_string(self, sql_expr: str, max_len: int = None) -> str:
         """Extract a SQL string expression character by character using binary search.
         
+        v3.6.6: Concurrent extraction — positions are independent, so we extract
+        multiple characters in parallel with a semaphore to limit load.
+        
         Args:
             sql_expr: SQL expression returning a string, e.g., "database()"
             max_len: Maximum string length to extract
@@ -260,16 +264,39 @@ class BlindExtractor:
         
         logger.debug(f"Blind extract: '{sql_expr}' length={length}")
         
-        # Extract each character via binary search on ASCII value
-        result = []
-        for pos in range(1, length + 1):
-            char = await self._extract_char(sql_expr, pos)
-            if char is None:
-                break
-            result.append(char)
-            self.stats.chars_extracted += 1
+        # v3.6.6: Concurrent character extraction (5 positions at a time)
+        _concurrency = getattr(self, '_blind_concurrency', 5)
         
-        return "".join(result)
+        if length > 3 and _concurrency > 1:
+            # Parallel extraction for strings longer than 3 chars
+            sem = asyncio.Semaphore(_concurrency)
+            results = [None] * length
+            _chars_ok = 0
+            
+            async def _extract_pos(pos):
+                nonlocal _chars_ok
+                async with sem:
+                    char = await self._extract_char(sql_expr, pos)
+                    results[pos - 1] = char
+                    if char is not None:
+                        _chars_ok += 1
+                        self.stats.chars_extracted += 1
+            
+            await asyncio.gather(*[_extract_pos(i) for i in range(1, length + 1)])
+            
+            # Replace None with '?' for failed positions
+            return "".join(c if c is not None else '?' for c in results)
+        else:
+            # Sequential for very short strings (3 chars or less)
+            result = []
+            for pos in range(1, length + 1):
+                char = await self._extract_char(sql_expr, pos)
+                if char is None:
+                    break
+                result.append(char)
+                self.stats.chars_extracted += 1
+            
+            return "".join(result)
 
     async def _extract_length(self, sql_expr: str, max_len: int) -> int:
         """Determine the length of a SQL string expression via binary search."""

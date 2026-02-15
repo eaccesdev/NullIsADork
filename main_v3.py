@@ -60,9 +60,40 @@ import signal
 import importlib
 from datetime import datetime
 from typing import Dict, List, Optional, Set, Tuple
-from urllib.parse import urlparse
+from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
 
 from loguru import logger
+
+
+# ── v3.6.6: URL normalization for dedup ──
+_TRACKING_PARAMS = frozenset({
+    'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
+    'fbclid', 'gclid', 'gclsrc', 'dclid', 'msclkid', 'twclid',
+    'mc_cid', 'mc_eid', '_ga', '_gl', '_gid',
+    'ref', 'source', 'referrer', 'affiliate',
+    'hsCtaTracking', 'hsa_acc', 'hsa_cam', 'hsa_grp', 'hsa_ad', 'hsa_src',
+    'si', 'igshid', 'share', 'feature',
+    'yclid', 'ymclid', 'wickedid',
+    'spm', 'scm', 'pvid', 'algo_pvid',
+    'ICID', 'icid', 'zanpid', 'kenshoo_clickid',
+})
+
+
+def normalize_url(url: str) -> str:
+    """Normalize URL for deduplication — strip tracking params, lowercase host, remove trailing slash."""
+    try:
+        parsed = urlparse(url)
+        host = parsed.netloc.lower()
+        path = parsed.path.rstrip('/') or '/'
+        params = parse_qs(parsed.query, keep_blank_values=True)
+        # Remove tracking/analytics params
+        clean = {k: v for k, v in params.items() if k.lower() not in _TRACKING_PARAMS}
+        # Sort params for consistent ordering
+        query = urlencode(clean, doseq=True) if clean else ''
+        return urlunparse((parsed.scheme, host, path, '', query, ''))
+    except Exception:
+        return url
+
 
 # Configure logging
 logger.remove()
@@ -2676,7 +2707,7 @@ class MadyDorkerPipeline:
                         and crawl_result
                     ):
                         crawl_sqli_limit = getattr(
-                            self.config, "deep_crawl_sqli_limit", 5
+                            self.config, "deep_crawl_sqli_limit", 20  # v3.6.6: match config default
                         )
                         # Filter out the original URL (already tested above)
                         extra_targets = [u for u in discovered_param_urls if u != url]
@@ -2721,7 +2752,7 @@ class MadyDorkerPipeline:
                                             waf_name=waf_name,
                                             protection_info=waf_info,
                                         ),
-                                        timeout=15,
+                                        timeout=25,  # v3.6.6: Increased from 15s
                                     )
                                     return (extra_url, extra_sqli)
                                 except asyncio.TimeoutError:
@@ -3831,6 +3862,16 @@ class MadyDorkerPipeline:
                 # Decode HTML entities in URLs (search engines return &amp; instead of &)
                 urls = [html_module.unescape(u) for u in urls]
 
+                # v3.6.6: Normalize URLs to deduplicate tracking-param variants
+                _seen_normalized = set()
+                _deduped_urls = []
+                for u in urls:
+                    norm = normalize_url(u)
+                    if norm not in _seen_normalized:
+                        _seen_normalized.add(norm)
+                        _deduped_urls.append(u)
+                urls = _deduped_urls
+
                 # Update dork scorer
                 if hasattr(self.searcher, "dork_scorer") and self.searcher.dork_scorer:
                     self.searcher.dork_scorer.record(dork, len(urls))
@@ -3850,7 +3891,9 @@ class MadyDorkerPipeline:
                         _skip_reasons["blacklist"] += 1
                         continue
                     domain = urlparse(url).netloc
-                    if _url_dedup and self.db.is_url_processed(url):
+                    # v3.6.6: Use normalized URL for dedup check
+                    _norm_url = normalize_url(url)
+                    if _url_dedup and self.db.is_url_processed(_norm_url):
                         _skip_reasons["dedup"] += 1
                         continue
                     if self.db.is_domain_on_cooldown(domain, _revisit_hours):
