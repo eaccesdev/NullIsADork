@@ -63,7 +63,7 @@ class SecretExtractor:
         ("Braintree Tokenization Key", "gateway", "braintree_token",
          re.compile(r'(?:sandbox|production)_[a-z0-9]{8}_[a-z0-9]{16,32}', re.I), 0.90),
         ("Braintree Merchant ID", "gateway", "braintree_merchant",
-         re.compile(r'(?:merchant[_\-]?id|merchantId)["\s:=]+["\']?([a-z0-9]{12,20})["\']?', re.I), 0.75),
+         re.compile(r'braintree[^\n]{0,80}(?:merchant[_\-]?id|merchantId)["\s:=]+["\']?([a-z0-9]{12,20})["\']?', re.I), 0.85),
         ("Braintree Client Token", "gateway", "braintree_client",
          re.compile(r'(?:braintree[._-]?(?:client[._-]?)?token)["\s:=]+["\']([A-Za-z0-9+/=_-]{50,1000})["\']', re.I), 0.85),
         

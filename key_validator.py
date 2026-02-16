@@ -126,6 +126,7 @@ KEY_PATTERNS: Dict[str, re.Pattern] = {
     "openai_key":       re.compile(r'sk-proj-[A-Za-z0-9_-]{40,}'),
     "anthropic_key":    re.compile(r'sk-ant-[A-Za-z0-9_-]{40,}'),
     "shopify_token":    re.compile(r'shpat_[a-fA-F0-9]{32}'),
+    "braintree_token":  re.compile(r'(?:sandbox|production)_[a-z0-9]{8}_[a-z0-9]{16,32}'),
 }
 
 
@@ -214,6 +215,7 @@ class KeyValidator:
             "openai_key":    self._validate_openai,
             "anthropic_key": self._validate_anthropic,
             "shopify_token": self._validate_shopify,
+            "braintree_token": self._validate_braintree,
         }
 
     # ─────────────────────────────────────────────
@@ -1117,3 +1119,68 @@ class KeyValidator:
                 result.confidence = 1.0
             else:
                 result.error = f"HTTP {resp.status}"
+
+    async def _validate_braintree(
+        self, result: KeyValidation, extra: Dict
+    ):
+        """
+        Validate Braintree tokenization key (sandbox_*/production_*).
+
+        Braintree tokenization keys are used client-side to initialize the
+        Braintree SDK. We validate by hitting the Braintree GraphQL
+        configuration endpoint — a valid key returns a 200 with the
+        merchant config; an invalid key returns 403 or error.
+        """
+        session = await self._get_session()
+        key = result.key_full
+        # Determine environment from key prefix
+        if key.startswith("production_"):
+            base = "https://payments.braintree-api.com"
+        else:
+            base = "https://payments.sandbox.braintree-api.com"
+
+        headers = {
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/json",
+            "Braintree-Version": "2024-08-01",
+        }
+        # GraphQL query to fetch configuration — lightweight, read-only
+        payload = {
+            "query": "query { clientConfiguration { environment } }",
+        }
+        try:
+            async with session.post(
+                f"{base}/graphql",
+                json=payload,
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    errors = data.get("errors", [])
+                    env_val = ""
+                    try:
+                        env_val = data["data"]["clientConfiguration"]["environment"]
+                    except (KeyError, TypeError):
+                        pass
+                    if env_val:
+                        result.is_live = True
+                        result.confidence = 1.0
+                        result.account_info["environment"] = env_val
+                        result.account_info["gateway"] = "braintree"
+                    elif not errors:
+                        result.is_live = True
+                        result.confidence = 0.9
+                        result.account_info["gateway"] = "braintree"
+                    else:
+                        # 200 with GraphQL errors — likely invalid/expired token
+                        result.is_live = False
+                        result.confidence = 0.8
+                        result.error = errors[0].get("message", "GraphQL error")[:200]
+                elif resp.status in (401, 403):
+                    result.is_live = False
+                    result.confidence = 1.0
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]

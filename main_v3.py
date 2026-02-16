@@ -2000,14 +2000,14 @@ class MadyDorkerPipeline:
 
                                     # Only report to Telegram if:
                                     # - validated live, OR
-                                    # - no validator exists (unvalidatable type)
+                                    # - no validator exists AND confidence >= 0.85
                                     if is_validated_live is True:
                                         # validate_and_report already sent the
                                         # "🔥 LIVE STRIPE SK" / "🔑 LIVE API Key"
                                         # message, so skip duplicate report_gateway.
                                         pass
-                                    elif is_validated_live is None:
-                                        # No validator — report with confidence tag
+                                    elif is_validated_live is None and secret.confidence >= 0.85:
+                                        # No validator but high confidence — report with tag
                                         await self.reporter.report_gateway(
                                             url,
                                             secret.type,
@@ -2015,10 +2015,19 @@ class MadyDorkerPipeline:
                                             {"confidence": secret.confidence,
                                              "status": "⚠️ unvalidated"},
                                         )
+                                    elif is_validated_live is None:
+                                        logger.info(
+                                            f"⏭️ Low-confidence unvalidated gateway skipped: "
+                                            f"{secret.type} ({secret.confidence:.0%}) from {url[:50]}"
+                                        )
                                     # is_validated_live is False → dead key, skip Telegram
 
-                                    # Auto-feed to Mady bot (only live or unvalidated)
-                                    if self.mady_feeder and is_validated_live is not False:
+                                    # Auto-feed to Mady bot (only live or high-confidence unvalidated)
+                                    feed_to_mady = (
+                                        is_validated_live is True
+                                        or (is_validated_live is None and secret.confidence >= 0.85)
+                                    )
+                                    if self.mady_feeder and feed_to_mady:
                                         try:
                                             fed = self.mady_feeder.feed_gateway(
                                                 url,
