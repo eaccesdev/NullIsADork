@@ -110,6 +110,80 @@ def vuln_score(vuln_type: str = "default", injection_type: str = "",
         return score, "LOW", "🟢"
 
 
+# ==================== v7.0 F.4: WEBHOOK NOTIFIER ====================
+
+import re as _re
+
+def _html_to_plain(text: str) -> str:
+    """Strip HTML tags and decode entities for webhook payloads."""
+    text = _re.sub(r'<br\s*/?>', '\n', text)
+    text = _re.sub(r'<[^>]+>', '', text)
+    text = text.replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>')
+    text = text.replace('&quot;', '"').replace('&#x27;', "'")
+    return text.strip()
+
+
+class WebhookNotifier:
+    """Send findings to Discord and/or Slack webhooks (v7.0 F.4)."""
+
+    def __init__(self, discord_url: str = "", slack_url: str = ""):
+        self.discord_url = discord_url.strip() if discord_url else ""
+        self.slack_url = slack_url.strip() if slack_url else ""
+        self._session: Optional[asyncio.AbstractEventLoop] = None
+        self.enabled = bool(self.discord_url or self.slack_url)
+
+    async def _get_session(self):
+        import aiohttp as _aio
+        if not hasattr(self, '_http') or self._http is None or self._http.closed:
+            self._http = _aio.ClientSession(
+                timeout=_aio.ClientTimeout(total=15)
+            )
+        return self._http
+
+    async def send(self, html_text: str):
+        """Send a message to all configured webhooks."""
+        if not self.enabled:
+            return
+        plain = _html_to_plain(html_text)
+        if not plain:
+            return
+        # Truncate for webhook limits
+        plain = plain[:1950]
+
+        tasks = []
+        if self.discord_url:
+            tasks.append(self._send_discord(plain))
+        if self.slack_url:
+            tasks.append(self._send_slack(plain))
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def _send_discord(self, text: str):
+        """Post to Discord webhook."""
+        try:
+            session = await self._get_session()
+            payload = {"content": text, "username": "MadyDorker"}
+            async with session.post(self.discord_url, json=payload) as resp:
+                if resp.status not in (200, 204):
+                    logger.debug(f"[Webhook] Discord {resp.status}")
+        except Exception as e:
+            logger.debug(f"[Webhook] Discord error: {e}")
+
+    async def _send_slack(self, text: str):
+        """Post to Slack incoming webhook."""
+        try:
+            session = await self._get_session()
+            payload = {"text": text}
+            async with session.post(self.slack_url, json=payload) as resp:
+                if resp.status != 200:
+                    logger.debug(f"[Webhook] Slack {resp.status}")
+        except Exception as e:
+            logger.debug(f"[Webhook] Slack error: {e}")
+
+    async def close(self):
+        if hasattr(self, '_http') and self._http and not self._http.closed:
+            await self._http.close()
+
+
 @dataclass
 class ReporterStats:
     """Cumulative reporting statistics."""
@@ -132,7 +206,8 @@ class TelegramReporter:
     """Posts findings to Telegram group in real-time."""
 
     def __init__(self, bot_token: str, chat_id: str, 
-                 rate_limit: float = 1.0, batch_size: int = 5):
+                 rate_limit: float = 1.0, batch_size: int = 5,
+                 discord_webhook: str = "", slack_webhook: str = ""):
         """Initialize the reporter.
         
         Args:
@@ -140,6 +215,8 @@ class TelegramReporter:
             chat_id: Target chat/group ID
             rate_limit: Minimum seconds between messages
             batch_size: Messages to batch before sending
+            discord_webhook: Discord webhook URL (v7.0 F.4)
+            slack_webhook: Slack webhook URL (v7.0 F.4)
         """
         self.bot_token = bot_token
         self.chat_id = chat_id
@@ -150,6 +227,10 @@ class TelegramReporter:
         self._running = False
         self._last_send = 0
         self._dashboard_msg_id: Optional[int] = None
+        # v7.0 F.3: findings log for HTML reports
+        self._findings_log: List[Dict] = []
+        # v7.0 F.4: webhook notifier
+        self._webhooks = WebhookNotifier(discord_webhook, slack_webhook)
         
         if HAS_TELEGRAM:
             from telegram.request import HTTPXRequest
@@ -220,6 +301,12 @@ class TelegramReporter:
                 self._last_send = asyncio.get_running_loop().time()
                 self.stats.messages_sent += 1
                 logger.info(f"Telegram message sent (#{self.stats.messages_sent})")
+                # v7.0 F.4: mirror to Discord/Slack webhooks
+                if self._webhooks.enabled:
+                    try:
+                        await self._webhooks.send(text)
+                    except Exception:
+                        pass
                 return msg
             
             except RetryAfter as e:
@@ -572,6 +659,8 @@ class TelegramReporter:
         text += f"\n#{key_type.replace('_', '')} #gateway #{self.stats.gateways_found}"
         
         await self._send_message(text)
+        self._log_finding("gateway", url, _sev_label, _sev_score,
+                          {"type": key_type, "secret": _is_secret})
 
     async def report_card_data(self, url: str, cards: List[Dict]):
         """Report found card data.
@@ -606,6 +695,8 @@ class TelegramReporter:
         text += f"\n#carddata #dump #{self.stats.card_data_found}"
         
         await self._send_long_message(text)
+        self._log_finding("card_data", url, _sev_label, _sev_score,
+                          {"count": len(cards)})
 
     async def report_sqli_vuln(self, url: str, param: str, dbms: str,
                                 injection_type: str, details: Dict = None,
@@ -706,6 +797,8 @@ class TelegramReporter:
                 pass
         
         await self._send_message(text, reply_markup=port_markup)
+        self._log_finding("sqli", url, _sev_label, _sev_score,
+                          {"param": param, "dbms": dbms, "type": injection_type})
 
     async def report_data_dump(self, url: str, dbms: str, database: str,
                                 tables: Dict[str, List[str]], 
@@ -758,6 +851,9 @@ class TelegramReporter:
         text += f"\n#datadump #{dbms} #{self.stats.data_dumps}"
         
         await self._send_long_message(text)
+        self._log_finding("data_dump", url, _sev_label, _sev_score,
+                          {"dbms": dbms, "database": database, "tables": len(tables),
+                           "rows": total_rows})
 
     async def report_secret(self, url: str, secret_type: str, 
                             secret_name: str, secret_value: str,
@@ -801,6 +897,8 @@ class TelegramReporter:
         )
         
         await self._send_message(text)
+        self._log_finding("secret", url, _sev_label, _sev_score,
+                          {"type": secret_type, "category": category})
 
     async def report_status(self, extra_info: Dict = None):
         """Send periodic status update.
@@ -1011,6 +1109,18 @@ class TelegramReporter:
         """Stop the queue worker."""
         self._running = False
 
+    def _log_finding(self, category: str, url: str, severity: str = "",
+                      score: float = 0.0, details: Dict = None):
+        """v7.0 F.3: Record a finding for HTML report generation."""
+        self._findings_log.append({
+            "time": datetime.now().isoformat(),
+            "category": category,
+            "url": url,
+            "severity": severity,
+            "score": score,
+            "details": details or {},
+        })
+
     def get_stats(self) -> Dict:
         """Get current stats as dictionary."""
         return {
@@ -1028,3 +1138,101 @@ class TelegramReporter:
             "errors": self.stats.errors,
             "start_time": self.stats.start_time,
         }
+
+    def generate_html_report(self, output_path: str = "exports/report.html") -> str:
+        """v7.0 F.3: Generate a standalone HTML summary report.
+
+        Returns:
+            Path to the generated HTML file.
+        """
+        import os
+        os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+
+        uptime = datetime.now() - datetime.fromisoformat(self.stats.start_time)
+        hours = int(uptime.total_seconds() // 3600)
+        minutes = int((uptime.total_seconds() % 3600) // 60)
+
+        # Group findings by category
+        cats: Dict[str, list] = {}
+        for f in self._findings_log:
+            cats.setdefault(f["category"], []).append(f)
+
+        # Severity counters
+        sev_counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0}
+        for f in self._findings_log:
+            s = f.get("severity", "")
+            if s in sev_counts:
+                sev_counts[s] += 1
+
+        # Build findings table rows
+        rows_html = ""
+        sev_colors = {"CRITICAL": "#e74c3c", "HIGH": "#e67e22", "MEDIUM": "#f1c40f", "LOW": "#2ecc71"}
+        for f in self._findings_log:
+            s = f.get("severity", "INFO")
+            c = sev_colors.get(s, "#95a5a6")
+            det = "; ".join(f"{k}={v}" for k, v in f.get("details", {}).items() if v)
+            rows_html += (
+                f'<tr>'
+                f'<td>{html.escape(f["time"][:19])}</td>'
+                f'<td><span style="color:{c};font-weight:bold">{html.escape(s)}</span></td>'
+                f'<td>{html.escape(f["category"])}</td>'
+                f'<td style="word-break:break-all">{html.escape(f["url"][:120])}</td>'
+                f'<td>{f.get("score", 0)}</td>'
+                f'<td>{html.escape(det[:200])}</td>'
+                f'</tr>\n'
+            )
+
+        report_html = f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>MadyDorker Scan Report</title>
+<style>
+body{{font-family:system-ui,-apple-system,sans-serif;background:#1a1a2e;color:#e0e0e0;margin:0;padding:20px}}
+h1{{color:#00d4ff;border-bottom:2px solid #00d4ff;padding-bottom:10px}}
+h2{{color:#00d4ff;margin-top:28px}}
+.stats-grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px 0}}
+.stat-card{{background:#16213e;border-radius:8px;padding:16px;text-align:center;border:1px solid #0f3460}}
+.stat-card .num{{font-size:2em;font-weight:bold;color:#00d4ff}}
+.stat-card .label{{font-size:.85em;color:#aaa;margin-top:4px}}
+.sev-badge{{display:inline-block;padding:2px 10px;border-radius:4px;font-weight:bold;font-size:.85em}}
+table{{width:100%;border-collapse:collapse;margin:12px 0;font-size:.9em}}
+th{{background:#0f3460;padding:10px;text-align:left}}
+td{{padding:8px 10px;border-bottom:1px solid #233;word-break:break-word}}
+tr:hover{{background:#16213e}}
+.footer{{margin-top:30px;text-align:center;color:#555;font-size:.8em}}
+</style></head><body>
+<h1>&#128269; MadyDorker v7.0 — Scan Report</h1>
+<p>Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} &middot; Uptime: {hours}h {minutes}m</p>
+
+<h2>Summary</h2>
+<div class="stats-grid">
+  <div class="stat-card"><div class="num">{self.stats.urls_scanned}</div><div class="label">URLs Scanned</div></div>
+  <div class="stat-card"><div class="num">{self.stats.dorks_processed}</div><div class="label">Dorks Processed</div></div>
+  <div class="stat-card"><div class="num">{self.stats.sqli_vulns_found}</div><div class="label">SQLi Vulns</div></div>
+  <div class="stat-card"><div class="num">{self.stats.gateways_found}</div><div class="label">Gateways</div></div>
+  <div class="stat-card"><div class="num">{self.stats.card_data_found}</div><div class="label">Card Data</div></div>
+  <div class="stat-card"><div class="num">{self.stats.data_dumps}</div><div class="label">Data Dumps</div></div>
+  <div class="stat-card"><div class="num">{self.stats.secrets_found}</div><div class="label">Secrets</div></div>
+  <div class="stat-card"><div class="num">{len(self._findings_log)}</div><div class="label">Total Findings</div></div>
+</div>
+
+<h2>Severity Breakdown</h2>
+<div class="stats-grid">
+  <div class="stat-card"><div class="num" style="color:#e74c3c">{sev_counts['CRITICAL']}</div><div class="label">&#128308; Critical</div></div>
+  <div class="stat-card"><div class="num" style="color:#e67e22">{sev_counts['HIGH']}</div><div class="label">&#128992; High</div></div>
+  <div class="stat-card"><div class="num" style="color:#f1c40f">{sev_counts['MEDIUM']}</div><div class="label">&#128993; Medium</div></div>
+  <div class="stat-card"><div class="num" style="color:#2ecc71">{sev_counts['LOW']}</div><div class="label">&#128994; Low</div></div>
+</div>
+
+<h2>All Findings ({len(self._findings_log)})</h2>
+<table>
+<tr><th>Time</th><th>Severity</th><th>Category</th><th>URL</th><th>Score</th><th>Details</th></tr>
+{rows_html}
+</table>
+
+<div class="footer">MadyDorker v7.0 &mdash; Automated Scan Report</div>
+</body></html>"""
+
+        with open(output_path, "w", encoding="utf-8") as fh:
+            fh.write(report_html)
+        logger.info(f"HTML report saved: {output_path}")
+        return output_path

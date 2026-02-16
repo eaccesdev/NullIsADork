@@ -312,6 +312,9 @@ class DorkerConfig:
     report_sqli: bool = True
     report_dumps: bool = True
     report_secrets: bool = True
+    # v7.0 F.4: Optional Discord/Slack webhooks (leave empty to disable)
+    discord_webhook: str = ""
+    slack_webhook: str = ""
 
     # =============== DOMAIN REVISIT & URL DEDUP ===============
     domain_revisit_hours: int = (
