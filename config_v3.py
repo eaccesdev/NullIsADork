@@ -310,8 +310,17 @@ class DorkerConfig:
         1  # Hours before revisiting a domain (0 = never revisit)
     )
     url_dedup_enabled: bool = True  # Skip exact-same URLs permanently
+    dedup_ttl_days: int = 3  # v6.2: URL dedup TTL (was 30 — too aggressive, starves pipeline)
+    dedup_cleanup_every_n_cycles: int = 1  # v6.2: Run cleanup every N cycles (was 10)
     seen_domains_max_age_hours: int = 72  # Auto-prune domains older than this (0 = keep forever)
     failed_urls_max_age_hours: int = 48  # Auto-prune stale failure records
+    smart_domain_cooldown: bool = True  # v6.2: Scale cooldown by scan result
+    domain_cooldown_clean_hours: float = 1.0  # v6.2: Clean domain = longer cooldown
+    domain_cooldown_error_hours: float = 6.0  # v6.2: Error domain = longest cooldown
+    domain_cooldown_finding_hours: float = 0.0  # v6.2: Found vuln = immediate revisit
+    wayback_urls_per_batch: int = 50  # v6.2: Wayback URLs per batch (was 10)
+    parallel_engine_count: int = 5  # v6.2: Query N engines simultaneously per dork
+    search_page_randomize: bool = True  # v6.2: Randomize start page for dork searches
 
     # =============== JS ANALYSIS & API BRUTEFORCE (autonomous pipeline) ===============
     js_analysis_enabled: bool = True  # JS bundle analysis in process_url()

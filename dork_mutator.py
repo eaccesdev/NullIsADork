@@ -226,7 +226,7 @@ class DorkMutator:
         return deduped
 
     def mutate_batch(self, dorks: List[str], variants_per_dork: int = 5,
-                     max_total: int = 3000) -> List[str]:
+                     max_total: int = 10000) -> List[str]:
         """Mutate a batch of dorks, producing up to max_total new variants."""
         all_variants = []
         for dork in dorks:
@@ -256,7 +256,7 @@ class DorkMutator:
         tlds = REGIONAL_TLDS["high_value"] + REGIONAL_TLDS["ecommerce_hubs"]
         random.shuffle(tlds)
 
-        for dork in base_dorks[:200]:  # Top 200 seeds
+        for dork in base_dorks[:1000]:  # v6.2: Top 1000 seeds (was 200 — too few)
             if len(regional) >= max_count:
                 break
             if "site:" in dork.lower():
@@ -347,12 +347,13 @@ class DorkMutator:
     # Main: Generate all advanced dorks
     # ─────────────────────────────────────────────
 
-    def generate_all(self, max_total: int = 5000) -> List[str]:
+    def generate_all(self, max_total: int = 15000) -> List[str]:
         """Generate all advanced dorks: mutations + regional + CVE.
 
         Returns up to max_total deduped dorks, balanced across strategies.
+        v6.2: Increased budget from 5000 to 15000 for maximum URL diversity.
         """
-        budget_mutation = int(max_total * 0.4)
+        budget_mutation = int(max_total * 0.40)
         budget_regional = int(max_total * 0.35)
         budget_cve = int(max_total * 0.25)
 

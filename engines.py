@@ -3986,7 +3986,9 @@ class MultiSearch:
         url = self._get_proxy()
         return url, None
 
-    async def search(self, query: str, num_results: int = 10) -> List[str]:
+    async def search(self, query: str, num_results: int = 10,
+                     parallel_engines: int = 5,
+                     randomize_page: bool = False) -> List[str]:
         self.search_count += 1
         
         # Smart proxy selection (ProxyManager → legacy fallback → None)
@@ -4015,124 +4017,109 @@ class MultiSearch:
             # v5.0: Pre-check if query is operator-heavy
             _query_needs_operators = self._query_has_operators(query)
 
+            # v6.2: Randomize start page to get deeper/different results
+            _start_page = 0
+            if randomize_page:
+                _start_page = random.randint(0, 4)
+
+            # v6.2: Query engines in PARALLEL batches of N instead of sequentially
+            # Filter to engines that can handle this query
+            _eligible = []
             for name in available:
-                # v5.0: Skip engines that can't handle operator-heavy dorks
                 if _query_needs_operators and not self._engine_supports_operators(name):
-                    logger.debug(f"SEARCH | Skipping {name} for operator-heavy dork")
                     continue
-                
-                # Live check — another concurrent task may have blocked this engine
                 if not self.health.is_available(name):
                     continue
-                engine_cls = ENGINE_REGISTRY.get(name)
-                if not engine_cls:
-                    continue
-
-                # Rotate proxy per engine — tiered by engine value
-                if self.proxy_manager and self.proxy_manager.has_proxies:
-                    _proxy_url, _pi = await self._get_engine_proxy(name)
-                    if _proxy_url:
-                        use_proxy = _proxy_url
-                        proxy_info = _pi
-                    # else keep current use_proxy
-                elif self.proxies and len(self.proxies) > 1:
-                    self._rotate_proxy()
-                    use_proxy = self._get_proxy()
-
-                # Firecrawl needs API key; skip if fallback-only (handled below)
                 if name == "firecrawl":
-                    if not self.firecrawl_api_key:
+                    if not self.firecrawl_api_key or self.firecrawl_as_fallback:
                         continue
-                    if self.firecrawl_as_fallback:
-                        continue  # Will try after all others fail
-                    engine = engine_cls(
-                        api_key=self.firecrawl_api_key,
-                        search_limit=self.firecrawl_search_limit,
-                        proxy=use_proxy,
-                        session=session,
-                    )
-                else:
-                    engine = engine_cls(proxy=use_proxy, session=session)
+                _eligible.append(name)
 
-                # Sanitize query for this engine (strip inurl: etc. for Bing/Yahoo/Naver)
-                engine_query = self._sanitize_query_for_engine(query, name)
-
-                for pg in range(self.max_pages):
-                    try:
-                        _req_start = time.time()
-                        results = await engine.search(engine_query, num_results, page=pg)
-                        if results:
-                            all_errored = False
-                            self.health.record_success(name, len(results))
-                            self.rate_limiter.got_success()
-                            all_results.extend(results)
-                            engine_results[name] = engine_results.get(name, 0) + len(results)
-                            # Report proxy success
-                            if proxy_info and self.proxy_manager:
-                                latency = (time.time() - _req_start) * 1000
-                                await self.proxy_manager.report_success(proxy_info, latency)
-                            if len(all_results) >= num_results:
-                                break
-                            await asyncio.sleep(random.uniform(0.3, 0.8))
-                        else:
-                            if name not in engine_results:
-                                engine_results[name] = 0
-                            all_errored = False
-                            break
-                    except CaptchaDetectedError as ce:
-                        # Solvable captcha detected — try to solve it
-                        if (self.captcha_solver and _HAS_CAPTCHA_SOLVER
-                                and self.captcha_solver.available
-                                and self.captcha_solver.auto_solve_search):
-                            logger.info(f"SEARCH | {name} served captcha ({ce.captcha_info.get('type', '?')}), attempting solve...")
-                            solve_result = await self.captcha_solver.solve(
-                                ce.captcha_info, ce.url
-                            )
-                            if solve_result.success:
-                                logger.info(f"SEARCH | Captcha solved via {solve_result.provider} "
-                                           f"in {solve_result.solve_time:.1f}s — retrying {name}")
-                                engine_results[name] = "CAPTCHA_SOLVED"
-                                # Retry this engine page (captcha token can't be injected into
-                                # search engine responses easily, but solving may clear the block
-                                # on the provider side for future requests)
-                                await asyncio.sleep(2)  # Brief pause after solve
-                                continue  # Retry this page
-                            else:
-                                logger.warning(f"SEARCH | Captcha solve failed for {name}: {solve_result.error}")
-                        # Fall through to rate limit handling
-                        self.health.record_failure(name)
-                        self.rate_limiter.got_rate_limited()
-                        engine_results[name] = f"CAPTCHA_{ce.captcha_info.get('type', 'unknown').upper()}"
-                        break
-                    except RateLimitError:
-                        self.health.record_blocked(name)  # Use blocked status for rate limits
-                        self.rate_limiter.got_rate_limited()
-                        engine_results[name] = "RATE_LIMITED"
-                        # Report rate limit to proxy manager — ban this proxy
-                        if proxy_info and self.proxy_manager:
-                            await self.proxy_manager.report_rate_limited(proxy_info)
-                            # Get a fresh proxy for remaining engines
-                            proxy_url_new, proxy_info_new = await self._get_smart_proxy()
-                            if proxy_url_new:
-                                use_proxy = proxy_url_new
-                                proxy_info = proxy_info_new
-                        break
-                    except Exception as e:
-                        self.health.record_failure(name)
-                        engine_results[name] = f"ERROR: {str(e)[:50]}"
-                        # Report generic failure to proxy manager
-                        if proxy_info and self.proxy_manager:
-                            await self.proxy_manager.report_failure(proxy_info)
-                        break
-
+            # Process engines in parallel batches
+            for batch_start in range(0, len(_eligible), parallel_engines):
                 if len(all_results) >= num_results:
                     break
-                # Per-engine adaptive delay — only for engines that returned nothing
-                if name not in engine_results or engine_results[name] == 0:
-                    engine_delay = self.health.get_delay_for_engine(name)
-                    await asyncio.sleep(engine_delay)
-                else:
-                    await asyncio.sleep(0.1)  # Got results — move fast
+                engine_batch = _eligible[batch_start:batch_start + parallel_engines]
+
+                async def _query_engine(name, _use_proxy=use_proxy, _proxy_info=proxy_info):
+                    """Query a single engine (all pages). Returns (name, results_list, error_info)."""
+                    # Rotate proxy per engine
+                    ep = _use_proxy
+                    pi = _proxy_info
+                    if self.proxy_manager and self.proxy_manager.has_proxies:
+                        _ep, _pi = await self._get_engine_proxy(name)
+                        if _ep:
+                            ep = _ep
+                            pi = _pi
+                    elif self.proxies and len(self.proxies) > 1:
+                        self._rotate_proxy()
+                        ep = self._get_proxy()
+
+                    engine_cls = ENGINE_REGISTRY.get(name)
+                    if not engine_cls:
+                        return (name, [], None)
+
+                    if name == "firecrawl":
+                        engine = engine_cls(
+                            api_key=self.firecrawl_api_key,
+                            search_limit=self.firecrawl_search_limit,
+                            proxy=ep, session=session,
+                        )
+                    else:
+                        engine = engine_cls(proxy=ep, session=session)
+
+                    engine_query = self._sanitize_query_for_engine(query, name)
+                    results = []
+                    for pg in range(_start_page, _start_page + self.max_pages):
+                        try:
+                            _req_start = time.time()
+                            page_results = await engine.search(engine_query, num_results, page=pg)
+                            if page_results:
+                                self.health.record_success(name, len(page_results))
+                                self.rate_limiter.got_success()
+                                results.extend(page_results)
+                                if pi and self.proxy_manager:
+                                    latency = (time.time() - _req_start) * 1000
+                                    await self.proxy_manager.report_success(pi, latency)
+                                if len(results) >= num_results:
+                                    break
+                                await asyncio.sleep(random.uniform(0.2, 0.5))
+                            else:
+                                break
+                        except CaptchaDetectedError:
+                            self.health.record_failure(name)
+                            self.rate_limiter.got_rate_limited()
+                            return (name, results, "CAPTCHA")
+                        except RateLimitError:
+                            self.health.record_blocked(name)
+                            self.rate_limiter.got_rate_limited()
+                            if pi and self.proxy_manager:
+                                await self.proxy_manager.report_rate_limited(pi)
+                            return (name, results, "RATE_LIMITED")
+                        except Exception as e:
+                            self.health.record_failure(name)
+                            if pi and self.proxy_manager:
+                                await self.proxy_manager.report_failure(pi)
+                            return (name, results, f"ERROR: {str(e)[:50]}")
+                    return (name, results, None)
+
+                # Fire all engines in this batch simultaneously
+                batch_tasks = [_query_engine(n) for n in engine_batch]
+                batch_results = await asyncio.gather(*batch_tasks, return_exceptions=True)
+
+                for res in batch_results:
+                    if isinstance(res, Exception):
+                        continue
+                    name, results, error = res
+                    if results:
+                        all_errored = False
+                        all_results.extend(results)
+                        engine_results[name] = len(results)
+                    elif error:
+                        engine_results[name] = error
+                    else:
+                        engine_results[name] = 0
+                        all_errored = False
 
             # Firecrawl fallback: if all engines returned 0 and FC is fallback-only
             if not all_results and self.firecrawl_as_fallback and self.firecrawl_api_key:

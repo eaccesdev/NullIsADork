@@ -4298,11 +4298,13 @@ class MadyDorkerPipeline:
         cycle_start_time = asyncio.get_event_loop().time()
         logger.info(f"=== CYCLE {self.cycle_count} STARTING ===")
 
-        # Periodic cleanup: remove processed URL entries older than 30 days
-        if self.cycle_count % 10 == 1:
+        # Periodic cleanup: remove processed URL entries older than dedup_ttl_days
+        _dedup_ttl = getattr(self.config, 'dedup_ttl_days', 3)
+        _cleanup_every = getattr(self.config, 'dedup_cleanup_every_n_cycles', 1)
+        if self.cycle_count % max(_cleanup_every, 1) == 1:
             try:
-                self.db.cleanup_old_processed_urls(max_age_days=30)
-                logger.debug("Cleaned up old processed URL entries")
+                self.db.cleanup_old_processed_urls(max_age_days=_dedup_ttl)
+                logger.debug(f"Cleaned up processed URLs older than {_dedup_ttl} days")
             except Exception as e:
                 logger.debug(f"cleaning up old processed URLs: {e}")
             # Purge scan history older than 14 days
@@ -4527,9 +4529,17 @@ class MadyDorkerPipeline:
 
             # === PARALLEL DORK SEARCH ===
             # Search all dorks in this batch concurrently
+            # v6.2: Pass parallel_engines count + page randomization from config
+            _parallel_engines = getattr(self.config, 'parallel_engine_count', 5)
+            _randomize_page = getattr(self.config, 'search_page_randomize', True)
+
             async def _search_one_dork(dork_text):
                 try:
-                    return await self.searcher.search(dork_text, self.config.results_per_dork)
+                    return await self.searcher.search(
+                        dork_text, self.config.results_per_dork,
+                        parallel_engines=_parallel_engines,
+                        randomize_page=_randomize_page,
+                    )
                 except Exception as e:
                     logger.debug(f"Search error for dork: {e}")
                     return []
@@ -4577,6 +4587,10 @@ class MadyDorkerPipeline:
                 _revisit_hours = getattr(self.config, "domain_revisit_hours", 24)
                 _url_dedup = getattr(self.config, "url_dedup_enabled", True)
                 _max_retries = getattr(self.config, "max_url_retries", 3)
+                _smart_cooldown = getattr(self.config, "smart_domain_cooldown", True)
+                _cd_clean = getattr(self.config, "domain_cooldown_clean_hours", 1.0)
+                _cd_error = getattr(self.config, "domain_cooldown_error_hours", 6.0)
+                _cd_finding = getattr(self.config, "domain_cooldown_finding_hours", 0.0)
                 _skip_reasons = {"dedup": 0, "cooldown": 0, "blacklist": 0, "max_retries": 0, "non_store": 0}
 
                 filtered_urls = []
@@ -4590,7 +4604,16 @@ class MadyDorkerPipeline:
                     if _url_dedup and self.db.is_url_processed(_norm_url):
                         _skip_reasons["dedup"] += 1
                         continue
-                    if self.db.is_domain_on_cooldown(domain, _revisit_hours):
+                    # v6.2: Smart domain cooldown — scale by scan result
+                    if _smart_cooldown and hasattr(self.db, 'get_smart_domain_cooldown'):
+                        _cd_hours = self.db.get_smart_domain_cooldown(
+                            domain, clean_hours=_cd_clean,
+                            error_hours=_cd_error, finding_hours=_cd_finding,
+                        )
+                        if _cd_hours > 0 and self.db.is_domain_on_cooldown(domain, _cd_hours):
+                            _skip_reasons["cooldown"] += 1
+                            continue
+                    elif self.db.is_domain_on_cooldown(domain, _revisit_hours):
                         _skip_reasons["cooldown"] += 1
                         continue
                     if (
@@ -4630,30 +4653,38 @@ class MadyDorkerPipeline:
                 key=lambda u: self._score_url_priority(u), reverse=True
             )
 
-            # v5.0: Wayback mining — supplement URLs with historical endpoints
+            # v6.2: Wayback mining — supplement URLs with historical endpoints (expanded)
+            _wb_limit = getattr(self.config, 'wayback_urls_per_batch', 50)
             if self.wayback_miner:
                 try:
                     domains_in_batch = set()
-                    for u in all_batch_urls[:20]:
+                    for u in all_batch_urls[:30]:
                         from urllib.parse import urlparse as _wp
                         _d = _wp(u).hostname
                         if _d:
                             domains_in_batch.add(_d)
-                    for domain in list(domains_in_batch)[:3]:
+                    _wb_added = 0
+                    for domain in list(domains_in_batch)[:8]:
+                        if _wb_added >= _wb_limit:
+                            break
                         async with aiohttp.ClientSession() as _wb_session:
                             wb_result = await self.wayback_miner.mine(domain, _wb_session)
                         if wb_result and wb_result.param_urls:
-                            new_urls = [wu for wu in wb_result.param_urls[:20]
+                            new_urls = [wu for wu in wb_result.param_urls[:50]
                                        if wu not in self.seen_urls and wu not in all_batch_urls]
                             if new_urls:
-                                all_batch_urls.extend(new_urls[:10])
-                                logger.info(f"[WAYBACK] Added {len(new_urls[:10])} historical param URLs from {domain}")
+                                _take = min(len(new_urls), _wb_limit - _wb_added)
+                                all_batch_urls.extend(new_urls[:_take])
+                                _wb_added += _take
+                                logger.info(f"[WAYBACK] Added {_take} historical param URLs from {domain}")
                         elif wb_result and wb_result.urls:
-                            new_urls = [wu for wu in wb_result.urls[:20]
+                            new_urls = [wu for wu in wb_result.urls[:50]
                                        if wu not in self.seen_urls and wu not in all_batch_urls]
                             if new_urls:
-                                all_batch_urls.extend(new_urls[:10])
-                                logger.info(f"[WAYBACK] Added {len(new_urls[:10])} historical URLs from {domain}")
+                                _take = min(len(new_urls), _wb_limit - _wb_added)
+                                all_batch_urls.extend(new_urls[:_take])
+                                _wb_added += _take
+                                logger.info(f"[WAYBACK] Added {_take} historical URLs from {domain}")
                 except Exception as e:
                     logger.debug(f"Wayback mining error: {e}")
 

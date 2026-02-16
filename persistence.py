@@ -658,6 +658,45 @@ class DorkerDB:
             ).fetchone()
             return row is not None
 
+    def get_smart_domain_cooldown(self, domain: str,
+                                   clean_hours: float = 1.0,
+                                   error_hours: float = 6.0,
+                                   finding_hours: float = 0.0) -> float:
+        """v6.2: Get variable cooldown based on domain's scan history.
+
+        - Domain has vulnerabilities → finding_hours (default 0 = immediate revisit)
+        - Domain has errors/failures → error_hours (default 6h = back off)
+        - Domain was clean → clean_hours (default 1h)
+        - Domain never seen → 0 (process immediately)
+        """
+        with self._lock:
+            conn = self._get_conn()
+            # Check if domain has any vulnerabilities
+            vuln_row = conn.execute(
+                "SELECT 1 FROM vulnerable_urls WHERE domain = ? LIMIT 1",
+                (domain,),
+            ).fetchone()
+            if vuln_row:
+                return finding_hours
+
+            # Check if domain has failures (circuit breaker)
+            fail_row = conn.execute(
+                "SELECT fail_count FROM circuit_breaker WHERE domain = ? LIMIT 1",
+                (domain,),
+            ).fetchone()
+            if fail_row and fail_row[0] >= 3:
+                return error_hours
+
+            # Check if domain was seen at all
+            seen_row = conn.execute(
+                "SELECT 1 FROM seen_domains WHERE domain = ? LIMIT 1",
+                (domain,),
+            ).fetchone()
+            if seen_row:
+                return clean_hours
+
+            return 0  # Never seen → process immediately
+
     def add_processed_url(self, url: str, domain: str):
         """Record a URL as processed (permanent URL-level dedup)."""
         url_hash = hashlib.sha256(url.encode(errors="ignore")).hexdigest()
