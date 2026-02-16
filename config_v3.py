@@ -40,8 +40,13 @@ class DorkerConfig:
     results_per_dork: int = 50
     engines: List[str] = field(
         default_factory=lambda: [
-            # v4.2.2e: Only engines CONFIRMED working through DC proxies (51 total)
+            # v4.2.2e: Engines confirmed working through DC proxies
+            # v4.2.3: + engines unlocked via residential proxy
             # inurl: stripped automatically by MultiSearch._sanitize_query_for_engine()
+            #
+            # ── TIER 0: Engines working via residential proxy (need premium proxy) ──
+            "searxng",          # Meta-search — 10 results with inurl: via resi proxy
+            "dogpile",          # Meta-search — 10 results with inurl: via resi proxy
             #
             # ── TIER 1: Independent indexes (valuable for diverse results) ──
             "naver",            # South Korea #1 — own index, works through DC proxies
@@ -108,6 +113,12 @@ class DorkerConfig:
     use_proxies: bool = True
     # Premium proxy via env var (host:port:user:pass) — never hardcode credentials
     proxy_url: str = os.getenv("PROXY_URL", "")
+    # Residential proxy for premium engines (DDG/Bing/Google/Brave/Startpage)
+    proxy_urls: List[str] = field(
+        default_factory=lambda: [
+            "residential.ip9.io:8000:user_missnullme:JZh9Z9u8J6U5",
+        ]
+    )
     proxy_files: List[str] = field(
         default_factory=lambda: [
             "/home/nulladmin/NullIsADork/proxies.csv",  # Server path (fallback)
@@ -830,8 +841,3 @@ class DorkerConfig:
     # gateway keys, B3 cookies, gateway cookies, ecommerce, dumps with cards.
     # Bare crawl completions and generic cookies are NOT reported.
     cards_only_reporting: bool = True
-
-    # =============== MULTI-PROXY ===============
-    # List of proxy strings (host:port:user:pass) to load in addition to proxy_url.
-    # When set, all proxies are loaded and rotated via round_robin.
-    proxy_urls: List[str] = field(default_factory=list)

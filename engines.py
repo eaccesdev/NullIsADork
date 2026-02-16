@@ -283,6 +283,8 @@ class SearchEngine:
     def __init__(self, proxy: Optional[str] = None, session: aiohttp.ClientSession = None):
         self.proxy = proxy
         self._session = session
+        # Residential/CONNECT proxies need ssl=None (not False) for proper TLS tunneling
+        self._ssl = self._detect_ssl_mode(proxy)
         self.headers = {
             "User-Agent": self._random_ua(),
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
@@ -303,6 +305,24 @@ class SearchEngine:
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Edge/122.0.0.0 Safari/537.36",
         ])
+
+    @staticmethod
+    def _detect_ssl_mode(proxy: Optional[str]):
+        """Residential/CONNECT proxies (hostname-based or authenticated) need ssl=None
+        for proper TLS tunneling. DC proxies (bare IP:port) use ssl=False."""
+        if not proxy:
+            return False
+        try:
+            from urllib.parse import urlparse as _up
+            p = _up(proxy)
+            host = p.hostname or ""
+            # If the proxy host is a hostname (not bare IP) or has auth, it's likely
+            # a residential/CONNECT proxy that needs proper SSL
+            if p.username or (host and not host.replace(".", "").isdigit()):
+                return None  # Allow SSL (don't verify certs)
+        except Exception:
+            pass
+        return False
 
     async def _get_session(self) -> aiohttp.ClientSession:
         if self._session and not self._session.closed:
@@ -3841,7 +3861,7 @@ class MultiSearch:
     # Premium engines: most useful but strictest rate limiting — use residential/premium proxies
     _PREMIUM_ENGINES = frozenset({
         "google", "bing", "duckduckgo", "startpage", "brave", "ecosia",
-        "yahoo", "aol",
+        "yahoo", "aol", "searxng", "dogpile",
     })
 
     # Engines that DON'T support `inurl:` operator — strip it from query
