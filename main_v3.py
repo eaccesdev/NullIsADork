@@ -368,6 +368,7 @@ class MadyDorkerPipeline:
             params_dir=self.config.params_dir,
             custom_dork_file=self.config.custom_dork_file,
             priority_dork_file=self.config.priority_dork_file or None,
+            extra_priority_dork_files=self.config.extra_priority_dork_files or None,
         )
         # v3.2: Dork mutation engine for enhanced dork generation
         self.dork_mutator = DorkMutator() if HAS_DORK_MUTATOR else None

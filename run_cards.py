@@ -15,7 +15,7 @@ def build_card_config() -> DorkerConfig:
 
     # ── Bot identity ──
     config.telegram_bot_token = os.getenv(
-        "CARD_BOT_TOKEN", "8187477232:AAFKPHOiLduYeYr5sqLf-0C5grtPI9OzXzE"
+        "CARD_BOT_TOKEN", ""
     )
     config.telegram_chat_id = os.getenv("DORKER_CHAT_ID", "-1003720958643")
     config.telegram_group_id = os.getenv("DORKER_GROUP_ID", "-1003720958643")
@@ -77,20 +77,19 @@ def build_card_config() -> DorkerConfig:
     config.priority_dork_file = os.path.join(
         os.path.dirname(__file__), "params", "sqli_card_dorks.txt"
     )
+    config.extra_priority_dork_files = [
+        os.path.join(os.path.dirname(__file__), "params", "gateway_priority_dorks.txt"),
+    ]
 
     # ═══════════════════════════════════════════════════════════
-    # PROXY POOL — 4 premium inline + ~996 from CSV = ~1000 total
+    # PROXY POOL — Load from env vars or CSV files
+    # Set CARD_PROXY_URLS as comma-separated list in .env
     # ═══════════════════════════════════════════════════════════
-    config.proxy_urls = [
-        "residential.ip9.io:8000:user_missnullme:JZh9Z9u8J6U5",  # Residential — unlocks searxng/dogpile
-        "proxy.proxying.io:8080:Ahmaok:3nR1IcBsmj_quality-high",
-        "175.29.135.7:5433:5K05CT880J2D:VE1MSDRGFDZB",
-        "px300902.pointtoserver.com:10780:purevpn0s5365583:abcd1234",
-        "px990502.pointtoserver.com:10780:purevpn0s8732217:i67s60ep",
-    ]
+    _proxy_env = os.getenv("CARD_PROXY_URLS", "")
+    config.proxy_urls = [p.strip() for p in _proxy_env.split(",") if p.strip()] if _proxy_env else []
     config.proxy_url = ""  # Disable single env-var proxy
-    # Also load the 996 public proxies from CSV
-    config.proxy_files = ["/home/nulladmin/NullIsADork/proxies.csv"]
+    # Also load public proxies from CSV
+    config.proxy_files = [os.path.join(os.path.dirname(__file__), "proxies.csv")]
 
     # ═══════════════════════════════════════════════════════════
     # TIMEOUTS — SQLi testing needs more time than simple crawl

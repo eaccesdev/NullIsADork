@@ -966,24 +966,24 @@ class DorkerDB:
             now = time.time()
             last_hit = now if (url_count > 0 or vulns > 0 or cards > 0) else 0
             conn.execute(
-            """
-            INSERT INTO dork_scores (dork, hits, uses, vulns_found, cards_found,
-                                     secrets_found, creds_found, last_used, last_hit)
-            VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(dork) DO UPDATE SET
-                hits = hits + ?,
-                uses = uses + 1,
-                vulns_found = vulns_found + ?,
-                cards_found = cards_found + ?,
-                secrets_found = secrets_found + ?,
-                creds_found = creds_found + ?,
-                last_used = ?,
-                last_hit = CASE WHEN ? > 0 THEN ? ELSE last_hit END
-        """,
-            (dork, url_count, vulns, cards, secrets, creds, now, last_hit,
-             url_count, vulns, cards, secrets, creds, now, last_hit, now),
-        )
-        conn.commit()
+                """
+                INSERT INTO dork_scores (dork, hits, uses, vulns_found, cards_found,
+                                         secrets_found, creds_found, last_used, last_hit)
+                VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(dork) DO UPDATE SET
+                    hits = hits + ?,
+                    uses = uses + 1,
+                    vulns_found = vulns_found + ?,
+                    cards_found = cards_found + ?,
+                    secrets_found = secrets_found + ?,
+                    creds_found = creds_found + ?,
+                    last_used = ?,
+                    last_hit = CASE WHEN ? > 0 THEN ? ELSE last_hit END
+                """,
+                (dork, url_count, vulns, cards, secrets, creds, now, last_hit,
+                 url_count, vulns, cards, secrets, creds, now, last_hit, now),
+            )
+            conn.commit()
 
     def get_top_dorks(self, limit: int = 50) -> List[Tuple[str, float]]:
         """v5.0: Weighted dork scoring with outcome multipliers and time decay.
@@ -1092,29 +1092,29 @@ class DorkerDB:
         with self._lock:
             conn = self._get_conn()
             conn.execute(
-            """
-            INSERT INTO circuit_breaker (domain, failures, last_failure, blocked_until)
-            VALUES (?, 1, ?, 0)
-            ON CONFLICT(domain) DO UPDATE SET
-                failures = failures + 1,
-                last_failure = ?,
-                blocked_until = CASE 
-                    WHEN failures + 1 >= 3 THEN ?
-                    ELSE blocked_until
-                END
-        """,
-            (domain, now, now, now + 1800),
-        )  # Block for 30 minutes after 3 failures
-        conn.commit()
+                """
+                INSERT INTO circuit_breaker (domain, failures, last_failure, blocked_until)
+                VALUES (?, 1, ?, 0)
+                ON CONFLICT(domain) DO UPDATE SET
+                    failures = failures + 1,
+                    last_failure = ?,
+                    blocked_until = CASE 
+                        WHEN failures + 1 >= 3 THEN ?
+                        ELSE blocked_until
+                    END
+                """,
+                (domain, now, now, now + 1800),
+            )  # Block for 30 minutes after 3 failures
+            conn.commit()
 
     def reset_domain_failure(self, domain: str):
         with self._lock:
             conn = self._get_conn()
             conn.execute(
-            "UPDATE circuit_breaker SET failures = 0, blocked_until = 0 WHERE domain = ?",
-            (domain,),
-        )
-        conn.commit()
+                "UPDATE circuit_breaker SET failures = 0, blocked_until = 0 WHERE domain = ?",
+                (domain,),
+            )
+            conn.commit()
 
     def is_domain_blocked(self, domain: str) -> bool:
         with self._lock:
@@ -1375,13 +1375,13 @@ class DorkerDB:
         with self._lock:
             conn = self._get_conn()
             conn.execute(
-            """
-            INSERT INTO scan_history (url, scan_type, findings_count, scanned_at)
-            VALUES (?, ?, ?, ?)
-        """,
-            (url, scan_type, findings, time.time()),
-        )
-        conn.commit()
+                """
+                INSERT INTO scan_history (url, scan_type, findings_count, scanned_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (url, scan_type, findings, time.time()),
+            )
+            conn.commit()
 
     # ═══════════════ SOFT-404 FINGERPRINTING ═══════════════
 
@@ -1550,11 +1550,11 @@ class DorkerDB:
     def get_live_keys(self, limit: int = 100) -> List[Dict]:
         with self._lock:
             conn = self._get_conn()
-        rows = conn.execute(
-            "SELECT * FROM key_validations WHERE is_live = 1 ORDER BY found_at DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
-        return [dict(r) for r in rows]
+            rows = conn.execute(
+                "SELECT * FROM key_validations WHERE is_live = 1 ORDER BY found_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+            return [dict(r) for r in rows]
 
     # ═══════════════ STRIPE KEYS ═══════════════
 
@@ -1751,24 +1751,24 @@ class DorkerDB:
         with self._lock:
             conn = self._get_conn()
             conn.execute(
-            """
-            INSERT INTO dork_checkpoint (id, cycle, dork_index, dork_hash, updated_at)
-            VALUES (1, ?, ?, ?, ?)
-            ON CONFLICT(id) DO UPDATE SET
-                cycle = ?, dork_index = ?, dork_hash = ?, updated_at = ?
-        """,
-            (
-                cycle,
-                dork_index,
-                dork_hash,
-                time.time(),
-                cycle,
-                dork_index,
-                dork_hash,
-                time.time(),
-            ),
-        )
-        conn.commit()
+                """
+                INSERT INTO dork_checkpoint (id, cycle, dork_index, dork_hash, updated_at)
+                VALUES (1, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    cycle = ?, dork_index = ?, dork_hash = ?, updated_at = ?
+                """,
+                (
+                    cycle,
+                    dork_index,
+                    dork_hash,
+                    time.time(),
+                    cycle,
+                    dork_index,
+                    dork_hash,
+                    time.time(),
+                ),
+            )
+            conn.commit()
 
     def get_dork_checkpoint(self) -> Optional[Dict]:
         """Get the last saved dork checkpoint, or None if no checkpoint."""

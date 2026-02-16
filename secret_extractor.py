@@ -719,8 +719,6 @@ class SecretExtractor:
             "sqli_candidates": sqli_candidates,
             "pages_scanned": pages_scanned,
         }
-        
-        return all_secrets
 
     def detect_platform(self, html: str) -> dict:
         """Detect CMS, gateway, form type from HTML source.

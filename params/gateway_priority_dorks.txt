@@ -1,0 +1,293 @@
+# ══════════════════════════════════════════════════════════════════════════════
+# MadyDorker v5.1 — HIGH-YIELD GATEWAY / KEY DISCOVERY DORKS
+# 
+# STRATEGY: Find live payment pages with exposed gateway keys, checkout forms,
+# and misconfigured payment integrations. Every dork targets pages that
+# actually process payments or expose credentials.
+#
+# Priority order: Stripe > Braintree > PayPal > Square > Authorize.net > Others
+# ══════════════════════════════════════════════════════════════════════════════
+
+# ══════════════════════════════════════════════════════════════
+# §1  STRIPE — LIVE KEY EXPOSURE
+# ══════════════════════════════════════════════════════════════
+intext:"pk_live_" inurl:checkout -github -stripe.com -docs -stackoverflow
+intext:"pk_live_" inurl:donate -github -stripe.com -docs
+intext:"pk_live_" inurl:payment -github -stripe.com -docs
+intext:"pk_live_" inurl:billing -github -stripe.com -docs
+intext:"pk_live_" inurl:subscribe -github -stripe.com -docs
+intext:"pk_live_" "add to cart" -github -stripe.com -docs
+intext:"pk_live_" "buy now" -github -stripe.com -docs
+intext:"pk_live_" "donate now" -github -stripe.com -docs
+intext:"pk_live_" "pay now" -github -stripe.com -docs
+intext:"pk_live_" "checkout" "order" -github -stripe.com
+intext:"pk_live_51" -github -docs -stripe.com -stackoverflow
+intext:"pk_live_" "woocommerce" -github -docs -wordpress.org
+intext:"sk_live_" -github -stripe.com -stackoverflow -bitbucket -gitlab
+intext:"rk_live_" -github -stripe.com -docs -stackoverflow
+intext:"whsec_" -github -stripe.com -docs
+intext:"stripe.elements" -github -docs -stackoverflow -stripe.com
+intext:"stripe.confirmCardPayment" -github -docs -stripe.com
+intext:"stripe.createPaymentMethod" -github -docs -stripe.com
+intext:"Stripe.js" "pk_live_" -github -docs -stripe.com
+intext:"stripe.redirectToCheckout" -github -docs -stripe.com
+
+# Stripe per region
+site:*.org intext:"pk_live_" "donate" -github -stripe.com
+site:*.church intext:"pk_live_" "give" -github
+site:*.edu intext:"pk_live_" "payment" -github
+site:*.ngo intext:"pk_live_" "support" -github
+site:*.foundation intext:"pk_live_" "donate" -github
+site:*.charity intext:"pk_live_" "donate" -github
+site:*.co.uk intext:"pk_live_" "checkout" -github
+site:*.com.au intext:"pk_live_" "checkout" -github
+site:*.ca intext:"pk_live_" "checkout" -github
+site:*.de intext:"pk_live_" "kaufen" -github
+site:*.fr intext:"pk_live_" "acheter" -github
+site:*.in intext:"pk_live_" "checkout" -github
+site:*.jp intext:"pk_live_" "purchase" -github
+site:*.br intext:"pk_live_" "comprar" -github
+
+# ══════════════════════════════════════════════════════════════
+# §2  BRAINTREE — TOKEN EXPOSURE
+# ══════════════════════════════════════════════════════════════
+intext:"braintree.client.create" -github -docs -braintreegateway.com
+intext:"braintree_client_token" -github -docs
+intext:"data-braintree-name" -github -docs
+"braintree.hostedFields.create" -github -docs -braintreegateway.com
+"braintree.dropin.create" -github -docs -braintreegateway.com
+"braintree" "tokenization_key" -github -docs
+"braintree" "merchant_id" "public_key" -github -docs
+"production_" intext:"braintree" checkout -github -docs
+"sandbox_" intext:"braintree" checkout -github -docs
+intext:"payment_method_nonce" checkout -github -docs
+
+# ══════════════════════════════════════════════════════════════
+# §3  PAYPAL — CLIENT ID / CHECKOUT EXPOSURE
+# ══════════════════════════════════════════════════════════════
+intext:"paypal.Buttons" -github -docs -paypal.com
+intext:"paypal-checkout" "client-id" -github -docs
+"paypal.com/sdk/js" "client-id" -github -docs -paypal.com
+intext:"PAYPAL_CLIENT_ID" -github -docs
+"paypal" "checkout" intext:"client-id" -github -docs -paypal.com
+"data-paypal-button" -github -docs -paypal.com
+intext:"paypal" "create-order" -github -docs -paypal.com
+
+# ══════════════════════════════════════════════════════════════
+# §4  SQUARE — APPLICATION ID EXPOSURE
+# ══════════════════════════════════════════════════════════════
+intext:"sq0idp-" -github -docs -squareup.com
+intext:"sq0atp-" -github -docs -squareup.com
+"squareup.com/v2" "access_token" -github -docs
+"square.payments" "applicationId" -github -docs -squareup.com
+"SqPaymentForm" -github -docs -squareup.com
+
+# ══════════════════════════════════════════════════════════════
+# §5  AUTHORIZE.NET / ACCEPT.JS
+# ══════════════════════════════════════════════════════════════
+intext:"apiLoginID" "clientKey" -github -docs -authorize.net
+intext:"AcceptUI" "apiLoginID" -github -docs
+"Accept.js" "apiLoginID" -github -docs -authorize.net
+intext:"AUTHORIZE_LOGIN_ID" -github -docs
+"x_login" "x_tran_key" -github -docs -authorize.net
+
+# ══════════════════════════════════════════════════════════════
+# §6  CHECKOUT.COM
+# ══════════════════════════════════════════════════════════════
+intext:"pk_sbox_" -github -docs -checkout.com
+intext:"pk_live_" intext:"checkout.com" -github -docs
+intext:"sk_sbox_" -github -docs -checkout.com
+"Frames.init" "publicKey" -github -docs -checkout.com
+"checkout.com" "payment-session" -github -docs
+
+# ══════════════════════════════════════════════════════════════
+# §7  ADYEN
+# ══════════════════════════════════════════════════════════════
+intext:"adyen" "clientKey" -github -docs -adyen.com
+"adyen.encrypt" "publicKey" -github -docs -adyen.com
+"adyenEncrypt" -github -docs -adyen.com
+"adyen-checkout" "clientKey" -github -docs -adyen.com
+
+# ══════════════════════════════════════════════════════════════
+# §8  FLUTTERWAVE / PAYSTACK (AFRICA)
+# ══════════════════════════════════════════════════════════════
+intext:"FLWPUBK-" -github -docs -flutterwave.com
+intext:"FLWSECK-" -github -docs -flutterwave.com
+intext:"pk_live_" intext:"paystack" -github -docs -paystack.com
+intext:"pk_test_" intext:"paystack" -github -docs -paystack.com
+"FlutterwaveCheckout" -github -docs -flutterwave.com
+"PaystackPop.setup" -github -docs -paystack.com
+
+# ══════════════════════════════════════════════════════════════
+# §9  RAZORPAY (INDIA)
+# ══════════════════════════════════════════════════════════════
+intext:"rzp_live_" -github -docs -razorpay.com
+intext:"rzp_test_" -github -docs -razorpay.com
+"Razorpay" "key_id" "checkout" -github -docs -razorpay.com
+
+# ══════════════════════════════════════════════════════════════
+# §10  MOLLIE / KLARNA / EUROPEAN GATEWAYS
+# ══════════════════════════════════════════════════════════════
+intext:"mollie" "api_key" "live_" -github -docs -mollie.com
+"mollie" "profileId" -github -docs -mollie.com
+intext:"klarna" "client_token" -github -docs -klarna.com
+
+# ══════════════════════════════════════════════════════════════
+# §11  WOOCOMMERCE + GATEWAY INTEGRATIONS
+# ══════════════════════════════════════════════════════════════
+"woocommerce" intext:"pk_live_" checkout -github -docs -wordpress.org
+"woocommerce" intext:"braintree" "tokenization_key" -github -docs
+"woocommerce" intext:"authorize" "apiLoginID" -github -docs
+"woocommerce" intext:"square" "application_id" -github -docs
+"woocommerce" intext:"paypal" "client-id" -github -docs -paypal.com
+"woocommerce_stripe_params" -github -docs -wordpress.org
+"wc_stripe_params" -github -stackoverflow -docs
+
+# ══════════════════════════════════════════════════════════════
+# §12  ENV / CONFIG FILE EXPOSURE
+# ══════════════════════════════════════════════════════════════
+filetype:env "STRIPE_SECRET_KEY" -github -gitlab -bitbucket
+filetype:env "STRIPE_PUBLISHABLE_KEY" -github -gitlab
+filetype:env "BRAINTREE_MERCHANT_ID" -github -gitlab
+filetype:env "PAYPAL_CLIENT_ID" "PAYPAL_SECRET" -github -gitlab
+filetype:env "SQUARE_ACCESS_TOKEN" -github -gitlab
+filetype:env "AUTHORIZE_LOGIN_ID" -github -gitlab
+filetype:env "CHECKOUT_SECRET_KEY" -github -gitlab
+filetype:env "ADYEN_API_KEY" -github -gitlab
+filetype:env "RAZORPAY_KEY_ID" -github -gitlab
+filetype:env "FLUTTERWAVE_SECRET" -github -gitlab
+filetype:env "MOLLIE_API_KEY" -github -gitlab
+filetype:env "NMI_SECURITY_KEY" -github -gitlab
+filetype:env "WORLDPAY_SERVICE_KEY" -github -gitlab
+filetype:json "sk_live_" "pk_live_" -github -npm
+filetype:yml "stripe_secret_key" -github -gitlab
+filetype:xml "merchant_id" "transaction_key" -github
+
+# ══════════════════════════════════════════════════════════════
+# §13  INDUSTRY-SPECIFIC PAYMENT PAGES
+# ══════════════════════════════════════════════════════════════
+
+# Healthcare
+"patient payment" intext:"pk_live_" -github
+"copay" payment intext:"stripe" -github
+"medical billing" checkout intext:"pk_live_" -github
+site:*.health intext:"pk_live_" "payment" -github
+
+# Education
+"tuition" payment intext:"pk_live_" -github
+"enrollment" payment intext:"stripe" -github
+"registration fee" intext:"pk_live_" -github
+site:*.edu intext:"pk_live_" "pay" -github
+
+# Legal
+"retainer" payment intext:"pk_live_" -github
+"consultation fee" intext:"stripe" checkout -github
+"legal" payment intext:"pk_live_" -github
+
+# Fitness / Wellness
+"gym membership" intext:"pk_live_" -github
+"class booking" payment intext:"stripe" -github
+"personal training" checkout intext:"pk_live_" -github
+
+# Real Estate
+"rental" payment intext:"pk_live_" -github
+"property" deposit intext:"stripe" -github
+"lease" payment intext:"pk_live_" -github
+
+# Automotive
+"auto repair" payment intext:"pk_live_" -github
+"car wash" payment intext:"stripe" -github
+"parts" checkout intext:"pk_live_" -github
+
+# ══════════════════════════════════════════════════════════════
+# §14  HIGH-RISK / LOW-SECURITY VERTICALS
+# ══════════════════════════════════════════════════════════════
+"cbd" checkout intext:"pk_live_" -github
+"supplements" checkout intext:"pk_live_" -github
+"vape" checkout intext:"stripe" -github
+"kratom" payment intext:"pk_live_" -github
+"nootropics" checkout intext:"pk_live_" -github
+"dropshipping" checkout intext:"pk_live_" -github
+"print on demand" checkout intext:"stripe" -github
+"private label" checkout intext:"pk_live_" -github
+
+# ══════════════════════════════════════════════════════════════
+# §15  HOSTING / DIGITAL SERVICES
+# ══════════════════════════════════════════════════════════════
+"hosting" checkout intext:"pk_live_" -github -docs
+"vps" order intext:"pk_live_" -github
+"dedicated server" checkout intext:"stripe" -github
+"proxy" checkout intext:"pk_live_" -github -docs
+"vpn" payment intext:"pk_live_" -github -docs
+"seedbox" payment intext:"stripe" -github
+"rdp" checkout intext:"pk_live_" -github
+"whmcs" intext:"stripe" checkout -github -whmcs.com
+
+# ══════════════════════════════════════════════════════════════
+# §16  GAMING / DIGITAL GOODS
+# ══════════════════════════════════════════════════════════════
+"game server" payment intext:"pk_live_" -github
+"minecraft" payment intext:"stripe" -github
+"discord bot" checkout intext:"pk_live_" -github
+"virtual currency" purchase intext:"pk_live_" -github
+"premium" upgrade intext:"pk_live_" -github
+"credits" purchase intext:"stripe" -github
+
+# ══════════════════════════════════════════════════════════════
+# §17  EXPOSED PAYMENT LOGS / SQL DUMPS
+# ══════════════════════════════════════════════════════════════
+filetype:log "PaymentIntent" "succeeded" "amount" -github
+filetype:log "charge" "stripe" "card_ending" -github
+filetype:log "transaction" "approved" "card" -github
+filetype:sql "INSERT INTO" "orders" "card" "amount"
+filetype:sql "INSERT INTO" "transactions" "card_type"
+filetype:sql "INSERT INTO" "billing" "card_number"
+filetype:csv "card_number" "expiry" "cvv" -github
+intitle:"index of" "stripe" ext:log -github
+intitle:"index of" "payments" ext:sql -github
+intitle:"index of" "orders" ext:csv -github
+
+# ══════════════════════════════════════════════════════════════
+# §18  REGIONAL GATEWAY DORKS (LOW-SECURITY MARKETS)
+# ══════════════════════════════════════════════════════════════
+
+# Southeast Asia
+intext:"omise" "pkey_live_" -github -docs
+intext:"paymongo" "pk_live_" -github -docs
+site:*.ph intext:"pk_live_" "checkout" -github
+site:*.my intext:"pk_live_" "payment" -github
+site:*.th intext:"pk_live_" "checkout" -github
+site:*.id intext:"midtrans" "client_key" -github -docs
+site:*.vn intext:"pk_live_" "payment" -github
+
+# Latin America
+site:*.com.br intext:"pk_live_" "checkout" -github
+site:*.com.mx intext:"pk_live_" "pago" -github
+site:*.com.ar intext:"pk_live_" "pago" -github
+site:*.com.co intext:"pk_live_" "pago" -github
+intext:"mercadopago" "public_key" -github -docs
+
+# Africa
+site:*.ng intext:"pk_live_" "payment" -github
+site:*.co.za intext:"pk_live_" "payment" -github
+site:*.co.ke intext:"pk_live_" "payment" -github
+intext:"paystack" "pk_live_" checkout -github -paystack.com
+
+# Middle East / South Asia
+site:*.ae intext:"pk_live_" "payment" -github
+site:*.sa intext:"pk_live_" "checkout" -github
+site:*.pk intext:"pk_live_" "payment" -github
+intext:"tap" "pk_live_" -github -docs -tap.company
+intext:"hyperpay" "entity_id" -github -docs
+
+# Eastern Europe
+site:*.pl intext:"pk_live_" "płatność" -github
+site:*.ro intext:"pk_live_" "plata" -github
+site:*.cz intext:"pk_live_" "platba" -github
+site:*.tr intext:"pk_live_" "ödeme" -github
+
+# Japan / Korea
+site:*.jp intext:"pk_live_" "checkout" -github
+intext:"payjp" "pk_live_" -github -docs
+site:*.kr intext:"pk_live_" "payment" -github
+intext:"toss" "clientKey" payment -github -docs -toss.im

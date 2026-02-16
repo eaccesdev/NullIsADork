@@ -36,6 +36,15 @@ except ImportError:
     class RetryAfter(Exception):
         retry_after = 30
 
+    class InlineKeyboardButton:
+        def __init__(self, text="", url="", **kw):
+            self.text = text
+            self.url = url
+
+    class InlineKeyboardMarkup:
+        def __init__(self, inline_keyboard=None, **kw):
+            self.inline_keyboard = inline_keyboard or []
+
 
 @dataclass
 class ReporterStats:
@@ -97,6 +106,10 @@ class TelegramReporter:
         # Guard: skip if no chat_id is set (e.g. test/CLI mode)
         if not self.chat_id:
             return None
+
+        # Auto-split long messages (only when no reply_markup — buttons can't be split)
+        if len(text) > 4096 and reply_markup is None:
+            return await self._send_long_message(text, parse_mode)
 
         for attempt in range(3):
             try:

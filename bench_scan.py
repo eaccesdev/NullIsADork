@@ -2,7 +2,7 @@
 """Quick benchmark: run 1 dork cycle with detailed per-stage timing."""
 import asyncio, time, os, sys
 
-os.environ["DORKER_BOT_TOKEN"] = "8187477232:AAFKPHOiLduYeYr5sqLf-0C5grtPI9OzXzE"
+os.environ.setdefault("DORKER_BOT_TOKEN", os.getenv("DORKER_BOT_TOKEN", ""))
 
 from config_v3 import DorkerConfig
 from main_v3 import MadyDorkerPipeline

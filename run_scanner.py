@@ -18,7 +18,7 @@ def build_scanner_config() -> DorkerConfig:
 
     # ── Bot identity (separate scanner bot token) ──
     config.telegram_bot_token = os.getenv(
-        "SCANNER_BOT_TOKEN", "8429617965:AAHbgHvX7-JWZPKJCD-7NR2xTQqCuv2-vSI"
+        "SCANNER_BOT_TOKEN", ""
     )
     # Same channel for both bots
     config.telegram_chat_id = os.getenv("DORKER_CHAT_ID", "-1003720958643")
@@ -55,6 +55,14 @@ def build_scanner_config() -> DorkerConfig:
     config.key_validation_enabled = True
     config.ml_filter_enabled = True
     config.deep_crawl_enabled = True
+
+    # ── Priority dorks — gateway-focused for scanner bot ──
+    config.priority_dork_file = os.path.join(
+        os.path.dirname(__file__), "params", "gateway_priority_dorks.txt"
+    )
+    config.extra_priority_dork_files = [
+        os.path.join(os.path.dirname(__file__), "params", "sqli_card_dorks.txt"),
+    ]
 
     # ── Storage/exports in scanner-specific dirs ──
     config.found_sites_file = os.path.join(os.path.dirname(__file__), "found_sites_scanner.json")

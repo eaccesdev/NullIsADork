@@ -2189,7 +2189,7 @@ class SQLiDumper:
                 
                 # Categorize each row for cards/creds/keys
                 for row in table_rows:
-                    cat = self._categorize_row(table, row)
+                    cat = self._categorize_row(row)
                     if cat:
                         for ctype, items in cat.items():
                             if ctype == "card_data":

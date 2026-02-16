@@ -129,8 +129,6 @@ KEY_PATTERNS: Dict[str, re.Pattern] = {
     "braintree_token":  re.compile(r'(?:sandbox|production)_[a-z0-9]{8}_[a-z0-9]{16,32}'),
     "checkout_pk":      re.compile(r'pk_(?:sbox_|test_|live_)[a-zA-Z0-9]{20,80}'),
     "checkout_sk":      re.compile(r'sk_(?:sbox_|test_|live_)[a-zA-Z0-9]{20,80}'),
-    "flutterwave_sk":   re.compile(r'FLWSECK-[a-f0-9]{32}-X'),
-    "flutterwave_pk":   re.compile(r'FLWPUBK-[a-f0-9]{32}-X'),
 }
 
 

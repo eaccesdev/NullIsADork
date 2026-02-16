@@ -1648,7 +1648,7 @@ class DorkGenerator:
 
 
     def __init__(self, params_dir: str = None, custom_dork_file: str = None,
-                 priority_dork_file: str = None):
+                 priority_dork_file: str = None, extra_priority_dork_files: list = None):
         """Initialize the dork generator.
         
         Args:
@@ -1659,6 +1659,8 @@ class DorkGenerator:
             priority_dork_file: Path to high-priority dorks that are ALWAYS served
                                 first in every cycle (e.g. SQLi-focused dorks).
                                 These are never diluted by the main custom pool.
+            extra_priority_dork_files: Additional priority dork files to load
+                                       (e.g. gateway-focused dorks).
         """
         if params_dir is None:
             params_dir = os.path.join(os.path.dirname(__file__), "params")
@@ -1675,6 +1677,8 @@ class DorkGenerator:
         # Load priority dorks (always served first, never diluted)
         if priority_dork_file:
             self._load_priority_dorks(priority_dork_file)
+        for extra_file in (extra_priority_dork_files or []):
+            self._load_priority_dorks(extra_file)
         
         # Load custom dorks from external file
         if custom_dork_file is None:

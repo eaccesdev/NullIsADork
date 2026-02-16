@@ -1,19 +1,20 @@
 #!/bin/bash
-# Dorker monitoring script - Comprehensive status check
+# MadyDorker monitoring script - Comprehensive status check
 
-LOG_DIR="/root/Projects/Medin/tools/dorker/logs"
-DORKER_DIR="/root/Projects/Medin/tools/dorker"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LOG_DIR="$SCRIPT_DIR/logs"
+DORKER_DIR="$SCRIPT_DIR"
 
 echo "╔════════════════════════════════════════════════════════════╗"
-echo "║               MEDIN DORKER STATUS MONITOR                  ║"
+echo "║               MADYDORKER STATUS MONITOR                    ║"
 echo "╚════════════════════════════════════════════════════════════╝"
 echo ""
 
 # Check if dorker is running
-if ps aux | grep "python dorker.py" | grep -v grep > /dev/null; then
+if ps aux | grep "python main_v3.py" | grep -v grep > /dev/null; then
     echo "✅ STATUS: RUNNING"
     echo ""
-    ps aux | grep "python dorker.py" | grep -v grep | awk '{print "   PID: " $2 " | CPU: " $3 "% | Memory: " $4 "%"}'
+    ps aux | grep "python main_v3.py" | grep -v grep | awk '{print "   PID: " $2 " | CPU: " $3 "% | Memory: " $4 "%"}'
 else
     echo "❌ STATUS: NOT RUNNING"
 fi
@@ -142,6 +143,6 @@ echo "   Watch sites:       tail -f $LOG_DIR/sites_found.log"
 echo "   Full main log:     less $LOG_DIR/dorker_main.log"
 echo ""
 echo "   Restart dorker:"
-echo "   pkill -f 'python dorker.py'"
-echo "   cd $DORKER_DIR && nohup python dorker.py --token TOKEN --chat CHAT --debug > dorker_output.log 2>&1 &"
+echo "   pkill -f 'python main_v3.py'"
+echo "   cd $DORKER_DIR && nohup python main_v3.py > dorker_output.log 2>&1 &"
 echo ""

@@ -29,6 +29,7 @@ class DorkerConfig:
     priority_dork_file: str = os.path.join(
         os.path.dirname(__file__), "params", "sqli_card_dorks.txt"
     )  # High-priority dorks served first every cycle
+    extra_priority_dork_files: List[str] = field(default_factory=list)  # Additional priority dork files
     max_dorks: int = 15000  # v3.6.4: Was 3.3M garbage — smaller curated pool >> massive junk
     max_per_pattern: int = 200  # Was 800 — less junk generation
     dork_shuffle: bool = True
@@ -116,7 +117,7 @@ class DorkerConfig:
     # Residential proxy for premium engines (DDG/Bing/Google/Brave/Startpage)
     proxy_urls: List[str] = field(
         default_factory=lambda: [
-            "residential.ip9.io:8000:user_missnullme:JZh9Z9u8J6U5",
+            os.getenv("RESIDENTIAL_PROXY_URL", ""),
         ]
     )
     proxy_files: List[str] = field(
@@ -139,7 +140,6 @@ class DorkerConfig:
     proxy_sticky_per_domain: int = 3  # Use same proxy for N requests to same domain
     proxy_protocol: str = "http"  # http, https, socks5
     proxy_timeout: int = 15
-    proxy_ban_threshold: int = 3
     rotate_proxy_every: int = 5  # Legacy (unused with new manager)
 
     # =============== FIRECRAWL ===============

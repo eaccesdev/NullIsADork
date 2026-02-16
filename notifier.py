@@ -41,6 +41,7 @@ class TelegramNotifier:
     ) -> bool:
         """
         Send a message to the configured chat.
+        Automatically splits messages exceeding Telegram's 4096-char limit.
         
         Args:
             text: Message text
@@ -53,6 +54,24 @@ class TelegramNotifier:
         if not self.bot_token or not self.chat_id:
             logger.warning("Telegram not configured, skipping notification")
             return False
+
+        # Split into chunks if message exceeds Telegram limit
+        if len(text) > 4096:
+            chunks = []
+            current = ""
+            for line in text.split("\n"):
+                if len(current) + len(line) + 1 > 4000:
+                    chunks.append(current)
+                    current = line
+                else:
+                    current += "\n" + line if current else line
+            if current:
+                chunks.append(current)
+            ok = True
+            for chunk in chunks:
+                if not await self.send_message(chunk, parse_mode, disable_preview):
+                    ok = False
+            return ok
         
         url = f"{self.api_base}/sendMessage"
         data = {

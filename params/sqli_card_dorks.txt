@@ -320,4 +320,105 @@ inurl:"/store/" inurl:"?id=" "buy" "price" -github
 inurl:"/tienda/" inurl:"?id=" "comprar" -github
 inurl:"/loja/" inurl:"?id=" "comprar" -github
 inurl:"/boutique/" inurl:"?id=" "acheter" -github
+
+# ══════════════════════════════════════════════════════════════
+# §21  MODERN FRAMEWORK / REST ENDPOINTS (v5.1)
+# ══════════════════════════════════════════════════════════════
+inurl:"/product/" inurl:"?id=" "add to basket" -github
+inurl:"/api/products/" "price" "stock" -github -docs -swagger
+inurl:"/api/orders/" "total" "payment" -github -docs
+inurl:"/v1/products?id=" "price" -github -docs
+inurl:"/v2/catalog?id=" "price" -github -docs
+inurl:"/rest/products?id=" "price" -github -swagger
+inurl:"/graphql" "product" "price" "addToCart" -github
+inurl:"?sku=" "add to cart" "price" -github
+inurl:"?article=" "add to cart" "price" -github -wikipedia
+inurl:"?ref=" "add to cart" "price" "$" -github
+
+# ══════════════════════════════════════════════════════════════
+# §22  LARAVEL / SYMFONY / DJANGO STORES
+# ══════════════════════════════════════════════════════════════
+inurl:"/products/" inurl:"?category=" "add to cart" -github -laravel.com
+inurl:"/shop/" inurl:"?filter=" "price" "add to cart" -github
+inurl:"/catalog/" inurl:"?page=" "products" "buy" -github
+inurl:"/items/" inurl:"?sort=" "price" "add to cart" -github
+"laravel" "add to cart" inurl:"?id=" -github -tutorial
+"django" "add to cart" inurl:"?pk=" -github -tutorial
+
+# ══════════════════════════════════════════════════════════════
+# §23  JSP / JAVA E-COMMERCE
+# ══════════════════════════════════════════════════════════════
+inurl:".jsp?id=" "add to cart" "price" -github
+inurl:".jsp?productId=" "buy" "price" -github
+inurl:".do?id=" "add to cart" "price" -github
+inurl:".action?id=" "buy now" "price" -github
+inurl:"/product.do?" "add to cart" -github
+inurl:"/catalog.action?" "products" "price" -github
+
+# ══════════════════════════════════════════════════════════════
+# §24  HEADER / COOKIE INJECTION TARGETS
+# ══════════════════════════════════════════════════════════════
+inurl:".php?lang=" "add to cart" "price" -github
+inurl:".php?currency=" "add to cart" "price" -github
+inurl:".php?locale=" "products" "price" -github
+inurl:".php?country=" "shop" "add to cart" -github
+inurl:".php?ref=" "shop" "add to cart" -github
+inurl:".php?source=" "add to cart" "price" -github
+
+# ══════════════════════════════════════════════════════════════
+# §25  TICKETING / EVENT / BOOKING PAYMENTS
+# ══════════════════════════════════════════════════════════════
+inurl:"event.php?id=" "buy tickets" "price" -github
+inurl:"ticket.php?id=" "checkout" "payment" -github
+inurl:"booking.php?id=" "reserve" "total" -github
+inurl:"reservation.php?id=" "payment" "confirm" -github
+inurl:"class.php?id=" "enroll" "payment" -github
+inurl:"course.php?id=" "register" "price" -github
+inurl:"appointment.php?id=" "book now" "payment" -github
+
+# ══════════════════════════════════════════════════════════════
+# §26  DONATION / NONPROFIT INJECTABLE
+# ══════════════════════════════════════════════════════════════
+inurl:"donate.php?id=" "amount" "payment" -github
+inurl:"campaign.php?id=" "donate" "goal" -github
+inurl:".php?cause=" "donate now" "amount" -github
+site:*.org inurl:".php?id=" "donate" "payment" -github
+site:*.org inurl:".php?id=" "give" "amount" -github
+site:*.church inurl:".php?id=" "tithe" "give" -github
+site:*.ngo inurl:".php?id=" "donate" "support" -github
+
+# ══════════════════════════════════════════════════════════════
+# §27  SAAS / SUBSCRIPTION BILLING INJECTABLE
+# ══════════════════════════════════════════════════════════════
+inurl:"plan.php?id=" "subscribe" "monthly" "price" -github
+inurl:"pricing.php?id=" "upgrade" "plan" -github
+inurl:"subscribe.php?plan=" "billing" "payment" -github
+inurl:"upgrade.php?id=" "premium" "price" -github
+inurl:"license.php?id=" "purchase" "key" -github
+
+# ══════════════════════════════════════════════════════════════
+# §28  EXPOSED ADMIN / PAYMENT PANELS
+# ══════════════════════════════════════════════════════════════
+inurl:"admin/orders.php?id=" -github -demo
+inurl:"admin/invoice.php?id=" -github -demo
+inurl:"admin/customer.php?id=" "payment" -github
+inurl:"manager/order.php?id=" "payment" -github
+inurl:"panel/order.php?id=" "total" -github
+inurl:"backend/product.php?id=" "price" -github
+
+# ══════════════════════════════════════════════════════════════
+# §29  MOBILE / APP BACKEND APIs
+# ══════════════════════════════════════════════════════════════
+inurl:"/mobile/api/" "product" "price" "cart" -github -docs
+inurl:"/app/api/" "payment" "order" "total" -github -docs
+inurl:"/m/product.php?id=" "add to cart" -github
+
+# ══════════════════════════════════════════════════════════════
+# §30  HOSTING / DIGITAL SERVICE BILLING
+# ══════════════════════════════════════════════════════════════
+inurl:"cart.php?a=add" "hosting" "order" -github -whmcs.com
+inurl:"cart.php?a=checkout" "hosting" "payment" -github
+inurl:"clientarea.php?action=" "invoices" "pay" -github -whmcs.com
+inurl:"order.php?step=" "hosting" "domain" "payment" -github
+inurl:"billing.php?id=" "hosting" "due" -github
 inurl:"/sklep/" inurl:"?id=" "dodaj" -github
