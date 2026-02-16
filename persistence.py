@@ -672,16 +672,18 @@ class DorkerDB:
         with self._lock:
             conn = self._get_conn()
             # Check if domain has any vulnerabilities
+            # vulnerable_urls has no 'domain' col — match via url LIKE '%domain%'
             vuln_row = conn.execute(
-                "SELECT 1 FROM vulnerable_urls WHERE domain = ? LIMIT 1",
-                (domain,),
+                "SELECT 1 FROM vulnerable_urls WHERE url LIKE ? LIMIT 1",
+                (f"%{domain}%",),
             ).fetchone()
             if vuln_row:
                 return finding_hours
 
             # Check if domain has failures (circuit breaker)
+            # Column is 'failures', not 'fail_count'
             fail_row = conn.execute(
-                "SELECT fail_count FROM circuit_breaker WHERE domain = ? LIMIT 1",
+                "SELECT failures FROM circuit_breaker WHERE domain = ? LIMIT 1",
                 (domain,),
             ).fetchone()
             if fail_row and fail_row[0] >= 3:

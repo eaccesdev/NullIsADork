@@ -4605,15 +4605,20 @@ class MadyDorkerPipeline:
                         _skip_reasons["dedup"] += 1
                         continue
                     # v6.2: Smart domain cooldown — scale by scan result
+                    _use_flat_cd = True
                     if _smart_cooldown and hasattr(self.db, 'get_smart_domain_cooldown'):
-                        _cd_hours = self.db.get_smart_domain_cooldown(
-                            domain, clean_hours=_cd_clean,
-                            error_hours=_cd_error, finding_hours=_cd_finding,
-                        )
-                        if _cd_hours > 0 and self.db.is_domain_on_cooldown(domain, _cd_hours):
-                            _skip_reasons["cooldown"] += 1
-                            continue
-                    elif self.db.is_domain_on_cooldown(domain, _revisit_hours):
+                        try:
+                            _cd_hours = self.db.get_smart_domain_cooldown(
+                                domain, clean_hours=_cd_clean,
+                                error_hours=_cd_error, finding_hours=_cd_finding,
+                            )
+                            if _cd_hours > 0 and self.db.is_domain_on_cooldown(domain, _cd_hours):
+                                _skip_reasons["cooldown"] += 1
+                                continue
+                            _use_flat_cd = False
+                        except Exception:
+                            pass  # Fall through to flat cooldown
+                    if _use_flat_cd and self.db.is_domain_on_cooldown(domain, _revisit_hours):
                         _skip_reasons["cooldown"] += 1
                         continue
                     if (
