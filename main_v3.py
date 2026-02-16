@@ -352,6 +352,99 @@ except ImportError:
     HAS_PAYMENT_DISCOVERY = False
 
 
+# ── v7.0 E.4: Response Caching Layer ──────────────────────────────────────────
+# Caches initial HTTP GET responses so downstream pipeline stages (WAF detection,
+# cookie extraction, secret extraction, JS analysis) don't re-fetch the same URL.
+# LRU-bounded with TTL expiry.  Thread/task-safe via simple dict (single event loop).
+
+class _CachedResponse:
+    """Lightweight cached HTTP response."""
+    __slots__ = ("status", "headers", "body", "url", "ts")
+
+    def __init__(self, status: int, headers: dict, body: str, url: str):
+        import time as _t
+        self.status = status
+        self.headers = headers
+        self.body = body
+        self.url = url
+        self.ts = _t.monotonic()
+
+
+class ResponseCache:
+    """URL → CachedResponse LRU cache with TTL expiry.
+
+    Usage::
+        cache = ResponseCache(max_entries=5000, ttl=30)
+        cached = cache.get(url)
+        if cached is None:
+            resp = await session.get(url)
+            body = await resp.text()
+            cache.put(url, resp.status, dict(resp.headers), body)
+
+    Used by process_url() to avoid redundant fetches across pipeline stages.
+    """
+
+    def __init__(self, max_entries: int = 5000, ttl: int = 30):
+        self._store: Dict[str, _CachedResponse] = {}
+        self._order: list = []  # LRU order (oldest first)
+        self.max_entries = max_entries
+        self.ttl = ttl
+        self.hits = 0
+        self.misses = 0
+
+    def get(self, url: str) -> Optional[_CachedResponse]:
+        """Get cached response for URL. Returns None if missing or expired."""
+        import time as _t
+        entry = self._store.get(url)
+        if entry is None:
+            self.misses += 1
+            return None
+        if _t.monotonic() - entry.ts > self.ttl:
+            # Expired
+            del self._store[url]
+            try:
+                self._order.remove(url)
+            except ValueError:
+                pass
+            self.misses += 1
+            return None
+        self.hits += 1
+        # Move to end (most recently used)
+        try:
+            self._order.remove(url)
+        except ValueError:
+            pass
+        self._order.append(url)
+        return entry
+
+    def put(self, url: str, status: int, headers: dict, body: str):
+        """Cache a response. Evicts LRU entries if at capacity."""
+        if url in self._store:
+            try:
+                self._order.remove(url)
+            except ValueError:
+                pass
+        elif len(self._store) >= self.max_entries:
+            # Evict oldest
+            while self._order and len(self._store) >= self.max_entries:
+                oldest = self._order.pop(0)
+                self._store.pop(oldest, None)
+
+        self._store[url] = _CachedResponse(status, headers, body, url)
+        self._order.append(url)
+
+    def clear(self):
+        """Clear all cached responses."""
+        self._store.clear()
+        self._order.clear()
+        self.hits = 0
+        self.misses = 0
+
+    @property
+    def size(self) -> int:
+        return len(self._store)
+
+
 class MadyDorkerPipeline:
     """The main v3.1 pipeline: Generate → Search → Detect → Exploit → Dump → Report."""
 
@@ -566,6 +659,12 @@ class MadyDorkerPipeline:
 
         # SQLite persistence
         self.db = DorkerDB(self.config.sqlite_db_path)
+
+        # v7.0 E.4: Response cache — avoids redundant HTTP fetches across pipeline stages
+        self._response_cache = ResponseCache(
+            max_entries=getattr(self.config, "response_cache_max_entries", 5000),
+            ttl=getattr(self.config, "response_cache_ttl", 30),
+        )
 
         # v7.0 Step 6: Warm-start DorkScorer from DB outcome history
         try:
@@ -1712,13 +1811,39 @@ class MadyDorkerPipeline:
                     # cookies → crawl → SQLi → dump, which is the card-finding path.
                     _has_query_params = bool(urlparse(url).query)
 
+                    # ── v7.0 E.4: Pre-fetch & cache the initial response ──────
+                    # This single fetch is reused by WAF detection, cookie extraction,
+                    # secret extraction, and JS analysis — saving 2-4 redundant requests.
+                    _cached = self._response_cache.get(url)
+                    if _cached is None:
+                        try:
+                            async with session.get(
+                                url, ssl=False, allow_redirects=True,
+                                proxy=_url_proxy,
+                                timeout=aiohttp.ClientTimeout(total=self.config.stage_timeout_waf),
+                            ) as _init_resp:
+                                _init_body = await _init_resp.text(errors="ignore")
+                                _init_headers = dict(_init_resp.headers)
+                                _init_status = _init_resp.status
+                                self._response_cache.put(url, _init_status, _init_headers, _init_body)
+                                _cached = self._response_cache.get(url)
+                        except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:
+                            logger.debug(f"Pre-fetch failed for {url}: {e} — skipping")
+                            _processing_succeeded = True
+                            return result
+
                     # Step 1: WAF Detection
                     waf_info = None
                     waf_name = None
                     if self.config.waf_detection_enabled:
                         try:
                             waf_info = await asyncio.wait_for(
-                                self.waf_detector.detect(url, session, proxy=_url_proxy),
+                                self.waf_detector.detect(
+                                    url, session, proxy=_url_proxy,
+                                    cached_body=_cached.body if _cached else None,
+                                    cached_headers=_cached.headers if _cached else None,
+                                    cached_status=_cached.status if _cached else None,
+                                ),
                                 timeout=self.config.stage_timeout_waf,
                             )
                             waf_name = waf_info.waf

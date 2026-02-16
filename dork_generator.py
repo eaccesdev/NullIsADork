@@ -6,6 +6,7 @@ parameters, and domains using configurable pattern templates.
 """
 
 import os
+import re
 import random
 import itertools
 from pathlib import Path
@@ -1812,6 +1813,100 @@ class DorkGenerator:
         
         return dorks
 
+    # ── v7.0 C.3: Dork Quality Filtering ─────────────────────────────────────
+    # Regex-based quality gate applied after pool assembly to reject malformed
+    # or low-quality dorks before they waste search engine quota.
+
+    _DORK_OPERATOR_RE = re.compile(
+        r'\b(inurl|intext|intitle|filetype|ext|site|allintitle|allinurl|allintext|cache)\s*:', re.I
+    )
+    _DORK_DOUBLE_OP_RE = re.compile(
+        r'(inurl|intext|intitle|site|filetype):\s*(inurl|intext|intitle|site|filetype):', re.I
+    )
+
+    @classmethod
+    def _quality_filter(cls, dork: str) -> bool:
+        """Return True if dork passes quality checks, False to discard.
+
+        Checks:
+        1. Length: 8 ≤ len ≤ 256  (too-short = noise, too-long = truncated by engine)
+        2. At least 1 search operator  (plain keywords waste quota)
+        3. No double operators  (inurl:intext:foo is invalid)
+        4. Balanced quotes  (odd quotes → engine interprets differently)
+        5. Non-trivial content  (not all whitespace / punctuation)
+        """
+        if not dork or not dork.strip():
+            return False
+        d = dork.strip()
+        # Length check
+        if len(d) < 8 or len(d) > 256:
+            return False
+        # At least one operator
+        if not cls._DORK_OPERATOR_RE.search(d):
+            return False
+        # No double-stacked operators
+        if cls._DORK_DOUBLE_OP_RE.search(d):
+            return False
+        # Balanced quotes
+        if d.count('"') % 2 != 0:
+            return False
+        # Non-trivial: must have at least 3 alphanumeric chars
+        if sum(1 for c in d if c.isalnum()) < 3:
+            return False
+        return True
+
+    @staticmethod
+    def _fuzzy_dedup(dorks: List[str], threshold: float = 0.85) -> List[str]:
+        """Remove near-duplicate dorks via normalized token-set overlap.
+
+        For each pair, if |intersection| / |union| ≥ threshold, keep the shorter
+        dork (more concise = less likely to be truncated by engine).
+
+        Uses a greedy single-pass approach for O(n*k) instead of O(n²):
+        each new dork is compared only against the last `window` accepted dorks.
+        """
+        if not dorks:
+            return dorks
+
+        def _tokenize(d: str) -> frozenset:
+            # Lowercase, strip operators to focus on content tokens
+            d_clean = re.sub(r'(inurl|intext|intitle|filetype|ext|site|allintitle|allinurl|allintext):', '', d, flags=re.I)
+            return frozenset(re.findall(r'[a-z0-9_]+', d_clean.lower()))
+
+        accepted: List[str] = []
+        accepted_tokens: List[frozenset] = []
+        window = 200  # Compare against last N accepted (keeps it fast)
+
+        for d in dorks:
+            tokens = _tokenize(d)
+            if not tokens:
+                accepted.append(d)
+                accepted_tokens.append(tokens)
+                continue
+
+            is_dup = False
+            # Compare against recent accepted dorks
+            start_idx = max(0, len(accepted) - window)
+            for i in range(start_idx, len(accepted)):
+                at = accepted_tokens[i]
+                if not at:
+                    continue
+                intersection = len(tokens & at)
+                union = len(tokens | at)
+                if union > 0 and intersection / union >= threshold:
+                    # Keep the shorter one
+                    if len(d) < len(accepted[i]):
+                        accepted[i] = d
+                        accepted_tokens[i] = tokens
+                    is_dup = True
+                    break
+
+            if not is_dup:
+                accepted.append(d)
+                accepted_tokens.append(tokens)
+
+        return accepted
+
     def generate_all(self, max_total: int = 1500000, max_per_pattern: int = 500,
                      priority_ratio: float = 0.0, dork_mode: str = "both") -> List[str]:
         """Generate all dorks from all patterns + static dorks.
@@ -1930,6 +2025,21 @@ class DorkGenerator:
         logger.info(f"Generated {len(ordered):,} total unique dorks "
                     f"({len(priority_list):,} priority + {custom_count:,} custom + "
                     f"{static_added} static + {len(other_list) - custom_count - static_added:,} dynamic)")
+        
+        # ── v7.0 C.3: Quality filter + fuzzy dedup ───────────────────────
+        pre_filter = len(ordered)
+        ordered = [d for d in ordered if self._quality_filter(d)]
+        post_filter = len(ordered)
+        if pre_filter > post_filter:
+            logger.info(f"[C.3] Quality filter removed {pre_filter - post_filter:,} low-quality dorks "
+                        f"({pre_filter:,} → {post_filter:,})")
+        
+        pre_dedup = len(ordered)
+        ordered = self._fuzzy_dedup(ordered)
+        post_dedup = len(ordered)
+        if pre_dedup > post_dedup:
+            logger.info(f"[C.3] Fuzzy dedup removed {pre_dedup - post_dedup:,} near-duplicates "
+                        f"({pre_dedup:,} → {post_dedup:,})")
         
         return ordered
 

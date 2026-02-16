@@ -483,13 +483,18 @@ class WAFDetector:
         self.semaphore = asyncio.Semaphore(max_concurrent)
 
     async def detect(self, url: str, session: aiohttp.ClientSession = None,
-                     proxy: str = None) -> ProtectionInfo:
+                     proxy: str = None,
+                     cached_body: str = None, cached_headers: dict = None,
+                     cached_status: int = None) -> ProtectionInfo:
         """Detect WAF, CDN, bot protection, and CMS for a URL.
         
         Args:
             url: Target URL to check
             session: Optional aiohttp session to reuse
             proxy: Optional proxy URL for the request
+            cached_body: v7.0 E.4 — Pre-fetched response body (skip HTTP fetch)
+            cached_headers: v7.0 E.4 — Pre-fetched response headers
+            cached_status: v7.0 E.4 — Pre-fetched HTTP status code
             
         Returns:
             ProtectionInfo with all detected protections
@@ -498,76 +503,82 @@ class WAFDetector:
         own_session = False
         
         try:
-            if session is None:
-                session = aiohttp.ClientSession(
-                    timeout=aiohttp.ClientTimeout(total=self.timeout),
-                    headers={
-                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-                        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-                        "Accept-Language": "en-US,en;q=0.5",
-                    }
-                )
-                own_session = True
+            # v7.0 E.4: Use cached response if available (avoids duplicate fetch)
+            if cached_body is not None and cached_headers is not None:
+                headers = cached_headers
+                body = cached_body
+                cookies_str = ""
+            else:
+                if session is None:
+                    session = aiohttp.ClientSession(
+                        timeout=aiohttp.ClientTimeout(total=self.timeout),
+                        headers={
+                            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                            "Accept-Language": "en-US,en;q=0.5",
+                        }
+                    )
+                    own_session = True
+                
+                async with self.semaphore:
+                    async with session.get(url, allow_redirects=True, ssl=False,
+                                           proxy=proxy) as resp:
+                        headers = dict(resp.headers)
+                        body = await resp.text(errors="ignore")
+                        cookies_str = "; ".join(f"{k}={v.value}" for k, v in resp.cookies.items())
+                    
+            # Detect WAF/CDN/Bot protection
+            max_risk = "low"
+            detected = []
             
-            async with self.semaphore:
-                async with session.get(url, allow_redirects=True, ssl=False,
-                                       proxy=proxy) as resp:
-                    headers = dict(resp.headers)
-                    body = await resp.text(errors="ignore")
-                    cookies_str = "; ".join(f"{k}={v.value}" for k, v in resp.cookies.items())
-                    
-                    # Detect WAF/CDN/Bot protection
-                    max_risk = "low"
-                    detected = []
-                    
-                    for waf_name, sigs in self.WAF_SIGNATURES.items():
-                        if self._match_signatures(headers, body, cookies_str, sigs):
-                            detected.append(waf_name)
-                            risk = sigs.get("risk", "medium")
-                            if self.RISK_WEIGHTS.get(risk, 0) > self.RISK_WEIGHTS.get(max_risk, 0):
-                                max_risk = risk
-                    
-                    # Categorize detected protections
-                    for name in detected:
-                        if name in ("Cloudflare", "AWS WAF", "ModSecurity", "F5 BIG-IP ASM",
-                                   "Barracuda", "FortiWeb", "Sucuri", "Incapsula/Imperva",
-                                   "StackPath", "Wordfence", "Shield Security", "Palo Alto",
-                                   "SonicWall", "Sophos UTM", "WebKnight", "Wallarm",
-                                   "Radware AppWall", "Comodo WAF", "DenyAll",
-                                   "Citrix NetScaler"):
-                            if not info.waf:
-                                info.waf = name
-                        elif name in ("AWS CloudFront", "Akamai", "Fastly", "KeyCDN"):
-                            if not info.cdn:
-                                info.cdn = name
-                        elif name in ("reCAPTCHA", "hCaptcha", "Turnstile", "DataDome",
-                                     "PerimeterX", "Kasada", "Shape Security",
-                                     "Distil Networks", "GeeTest", "FunCaptcha"):
-                            if not info.bot_protection:
-                                info.bot_protection = name
-                        else:
-                            info.technology.append(name)
-                    
-                    # Get server header
-                    info.server = headers.get("Server", headers.get("server", None))
-                    
-                    # Detect CMS
-                    for cms_name, patterns in self.CMS_SIGNATURES.items():
-                        for pattern in patterns:
-                            if pattern.search(body):
-                                info.cms = cms_name
-                                break
-                        if info.cms:
-                            break
-                    
-                    # Set risk level
-                    info.risk_level = max_risk
-                    
-                    # Determine injectability
-                    info.injectable = max_risk in ("low", "medium")
-                    
-                    # Add bypass hints
-                    info.bypass_hints = self._get_bypass_hints(info)
+            for waf_name, sigs in self.WAF_SIGNATURES.items():
+                if self._match_signatures(headers, body, cookies_str, sigs):
+                    detected.append(waf_name)
+                    risk = sigs.get("risk", "medium")
+                    if self.RISK_WEIGHTS.get(risk, 0) > self.RISK_WEIGHTS.get(max_risk, 0):
+                        max_risk = risk
+            
+            # Categorize detected protections
+            for name in detected:
+                if name in ("Cloudflare", "AWS WAF", "ModSecurity", "F5 BIG-IP ASM",
+                           "Barracuda", "FortiWeb", "Sucuri", "Incapsula/Imperva",
+                           "StackPath", "Wordfence", "Shield Security", "Palo Alto",
+                           "SonicWall", "Sophos UTM", "WebKnight", "Wallarm",
+                           "Radware AppWall", "Comodo WAF", "DenyAll",
+                           "Citrix NetScaler"):
+                    if not info.waf:
+                        info.waf = name
+                elif name in ("AWS CloudFront", "Akamai", "Fastly", "KeyCDN"):
+                    if not info.cdn:
+                        info.cdn = name
+                elif name in ("reCAPTCHA", "hCaptcha", "Turnstile", "DataDome",
+                             "PerimeterX", "Kasada", "Shape Security",
+                             "Distil Networks", "GeeTest", "FunCaptcha"):
+                    if not info.bot_protection:
+                        info.bot_protection = name
+                else:
+                    info.technology.append(name)
+            
+            # Get server header
+            info.server = headers.get("Server", headers.get("server", None))
+            
+            # Detect CMS
+            for cms_name, patterns in self.CMS_SIGNATURES.items():
+                for pattern in patterns:
+                    if pattern.search(body):
+                        info.cms = cms_name
+                        break
+                if info.cms:
+                    break
+            
+            # Set risk level
+            info.risk_level = max_risk
+            
+            # Determine injectability
+            info.injectable = max_risk in ("low", "medium")
+            
+            # Add bypass hints
+            info.bypass_hints = self._get_bypass_hints(info)
                     
         except asyncio.TimeoutError:
             info.risk_level = "unknown"
