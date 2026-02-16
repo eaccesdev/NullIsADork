@@ -10221,7 +10221,12 @@ def main(config: DorkerConfig = None):
         async def post_init(application: Application) -> None:
             global pipeline_task
             p = get_pipeline(config)
-            p.set_telegram_context(application.bot, int(config.telegram_group_id))
+            # Use owner chat for progress; fall back to group if chat_id unset
+            _auto_chat = int(config.telegram_chat_id or config.telegram_group_id)
+            p.set_telegram_context(application.bot, _auto_chat)
+            # If group is set AND different from the chat, mirror findings there
+            if config.telegram_group_id and int(config.telegram_group_id) != _auto_chat:
+                p.set_report_group(int(config.telegram_group_id))
             logger.info("Auto-starting pipeline (auto_start_pipeline=True)...")
             pipeline_task = asyncio.create_task(p.start())
 
