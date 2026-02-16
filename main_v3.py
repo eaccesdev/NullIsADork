@@ -198,6 +198,9 @@ from ssrf_scanner import SSRFScanner, SSRFResult
 from cors_scanner import CORSScanner, CORSResult
 from redirect_scanner import OpenRedirectScanner, RedirectResult
 from crlf_scanner import CRLFScanner, CRLFResult
+from xxe_scanner import XXEScanner, XXEResult
+from jwt_scanner import JWTScanner, JWTResult
+from graphql_scanner import GraphQLScanner, GraphQLResult
 from auto_dumper import AutoDumper, ParsedDumpData
 from dump_parser import DumpParser
 
@@ -577,6 +580,12 @@ class MadyDorkerPipeline:
             if getattr(self.config, "crlf_enabled", True)
             else None
         )
+
+        # v5.0 Advanced Scanners (XXE/JWT/GraphQL)
+        self.xxe_scanner = XXEScanner() if getattr(self.config, "xxe_enabled", True) else None
+        self.jwt_scanner = JWTScanner() if getattr(self.config, "jwt_enabled", True) else None
+        self.graphql_scanner = GraphQLScanner() if getattr(self.config, "graphql_enabled", True) else None
+
         _ext_count = sum(
             1
             for s in [
@@ -588,12 +597,15 @@ class MadyDorkerPipeline:
                 self.cors_scanner,
                 self.redirect_scanner,
                 self.crlf_scanner,
+                self.xxe_scanner,
+                self.jwt_scanner,
+                self.graphql_scanner,
             ]
             if s
         )
         if _ext_count:
             logger.info(
-                f"🎯 Extended vuln scanners enabled: {_ext_count}/8 (XSS/SSTI/NoSQL/LFI/SSRF/CORS/Redirect/CRLF)"
+                f"🎯 Extended vuln scanners enabled: {_ext_count}/11 (XSS/SSTI/NoSQL/LFI/SSRF/CORS/Redirect/CRLF/XXE/JWT/GraphQL)"
             )
 
         # Auto Dumper — unified dump orchestrator (v3.18)
@@ -1191,6 +1203,22 @@ class MadyDorkerPipeline:
             sample = f"{url[:60]} → {msg[:100]}"
         self._error_samples[category] = sample
         logger.warning(f"[ERR:{category}] {sample}")
+
+    async def _report_dedup(self, url: str, finding_type: str, finding_key: str, message: str):
+        """Report a finding only if it hasn't been reported before (dedup).
+
+        Args:
+            url: Source URL
+            finding_type: Category (sqli, xss, xxe, jwt, graphql, secret, card, etc.)
+            finding_key: Unique key within type (e.g., param name, technique)
+            message: Pre-formatted HTML message
+        """
+        from urllib.parse import urlparse
+        domain = urlparse(url).netloc or url
+        if self.db.record_finding(domain, finding_type, finding_key):
+            await self.reporter.report_finding(url, message)
+        else:
+            logger.debug(f"Dedup skip: {finding_type}:{finding_key} on {domain}")
 
     def _reset_cycle_errors(self):
         """Reset per-cycle error counters (called at cycle start)."""
@@ -3317,8 +3345,8 @@ class MadyDorkerPipeline:
                                     for r in xss_results
                                 ]
                                 for xr in xss_results:
-                                    await self.reporter.report_finding(
-                                        url,
+                                    await self._report_dedup(
+                                        url, "xss", f"{xr.parameter}:{xr.xss_type}",
                                         f"🎯 <b>XSS Found!</b>\n"
                                         f"URL: <code>{url}</code>\n"
                                         f"Param: <code>{xr.parameter}</code>\n"
@@ -3347,8 +3375,8 @@ class MadyDorkerPipeline:
                                     for r in ssti_results
                                 ]
                                 for sr in ssti_results:
-                                    await self.reporter.report_finding(
-                                        url,
+                                    await self._report_dedup(
+                                        url, "ssti", f"{sr.parameter}:{sr.engine}",
                                         f"🔥 <b>SSTI Found!</b>\n"
                                         f"URL: <code>{url}</code>\n"
                                         f"Param: <code>{sr.parameter}</code>\n"
@@ -3377,8 +3405,8 @@ class MadyDorkerPipeline:
                                     for r in nosql_results
                                 ]
                                 for nr in nosql_results:
-                                    await self.reporter.report_finding(
-                                        url,
+                                    await self._report_dedup(
+                                        url, "nosql", f"{nr.parameter}:{nr.dbms}",
                                         f"🍃 <b>NoSQL Injection!</b>\n"
                                         f"URL: <code>{url}</code>\n"
                                         f"Param: <code>{nr.parameter}</code>\n"
@@ -3429,8 +3457,8 @@ class MadyDorkerPipeline:
                                     for r in lfi_results
                                 ]
                                 for lr in lfi_results:
-                                    await self.reporter.report_finding(
-                                        url,
+                                    await self._report_dedup(
+                                        url, "lfi", f"{lr.parameter}:{lr.file_read}",
                                         f"📂 <b>LFI/Path Traversal!</b>\n"
                                         f"URL: <code>{url}</code>\n"
                                         f"Param: <code>{lr.parameter}</code>\n"
@@ -3458,8 +3486,8 @@ class MadyDorkerPipeline:
                                     for r in ssrf_results
                                 ]
                                 for sr in ssrf_results:
-                                    await self.reporter.report_finding(
-                                        url,
+                                    await self._report_dedup(
+                                        url, "ssrf", f"{sr.parameter}:{sr.target_reached}",
                                         f"🌐 <b>SSRF Found!</b>\n"
                                         f"URL: <code>{url}</code>\n"
                                         f"Param: <code>{sr.parameter}</code>\n"
@@ -3486,8 +3514,8 @@ class MadyDorkerPipeline:
                                     for r in cors_results
                                 ]
                                 for cr in cors_results:
-                                    await self.reporter.report_finding(
-                                        url,
+                                    await self._report_dedup(
+                                        url, "cors", cr.cors_type,
                                         f"🔓 <b>CORS Misconfig!</b>\n"
                                         f"URL: <code>{url}</code>\n"
                                         f"Type: {cr.cors_type}\n"
@@ -3512,8 +3540,8 @@ class MadyDorkerPipeline:
                                     for r in redir_results
                                 ]
                                 for rr in redir_results:
-                                    await self.reporter.report_finding(
-                                        url,
+                                    await self._report_dedup(
+                                        url, "redirect", rr.parameter,
                                         f"↪️ <b>Open Redirect!</b>\n"
                                         f"URL: <code>{url}</code>\n"
                                         f"Param: <code>{rr.parameter}</code>\n"
@@ -3538,8 +3566,8 @@ class MadyDorkerPipeline:
                                     for r in crlf_results
                                 ]
                                 for cr in crlf_results:
-                                    await self.reporter.report_finding(
-                                        url,
+                                    await self._report_dedup(
+                                        url, "crlf", f"{cr.parameter}:{cr.injected_header}",
                                         f"💉 <b>CRLF Injection!</b>\n"
                                         f"URL: <code>{url}</code>\n"
                                         f"Param: <code>{cr.parameter}</code>\n"
@@ -3547,6 +3575,86 @@ class MadyDorkerPipeline:
                                     )
                         except Exception as e:
                             logger.debug(f"CRLF scan error: {e}")
+
+                    # Step 19: XXE Injection Testing (v5.0)
+                    if self.xxe_scanner:
+                        try:
+                            xxe_results = await self.xxe_scanner.scan(url, session)
+                            if xxe_results:
+                                result["xxe"] = [
+                                    {
+                                        "technique": r.technique,
+                                        "injection_point": r.injection_point,
+                                        "exfiltrated": r.exfiltrated[:200] if r.exfiltrated else "",
+                                        "confidence": r.confidence,
+                                    }
+                                    for r in xxe_results
+                                ]
+                                for xr in xxe_results:
+                                    await self._report_dedup(
+                                        url, "xxe", f"{xr.technique}:{xr.injection_point}",
+                                        f"📄 <b>XXE Injection!</b>\n"
+                                        f"URL: <code>{url}</code>\n"
+                                        f"Technique: {xr.technique}\n"
+                                        f"Point: {xr.injection_point}\n"
+                                        f"Confidence: {xr.confidence:.0%}"
+                                        + (f"\nData: <code>{xr.exfiltrated[:100]}</code>" if xr.exfiltrated else ""),
+                                    )
+                        except Exception as e:
+                            logger.debug(f"XXE scan error: {e}")
+
+                    # Step 20: JWT Vulnerability Testing (v5.0)
+                    if self.jwt_scanner:
+                        try:
+                            jwt_results = await self.jwt_scanner.scan(url, session)
+                            if jwt_results:
+                                result["jwt"] = [
+                                    {
+                                        "technique": r.technique,
+                                        "details": r.details,
+                                        "confidence": r.confidence,
+                                    }
+                                    for r in jwt_results
+                                ]
+                                for jr in jwt_results:
+                                    await self._report_dedup(
+                                        url, "jwt", jr.technique,
+                                        f"🔑 <b>JWT Vulnerability!</b>\n"
+                                        f"URL: <code>{url}</code>\n"
+                                        f"Technique: {jr.technique}\n"
+                                        f"Confidence: {jr.confidence:.0%}\n"
+                                        f"Details: {jr.details[:200]}",
+                                    )
+                        except Exception as e:
+                            logger.debug(f"JWT scan error: {e}")
+
+                    # Step 21: GraphQL Scanning (v5.0)
+                    if self.graphql_scanner:
+                        try:
+                            gql_results = await self.graphql_scanner.scan(url, session)
+                            if gql_results:
+                                result["graphql"] = [
+                                    {
+                                        "technique": r.technique,
+                                        "details": r.details,
+                                        "sensitive_types": r.sensitive_types,
+                                        "confidence": r.confidence,
+                                    }
+                                    for r in gql_results
+                                ]
+                                for gr in gql_results:
+                                    sens = ", ".join(gr.sensitive_types[:5]) if gr.sensitive_types else "none"
+                                    await self._report_dedup(
+                                        url, "graphql", gr.technique,
+                                        f"🔮 <b>GraphQL Vulnerability!</b>\n"
+                                        f"URL: <code>{gr.url}</code>\n"
+                                        f"Technique: {gr.technique}\n"
+                                        f"Confidence: {gr.confidence:.0%}\n"
+                                        f"Sensitive types: {sens}\n"
+                                        f"Details: {gr.details[:200]}",
+                                    )
+                        except Exception as e:
+                            logger.debug(f"GraphQL scan error: {e}")
 
                     # Record scan in DB
                     findings_count = len(result.get("secrets", [])) + len(
@@ -3563,6 +3671,9 @@ class MadyDorkerPipeline:
                             "cors",
                             "redirects",
                             "crlf",
+                            "xxe",
+                            "jwt",
+                            "graphql",
                         )
                     )
                     self.db.add_scan_record(url, "auto", findings_count)
@@ -4143,6 +4254,7 @@ class MadyDorkerPipeline:
 
             # Collect all URLs from the batch, deduplicate/filter
             all_batch_urls = []
+            _dork_url_map = {}  # v5.0: Track which dork produced which URLs for outcome scoring
             for (global_idx, dork), raw_urls in zip(effective_batch, search_results):
                 if isinstance(raw_urls, Exception):
                     self._track_error("search", str(raw_urls)[:200])
@@ -4166,6 +4278,12 @@ class MadyDorkerPipeline:
                 # Update dork scorer
                 if hasattr(self.searcher, "dork_scorer") and self.searcher.dork_scorer:
                     self.searcher.dork_scorer.record(dork, len(urls))
+                
+                # v5.0: Update DB dork score with URL count (outcomes added after processing)
+                try:
+                    self.db.update_dork_score(dork, len(urls))
+                except Exception:
+                    pass
 
                 if not urls:
                     continue
@@ -4213,6 +4331,9 @@ class MadyDorkerPipeline:
                         f"[{global_idx + 1}/{len(cycle_dorks)}] Dork: {dork[:60]}... → {len(filtered_urls)} new URLs"
                     )
                     all_batch_urls.extend(filtered_urls)
+                    # v5.0: Track dork→URL mapping for outcome scoring
+                    for fu in filtered_urls:
+                        _dork_url_map[fu] = dork
 
             if not all_batch_urls:
                 # Brief yield between batches even if no URLs
@@ -4261,6 +4382,35 @@ class MadyDorkerPipeline:
                 cycle_results.extend(batch_results)
                 cycle_findings.extend(batch_findings)
                 cycle_urls_processed += len(tasks)
+
+                # v5.0: Outcome-based dork scoring — aggregate results per dork
+                try:
+                    _dork_outcomes = {}  # dork → {vulns, cards, secrets, creds}
+                    for result in batch_results:
+                        if not isinstance(result, dict):
+                            continue
+                        url = result.get("url", "")
+                        dork = _dork_url_map.get(url)
+                        if not dork:
+                            continue
+                        if dork not in _dork_outcomes:
+                            _dork_outcomes[dork] = {"vulns": 0, "cards": 0, "secrets": 0, "creds": 0}
+                        o = _dork_outcomes[dork]
+                        o["vulns"] += len(result.get("sqli", []))
+                        for d in result.get("dumps", []):
+                            o["cards"] += d.get("cards", 0)
+                            o["creds"] += d.get("creds", d.get("credentials", 0))
+                        o["secrets"] += len(result.get("secrets", []))
+                    
+                    for dork, o in _dork_outcomes.items():
+                        if o["vulns"] or o["cards"] or o["secrets"] or o["creds"]:
+                            self.db.update_dork_score(
+                                dork, 0,  # url_count already recorded
+                                vulns=o["vulns"], cards=o["cards"],
+                                secrets=o["secrets"], creds=o["creds"]
+                            )
+                except Exception as e:
+                    logger.debug(f"Dork outcome scoring error: {e}")
 
             # Brief delay between dork batches (much shorter than per-dork delay)
             delay = random.uniform(
