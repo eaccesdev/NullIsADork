@@ -4979,15 +4979,15 @@ class MadyDorkerPipeline:
                         _skip_reasons["blacklist"] += 1
                         continue
                     domain = urlparse(url).netloc
-                    # v3.6.6: Use normalized URL for dedup check
-                    _norm_url = normalize_url(url)
-                    if _url_dedup and self.db.is_url_processed(_norm_url):
-                        _skip_reasons["dedup"] += 1
-                        continue
-                    # v7.0 C.4: Endpoint fingerprint dedup — skip same host+path+params
+                    # v7.0 C.4: Endpoint fingerprint dedup — cheap in-memory check first
                     _ep_fp = _endpoint_fingerprint(url)
                     if _ep_fp in self._endpoint_fps:
                         _skip_reasons["endpoint_dup"] += 1
+                        continue
+                    # v3.6.6: Use normalized URL for dedup check (DB I/O)
+                    _norm_url = normalize_url(url)
+                    if _url_dedup and self.db.is_url_processed(_norm_url):
+                        _skip_reasons["dedup"] += 1
                         continue
                     # v6.2: Smart domain cooldown — scale by scan result
                     _use_flat_cd = True

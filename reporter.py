@@ -129,7 +129,6 @@ class WebhookNotifier:
     def __init__(self, discord_url: str = "", slack_url: str = ""):
         self.discord_url = discord_url.strip() if discord_url else ""
         self.slack_url = slack_url.strip() if slack_url else ""
-        self._session: Optional[asyncio.AbstractEventLoop] = None
         self.enabled = bool(self.discord_url or self.slack_url)
 
     async def _get_session(self):

@@ -865,7 +865,7 @@ class BlindDumper:
                     "FROM information_schema.tables WHERE table_schema=database())",
                     max_len=1024,
                 )
-                if batch and ',' in batch:
+                if batch:
                     tables = [t.strip() for t in batch.split(',') if t.strip()]
                     if tables:
                         logger.info(f"[D.5] GROUP_CONCAT batch: {len(tables)} tables")
