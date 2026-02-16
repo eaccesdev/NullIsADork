@@ -30,15 +30,15 @@ class DorkerConfig:
         os.path.dirname(__file__), "params", "sqli_card_dorks.txt"
     )  # High-priority dorks served first every cycle
     extra_priority_dork_files: List[str] = field(default_factory=list)  # Additional priority dork files
-    max_dorks: int = 15000  # v3.6.4: Was 3.3M garbage — smaller curated pool >> massive junk
-    max_per_pattern: int = 200  # Was 800 — less junk generation
+    max_dorks: int = 30000  # BEAST MODE: doubled dork pool for maximum coverage
+    max_per_pattern: int = 400  # BEAST MODE: more patterns explored
     dork_shuffle: bool = True
     priority_dork_ratio: float = 0.60  # v3.6.4: 60% of every cycle = priority dorks
 
     # =============== SEARCH ENGINE ===============
-    search_delay_min: float = 0.3  # v3.6.4: Faster — premium proxy handles it
-    search_delay_max: float = 1.5  # v3.6.4: Was 2.0
-    results_per_dork: int = 50
+    search_delay_min: float = 0.05  # BEAST MODE: near-zero delay between searches
+    search_delay_max: float = 0.5  # BEAST MODE: was 1.5 — server is dedicated
+    results_per_dork: int = 100  # BEAST MODE: grab more results per dork
     engines: List[str] = field(
         default_factory=lambda: [
             # v4.2.2e: Engines confirmed working through DC proxies
@@ -145,10 +145,10 @@ class DorkerConfig:
     # =============== FIRECRAWL ===============
     firecrawl_api_key: str = os.getenv("FIRECRAWL_API_KEY", "")
     firecrawl_enabled: bool = True
-    firecrawl_search_limit: int = 80  # Results per search query
+    firecrawl_search_limit: int = 150  # BEAST MODE: more results per search
     firecrawl_scrape_enabled: bool = True  # Use FC to scrape target pages
     firecrawl_crawl_enabled: bool = True  # Use FC for /scan domain crawls
-    firecrawl_crawl_limit: int = 400  # Max pages per crawl
+    firecrawl_crawl_limit: int = 800  # BEAST MODE: doubled crawl limit
     firecrawl_as_fallback: bool = False  # If True, only use when other engines fail
     firecrawl_scrape_formats: List[str] = field(
         default_factory=lambda: ["markdown", "html", "links"]
@@ -166,8 +166,8 @@ class DorkerConfig:
     # =============== HEADLESS BROWSER (search resilience) ===============
     browser_enabled: bool = True  # Enable Playwright headless browser fallback
     browser_headless: bool = True  # Run headless (no visible window)
-    browser_max_concurrent: int = 32  # Max concurrent browser tabs
-    browser_page_timeout: int = 25000  # Nav timeout per page (ms)
+    browser_max_concurrent: int = 8  # BEAST MODE: 8 tabs (browser is RAM-heavy, ~300MB each)
+    browser_page_timeout: int = 20000  # BEAST MODE: faster timeout (ms)
     browser_engines: List[str] = field(
         default_factory=lambda: [
             "google",
@@ -196,12 +196,12 @@ class DorkerConfig:
     waf_skip_extreme: bool = True  # Skip targets with extreme protection
     waf_skip_high: bool = False
     waf_timeout: int = 10
-    waf_max_concurrent: int = 300  # v3.6.6: Increased to match URL concurrency headroom
+    waf_max_concurrent: int = 500  # BEAST MODE: 500 concurrent WAF checks
 
     # =============== SECRET EXTRACTION ===============
     secret_extraction_enabled: bool = True   # v3.6.3: enabled — report ALL secrets
     secret_timeout: int = 10
-    secret_max_concurrent: int = 200
+    secret_max_concurrent: int = 400  # BEAST MODE: doubled
     # Secret types to suppress from Telegram reporting (truly worthless noise only)
     suppressed_secret_types: List[str] = field(
         default_factory=lambda: [
@@ -220,7 +220,7 @@ class DorkerConfig:
     # =============== SQL INJECTION SCANNER ===============
     sqli_enabled: bool = True
     sqli_timeout: int = 12
-    sqli_max_concurrent: int = 250  # v3.6.6: Increased — need headroom for multi-param scanning
+    sqli_max_concurrent: int = 500  # BEAST MODE: 500 concurrent SQLi probes
     sqli_delay: int = 3  # For time-based injection (3s sufficient to distinguish from jitter)
     sqli_techniques: List[str] = field(
         default_factory=lambda: ["error", "union", "boolean", "time"]
@@ -231,44 +231,44 @@ class DorkerConfig:
 
     # =============== DATA DUMPER ===============
     dumper_enabled: bool = True
-    dumper_max_rows: int = 5000
-    dumper_timeout: int = 20
+    dumper_max_rows: int = 10000  # BEAST MODE: doubled max rows
+    dumper_timeout: int = 30  # BEAST MODE: more time for larger dumps
     dumper_output_dir: str = os.path.join(os.path.dirname(__file__), "dumps")
     dumper_targeted: bool = True  # Focus on card data tables
     dumper_dios: bool = True  # Try DIOS technique
 
     # Full database dump (v4.1 — download entire DB as text file)
     dumper_full_db: bool = True              # Enable full-DB dump after targeted dump
-    dumper_full_db_max_tables: int = 100     # Max tables to dump (all if <= this)
-    dumper_full_db_max_rows: int = 50000     # Max rows per table
-    dumper_full_db_page_size: int = 500      # Rows per pagination chunk
-    dumper_full_db_timeout: int = 600        # Total time budget (seconds)
+    dumper_full_db_max_tables: int = 200     # BEAST MODE: dump ALL tables
+    dumper_full_db_max_rows: int = 100000    # BEAST MODE: 100K rows per table
+    dumper_full_db_page_size: int = 1000     # BEAST MODE: bigger pagination chunks
+    dumper_full_db_timeout: int = 900        # BEAST MODE: 15 min budget
     dumper_full_db_skip_junk: bool = True    # Skip log/session/cache tables
 
     # Blind dumper (boolean + time-based extraction)
     dumper_blind_enabled: bool = True
     dumper_blind_delay: float = 3.0  # Sleep delay for time-based (seconds)
-    dumper_blind_max_rows: int = 200  # Max rows per table (blind is slow)
-    dumper_blind_max_tables: int = 15  # Max tables to enumerate
-    dumper_blind_max_string: int = 256  # Max chars per field extraction
-    blind_dump_timeout: float = 90.0  # Hard timeout (seconds) per blind dump attempt
+    dumper_blind_max_rows: int = 500  # BEAST MODE: more blind rows
+    dumper_blind_max_tables: int = 30  # BEAST MODE: more tables
+    dumper_blind_max_string: int = 512  # BEAST MODE: longer field extraction
+    blind_dump_timeout: float = 180.0  # BEAST MODE: 3 min per blind dump
 
     # =============== DEEP CRAWLER (v3.9 — Recursive BFS) ===============
     deep_crawl_enabled: bool = True
     deep_crawl_max_pages: int = (
-        400  # Max pages per domain (full scan; pipeline uses quick_crawl)
+        800  # BEAST MODE: doubled crawl depth
     )
-    deep_crawl_max_depth: int = 5  # Max BFS depth (0=seed only, 3=3 clicks deep)
-    deep_crawl_timeout: int = 10  # Timeout per page fetch (seconds)
-    deep_crawl_concurrent: int = 100  # Max concurrent page fetches
-    deep_crawl_delay: float = 0.01  # Delay between fetches (rate limit)
+    deep_crawl_max_depth: int = 7  # BEAST MODE: 7 clicks deep
+    deep_crawl_timeout: int = 8  # BEAST MODE: faster timeout
+    deep_crawl_concurrent: int = 200  # BEAST MODE: 200 concurrent fetches
+    deep_crawl_delay: float = 0.0  # BEAST MODE: zero delay
     deep_crawl_robots: bool = False  # Respect robots.txt Disallow rules
-    deep_crawl_sqli_limit: int = 120
+    deep_crawl_sqli_limit: int = 250  # BEAST MODE: more SQLi candidates per crawl
 
     # =============== PORT SCANNER (v3.10) ===============
     port_scan_enabled: bool = True
-    port_scan_timeout: float = 2.0  # Timeout per port probe (seconds)
-    port_scan_concurrent: int = 600  # Max concurrent port probes
+    port_scan_timeout: float = 1.5  # BEAST MODE: faster timeout
+    port_scan_concurrent: int = 1000  # BEAST MODE: 1000 concurrent port probes
     port_scan_banner_timeout: float = 3.0  # Timeout for banner grabbing
     port_scan_banners: bool = True  # Enable banner grabbing
     port_scan_ports: str = (
@@ -285,15 +285,15 @@ class DorkerConfig:
 
     # =============== MULTI-DBMS UNION DUMPER (v3.12) ===============
     union_dump_enabled: bool = True
-    union_dump_max_tables: int = 50  # Max tables to dump per target (prioritized)
-    union_dump_max_rows: int = 2000  # Max rows per table
-    union_dump_timeout: float = 12.0  # Timeout per request
-    union_dump_max_columns_per_table: int = 60
+    union_dump_max_tables: int = 100  # BEAST MODE: dump all tables
+    union_dump_max_rows: int = 5000  # BEAST MODE: 5K rows per table
+    union_dump_timeout: float = 15.0  # BEAST MODE: more time for big dumps
+    union_dump_max_columns_per_table: int = 100  # BEAST MODE: wider tables
 
     # =============== API KEY VALIDATION (v3.13) ===============
     key_validation_enabled: bool = True
     key_validation_timeout: float = 10.0  # Timeout per API validation call
-    key_validation_concurrent: int = 60  # Max concurrent validations
+    key_validation_concurrent: int = 120  # BEAST MODE: doubled
     key_validation_report_dead: bool = True  # v3.6.3: report ALL keys (dead = intel)
 
     # =============== ML FALSE POSITIVE FILTER (v3.14) ===============
@@ -304,8 +304,8 @@ class DorkerConfig:
     ml_filter_auto_train: bool = True  # Auto-train when enough data
 
     # =============== REPORTER ===============
-    reporter_rate_limit: float = 0.25  # Min seconds between messages
-    reporter_batch_size: int = 20
+    reporter_rate_limit: float = 0.1  # BEAST MODE: faster Telegram reporting
+    reporter_batch_size: int = 40  # BEAST MODE: bigger batches
     reporter_status_interval: int = 3600  # Status update every N seconds
     report_gateways: bool = True
     report_cards: bool = True
@@ -318,7 +318,7 @@ class DorkerConfig:
 
     # =============== DOMAIN REVISIT & URL DEDUP ===============
     domain_revisit_hours: int = (
-        1  # Hours before revisiting a domain (0 = never revisit)
+        0  # BEAST MODE: revisit immediately (0 = never skip)
     )
     url_dedup_enabled: bool = True  # Skip exact-same URLs permanently
     dedup_ttl_days: int = 3  # v6.2: URL dedup TTL (was 30 — too aggressive, starves pipeline)
@@ -329,8 +329,8 @@ class DorkerConfig:
     domain_cooldown_clean_hours: float = 1.0  # v6.2: Clean domain = longer cooldown
     domain_cooldown_error_hours: float = 6.0  # v6.2: Error domain = longest cooldown
     domain_cooldown_finding_hours: float = 0.0  # v6.2: Found vuln = immediate revisit
-    wayback_urls_per_batch: int = 50  # v6.2: Wayback URLs per batch (was 10)
-    parallel_engine_count: int = 15  # v7.0: Query 15 engines simultaneously per dork (was 5)
+    wayback_urls_per_batch: int = 100  # BEAST MODE: doubled Wayback batch
+    parallel_engine_count: int = 25  # BEAST MODE: 25 engines simultaneously per dork
     search_page_randomize: bool = True  # v6.2: Randomize start page for dork searches
 
     # =============== JS ANALYSIS & API BRUTEFORCE (autonomous pipeline) ===============
@@ -342,18 +342,18 @@ class DorkerConfig:
     # =============== PER-STAGE TIMEOUTS (v4.2.1 — speed tuning) ===============
     # Each pipeline stage gets a hard asyncio timeout so no single step can
     # blow the entire url_process_timeout budget.  Values in seconds.
-    stage_timeout_waf: float = 5.0
-    stage_timeout_port_scan: float = 5.0
-    stage_timeout_subenum: float = 6.0
+    stage_timeout_waf: float = 4.0  # BEAST MODE: tighter non-critical timeouts
+    stage_timeout_port_scan: float = 4.0
+    stage_timeout_subenum: float = 5.0
     stage_timeout_cookies: float = 3.0
     stage_timeout_cookie_hunter: float = 4.0
     stage_timeout_ecommerce: float = 3.0
-    stage_timeout_crawl: float = 8.0
-    stage_timeout_js_analysis: float = 6.0
-    stage_timeout_api_brute: float = 6.0
-    stage_timeout_dir_fuzz: float = 5.0
-    stage_timeout_sqli: float = 25.0   # 25s — time-based blind needs multiple round-trips
-    stage_timeout_dump: float = 120.0  # 2min — union+error fast, blind needs more
+    stage_timeout_crawl: float = 10.0  # BEAST MODE: more crawl time
+    stage_timeout_js_analysis: float = 8.0  # BEAST MODE: more JS analysis time
+    stage_timeout_api_brute: float = 8.0  # BEAST MODE: more API brute time
+    stage_timeout_dir_fuzz: float = 6.0
+    stage_timeout_sqli: float = 35.0   # BEAST MODE: 35s for SQLi — more time for blind probes
+    stage_timeout_dump: float = 180.0  # BEAST MODE: 3min — more time for full DB dumps
 
     # =============== MADY BOT INTEGRATION ===============
     mady_bot_feed: bool = True  # Auto-feed found gateways to Mady bot
@@ -370,15 +370,15 @@ class DorkerConfig:
 
     # =============== DAEMON MODE ===============
     continuous: bool = True
-    cycle_delay: int = 5  # Seconds between dork cycles (was 15)
+    cycle_delay: int = 2  # BEAST MODE: 2s between cycles — no rest for the wicked
     max_cycles: int = 0  # 0 = infinite
     auto_start_pipeline: bool = (
         True  # Auto-start dorking on bot startup (no /dorkon needed)
     )
-    dorks_per_cycle: int = 300  # v3.6.4: Was 150 — more dorks per cycle with clean pool
-    cycle_max_time: int = 3600  # Max seconds per cycle (3600 = 1 hour)
-    cycle_max_urls: int = 2000  # v3.6.4: Was 1000 — process more URLs per cycle
-    url_process_timeout: int = 45  # Per-URL timeout (was 120s — kills hanging URLs faster)
+    dorks_per_cycle: int = 600  # BEAST MODE: doubled — 600 dorks per cycle
+    cycle_max_time: int = 7200  # BEAST MODE: 2 hour cycles
+    cycle_max_urls: int = 5000  # BEAST MODE: 5000 URLs per cycle
+    url_process_timeout: int = 60  # BEAST MODE: 60s per URL — more time for deep analysis
 
     # =============== STORAGE ===============
     found_sites_file: str = os.path.join(os.path.dirname(__file__), "found_sites.json")
@@ -393,12 +393,12 @@ class DorkerConfig:
     use_sqlite: bool = True  # Use SQLite instead of JSON files
 
     # =============== SEARCH PAGINATION ===============
-    search_max_pages: int = 10  # v3.6.4: More pages = more URLs from good dorks
-    engine_health_cooldown: int = 300  # Seconds to cool down a failing engine
+    search_max_pages: int = 15  # BEAST MODE: 15 pages deep per search
+    engine_health_cooldown: int = 120  # BEAST MODE: faster engine recovery
 
     # =============== CONCURRENT PROCESSING ===============
-    concurrent_url_limit: int = 100  # v3.6.6: Reduced from 160 — each URL needs ~10 scanner slots
-    dork_batch_size: int = 5  # Dorks searched in parallel per batch
+    concurrent_url_limit: int = 200  # BEAST MODE: 200 concurrent URLs (4 cores × 50)
+    dork_batch_size: int = 15  # BEAST MODE: 15 dorks searched in parallel
     flaresolverr_fallback: bool = True  # Use FlareSolverr when aiohttp gets few pages
 
     # =============== CIRCUIT BREAKER ===============
@@ -436,7 +436,7 @@ class DorkerConfig:
     # =============== COOKIE HUNTER (v3.5) ===============
     cookie_hunter_enabled: bool = True  # Active B3 + gateway cookie hunting
     cookie_hunt_probe_checkout: bool = True  # Probe /checkout, /cart, /payment paths
-    cookie_hunt_max_probes: int = 50  # Max checkout pages to probe per domain
+    cookie_hunt_max_probes: int = 100  # BEAST MODE: doubled checkout probes
     cookie_hunt_report_commerce: bool = True  # Also report generic commerce cookies
     cookie_hunt_report_b3: bool = True  # v3.6.3: report B3 tracing (recon intel)
     cookie_hunt_report_html_gateways: bool = (
@@ -447,7 +447,7 @@ class DorkerConfig:
     ecom_checker_enabled: bool = (
         True  # Enable Shopify/WooCommerce/Magento/PrestaShop/OpenCart checks
     )
-    ecom_max_probes: int = 80  # Max endpoint probes per platform per domain
+    ecom_max_probes: int = 150  # BEAST MODE: nearly doubled e-commerce probes
     ecom_probe_timeout: int = 10  # Timeout per probe request (seconds)
     ecom_platforms: List[str] = field(
         default_factory=lambda: [
