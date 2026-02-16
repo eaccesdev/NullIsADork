@@ -8549,20 +8549,50 @@ async def cmd_checkkey(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     args = context.args
     if not args:
-        types_list = ", ".join(sorted(p.key_validator._validators.keys()))
+        # Build categorized list of supported types
+        validators = sorted(p.key_validator._validators.keys())
+        gateway_types = [t for t in validators if any(g in t for g in (
+            "stripe", "braintree", "paypal", "square", "razorpay",
+            "checkout", "adyen", "flutterwave", "shopify",
+        ))]
+        cloud_types = [t for t in validators if any(g in t for g in (
+            "aws", "openai", "anthropic", "google",
+        ))]
+        comms_types = [t for t in validators if any(g in t for g in (
+            "twilio", "sendgrid", "mailgun", "slack", "telegram", "discord",
+        ))]
+        dev_types = [t for t in validators if any(g in t for g in (
+            "github",
+        ))]
+        # Anything not categorized
+        categorized = set(gateway_types + cloud_types + comms_types + dev_types)
+        other_types = [t for t in validators if t not in categorized]
+
+        sections = []
+        if gateway_types:
+            sections.append(f"💳 <b>Payment Gateways:</b>\n<code>{', '.join(gateway_types)}</code>")
+        if cloud_types:
+            sections.append(f"☁️ <b>Cloud / AI:</b>\n<code>{', '.join(cloud_types)}</code>")
+        if comms_types:
+            sections.append(f"📡 <b>Communications:</b>\n<code>{', '.join(comms_types)}</code>")
+        if dev_types:
+            sections.append(f"🛠 <b>Developer:</b>\n<code>{', '.join(dev_types)}</code>")
+        if other_types:
+            sections.append(f"🔑 <b>Other:</b>\n<code>{', '.join(other_types)}</code>")
+
+        types_text = "\n\n".join(sections)
         await update.message.reply_text(
-            "🔑 <b>Manual Key Validator</b>\n\n"
+            f"🔑 <b>Manual Key Validator</b> ({len(validators)} types)\n\n"
             "<b>Usage:</b>\n"
             "<code>/checkkey &lt;key&gt;</code> — auto-detect type\n"
             "<code>/checkkey &lt;type&gt; &lt;key&gt;</code> — force type\n\n"
-            f"<b>Supported types:</b>\n<code>{types_list}</code>\n\n"
+            f"{types_text}\n\n"
             "<b>Examples:</b>\n"
             "<code>/checkkey sk_live_abc123...</code>\n"
             "<code>/checkkey rzp_live_abc123...</code>\n"
-            "<code>/checkkey pk_live_abc123...</code>\n"
-            "<code>/checkkey sq0atp-abc123...</code>\n"
-            "<code>/checkkey sk-proj-abc123...</code>\n"
-            "<code>/checkkey AKIA1234567890ABCDEF</code>\n"
+            "<code>/checkkey production_xxxx_xxxx</code>\n"
+            "<code>/checkkey FLWSECK-abc123-X</code>\n"
+            "<code>/checkkey pk_sbox_abc123...</code>\n"
             "<code>/checkkey stripe_sk sk_live_abc123...</code>",
             parse_mode="HTML",
         )
@@ -8624,7 +8654,7 @@ async def cmd_checkkey(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    display = key_value[:12] + "..." + key_value[-4:] if len(key_value) > 20 else key_value
+    display = result.key_value
     await update.message.reply_text(
         f"🔍 Checking <b>{key_type}</b>: <code>{display}</code>...",
         parse_mode="HTML",
@@ -8659,7 +8689,7 @@ async def cmd_checkkey(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text(
                 f"❌ <b>DEAD KEY</b>\n\n"
                 f"<b>Type:</b> {key_type}\n"
-                f"<b>Key:</b> <code>{display}</code>\n"
+                f"<b>Key:</b> <code>{key_value}</code>\n"
                 f"<b>Reason:</b> {err}",
                 parse_mode="HTML",
             )

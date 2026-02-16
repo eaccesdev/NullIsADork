@@ -127,6 +127,10 @@ KEY_PATTERNS: Dict[str, re.Pattern] = {
     "anthropic_key":    re.compile(r'sk-ant-[A-Za-z0-9_-]{40,}'),
     "shopify_token":    re.compile(r'shpat_[a-fA-F0-9]{32}'),
     "braintree_token":  re.compile(r'(?:sandbox|production)_[a-z0-9]{8}_[a-z0-9]{16,32}'),
+    "checkout_pk":      re.compile(r'pk_(?:sbox_|test_|live_)[a-zA-Z0-9]{20,80}'),
+    "checkout_sk":      re.compile(r'sk_(?:sbox_|test_|live_)[a-zA-Z0-9]{20,80}'),
+    "flutterwave_sk":   re.compile(r'FLWSECK-[a-f0-9]{32}-X'),
+    "flutterwave_pk":   re.compile(r'FLWPUBK-[a-f0-9]{32}-X'),
 }
 
 
@@ -216,6 +220,14 @@ class KeyValidator:
             "anthropic_key": self._validate_anthropic,
             "shopify_token": self._validate_shopify,
             "braintree_token": self._validate_braintree,
+            "adyen_key":     self._validate_adyen,
+            "adyen_client":  self._validate_adyen,
+            "checkout_pk":   self._validate_checkout,
+            "checkout_sk":   self._validate_checkout,
+            "flutterwave_sk": self._validate_flutterwave,
+            "flutterwave_pk": self._validate_flutterwave,
+            "square_app":    self._validate_square,
+            "paypal_secret": self._validate_paypal,
         }
 
     # ─────────────────────────────────────────────
@@ -1178,6 +1190,196 @@ class KeyValidator:
                         result.confidence = 0.8
                         result.error = errors[0].get("message", "GraphQL error")[:200]
                 elif resp.status in (401, 403):
+                    result.is_live = False
+                    result.confidence = 1.0
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]
+
+    async def _validate_adyen(
+        self, result: KeyValidation, extra: Dict
+    ):
+        """
+        Validate Adyen API key or client key.
+
+        API keys: tested against /v70/paymentMethods (needs merchant account).
+        Client keys (test_*/live_*): tested against the checkout session endpoint.
+        """
+        session = await self._get_session()
+        key = result.key_full
+
+        # Client keys (test_XXX / live_XXX) — validate via JS init endpoint
+        if key.startswith(("test_", "live_")):
+            env = "test" if key.startswith("test_") else "live"
+            url = f"https://checkoutshopper-{env}.adyen.com/checkoutshopper/v1/analytics/log?clientKey={key}"
+            try:
+                async with session.post(
+                    url, json={"events": []},
+                    timeout=aiohttp.ClientTimeout(total=self.timeout),
+                ) as resp:
+                    if resp.status in (200, 204, 422):
+                        result.is_live = True
+                        result.confidence = 0.9
+                        result.account_info["environment"] = env
+                        result.account_info["gateway"] = "adyen"
+                    elif resp.status in (401, 403):
+                        result.is_live = False
+                        result.confidence = 1.0
+                    else:
+                        result.error = f"HTTP {resp.status}"
+            except Exception as e:
+                result.error = str(e)[:200]
+            return
+
+        # Full API keys — test against paymentMethods
+        headers = {
+            "X-API-key": key,
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "merchantAccount": extra.get("merchant", "UNKNOWN"),
+            "countryCode": "US",
+            "amount": {"value": 100, "currency": "USD"},
+        }
+        try:
+            async with session.post(
+                "https://checkout-test.adyen.com/v70/paymentMethods",
+                json=payload, headers=headers,
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    methods = data.get("paymentMethods", [])
+                    result.is_live = True
+                    result.confidence = 1.0
+                    result.account_info["payment_methods"] = str(len(methods))
+                    result.account_info["gateway"] = "adyen"
+                elif resp.status == 403:
+                    # 403 with a valid key format but wrong merchant account
+                    text = await resp.text()
+                    if "merchant" in text.lower() or "account" in text.lower():
+                        result.is_live = True
+                        result.confidence = 0.7
+                        result.account_info["note"] = "Key valid, merchant account unknown"
+                        result.account_info["gateway"] = "adyen"
+                    else:
+                        result.is_live = False
+                        result.confidence = 0.9
+                elif resp.status == 401:
+                    result.is_live = False
+                    result.confidence = 1.0
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]
+
+    async def _validate_checkout(
+        self, result: KeyValidation, extra: Dict
+    ):
+        """
+        Validate Checkout.com pk_*/sk_* keys.
+
+        PK keys: validate via instruments endpoint.
+        SK keys: validate via payment-methods endpoint.
+        """
+        session = await self._get_session()
+        key = result.key_full
+
+        # Determine if sandbox or live
+        if "_sbox_" in key or "_test_" in key:
+            base = "https://api.sandbox.checkout.com"
+        else:
+            base = "https://api.checkout.com"
+
+        if key.startswith("sk_"):
+            # Secret key — try to list event types (read-only)
+            headers = {"Authorization": f"Bearer {key}"}
+            try:
+                async with session.get(
+                    f"{base}/event-types",
+                    headers=headers,
+                    timeout=aiohttp.ClientTimeout(total=self.timeout),
+                ) as resp:
+                    if resp.status == 200:
+                        result.is_live = True
+                        result.confidence = 1.0
+                        result.account_info["gateway"] = "checkout.com"
+                        result.account_info["key_type"] = "secret"
+                    elif resp.status == 401:
+                        result.is_live = False
+                        result.confidence = 1.0
+                    else:
+                        result.error = f"HTTP {resp.status}"
+            except Exception as e:
+                result.error = str(e)[:200]
+        else:
+            # Public key — try to request a payment session
+            headers = {
+                "Authorization": f"Bearer {key}",
+                "Content-Type": "application/json",
+            }
+            payload = {
+                "source": {"type": "token", "token": "tok_test"},
+                "amount": 100,
+                "currency": "USD",
+            }
+            try:
+                async with session.post(
+                    f"{base}/tokens",
+                    json={"type": "card", "number": "4242424242424242",
+                          "expiry_month": 12, "expiry_year": 2030, "cvv": "100"},
+                    headers=headers,
+                    timeout=aiohttp.ClientTimeout(total=self.timeout),
+                ) as resp:
+                    if resp.status in (200, 201):
+                        result.is_live = True
+                        result.confidence = 1.0
+                        result.account_info["gateway"] = "checkout.com"
+                        result.account_info["key_type"] = "public"
+                    elif resp.status in (401, 403):
+                        result.is_live = False
+                        result.confidence = 1.0
+                    elif resp.status == 422:
+                        # Key accepted but payload invalid — key is valid
+                        result.is_live = True
+                        result.confidence = 0.9
+                        result.account_info["gateway"] = "checkout.com"
+                        result.account_info["key_type"] = "public"
+                    else:
+                        result.error = f"HTTP {resp.status}"
+            except Exception as e:
+                result.error = str(e)[:200]
+
+    async def _validate_flutterwave(
+        self, result: KeyValidation, extra: Dict
+    ):
+        """
+        Validate Flutterwave secret/public key.
+
+        FLWSECK keys: test against /v3/transactions (needs auth).
+        FLWPUBK keys: test against /v3/charges?type=bank_transfer.
+        """
+        session = await self._get_session()
+        key = result.key_full
+        headers = {"Authorization": f"Bearer {key}"}
+
+        # Both FLWSECK and FLWPUBK can hit the transactions endpoint
+        try:
+            async with session.get(
+                "https://api.flutterwave.com/v3/transactions?page=1&limit=1",
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    result.is_live = True
+                    result.confidence = 1.0
+                    result.account_info["gateway"] = "flutterwave"
+                    result.account_info["status"] = data.get("status", "")
+                    meta = data.get("meta", {}).get("page_info", {})
+                    result.account_info["total_records"] = str(meta.get("total_records", "0"))
+                elif resp.status == 401:
                     result.is_live = False
                     result.confidence = 1.0
                 else:
