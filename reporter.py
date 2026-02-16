@@ -701,7 +701,7 @@ class TelegramReporter:
         minutes = int((uptime.total_seconds() % 3600) // 60)
         
         text = (
-            f"📊 <b>MadyDorker v4.0.0 STATUS</b> 📊\n"
+            f"📊 <b>MadyDorker v5.0 STATUS</b> 📊\n"
             f"\n"
             f"⏱ <b>Uptime:</b> {hours}h {minutes}m\n"
             f"🔍 <b>URLs Scanned:</b> {self.stats.urls_scanned}\n"
@@ -732,10 +732,82 @@ class TelegramReporter:
         
         await self._send_message(text)
 
+
+    async def report_live_dashboard(self, db=None, error_summary: str = "", domain_count: int = 0):
+        """v5.0: Enhanced Telegram live dashboard with per-type breakdowns and dork stats."""
+        uptime = datetime.now() - datetime.fromisoformat(self.stats.start_time)
+        hours = int(uptime.total_seconds() // 3600)
+        minutes = int((uptime.total_seconds() % 3600) // 60)
+        secs = int(uptime.total_seconds() % 60)
+        
+        # Rate calculations
+        total_secs = max(uptime.total_seconds(), 1)
+        urls_per_hour = (self.stats.urls_scanned / total_secs) * 3600
+        dorks_per_hour = (self.stats.dorks_processed / total_secs) * 3600
+        
+        text = (
+            f"\U0001f4ca <b>MadyDorker v5.0 DASHBOARD</b> \U0001f4ca\n"
+            f"\n"
+            f"\u23f1 <b>Uptime:</b> {hours}h {minutes}m {secs}s\n"
+            f"\U0001f310 <b>Domains:</b> {domain_count}\n"
+            f"\U0001f50d <b>URLs Scanned:</b> {self.stats.urls_scanned} ({urls_per_hour:.0f}/hr)\n"
+            f"\U0001f3af <b>Dorks:</b> {self.stats.dorks_processed} ({dorks_per_hour:.0f}/hr)\n"
+            f"\n"
+            f"\u2501\u2501\u2501 <b>FINDINGS</b> \u2501\u2501\u2501\n"
+            f"  \U0001f513 SQLi: {self.stats.sqli_vulns_found}\n"
+            f"  \U0001f4b3 Cards: {self.stats.card_data_found}\n"
+            f"  \U0001f510 Secrets: {self.stats.secrets_found}\n"
+            f"  \U0001f511 Gateways: {self.stats.gateways_found}\n"
+            f"  \U0001f4e6 Dumps: {self.stats.data_dumps}\n"
+        )
+        
+        # Add cookie stats
+        total_cookies = self.stats.b3_cookies_found + self.stats.gateway_cookies_found + self.stats.commerce_cookies_found
+        if total_cookies:
+            text += (
+                f"\n\u2501\u2501\u2501 <b>COOKIES</b> \u2501\u2501\u2501\n"
+                f"  \U0001f535 B3: {self.stats.b3_cookies_found}\n"
+                f"  \U0001f3e6 Gateway: {self.stats.gateway_cookies_found}\n"
+                f"  \U0001f6d2 Commerce: {self.stats.commerce_cookies_found}\n"
+            )
+        
+        # Add dork scoring stats if DB available
+        if db:
+            try:
+                dork_stats = db.get_dork_stats()
+                if dork_stats:
+                    text += (
+                        f"\n\u2501\u2501\u2501 <b>DORK SCORING</b> \u2501\u2501\u2501\n"
+                        f"  Total dorks: {dork_stats.get('total', 0)}\n"
+                        f"  Total hits: {dork_stats.get('total_hits', 0)}\n"
+                        f"  Vulns found: {dork_stats.get('total_vulns', 0)}\n"
+                        f"  Cards found: {dork_stats.get('total_cards', 0)}\n"
+                        f"  Secrets found: {dork_stats.get('total_secrets', 0)}\n"
+                    )
+            except Exception:
+                pass
+            
+            try:
+                finding_stats = db.get_finding_stats()
+                if finding_stats:
+                    text += f"\n\u2501\u2501\u2501 <b>DEDUP STATS</b> \u2501\u2501\u2501\n"
+                    for ftype, counts in list(finding_stats.items())[:8]:
+                        text += f"  {ftype}: {counts['unique']} unique ({counts['total']} total)\n"
+            except Exception:
+                pass
+        
+        if error_summary:
+            text += f"\n\u26a0\ufe0f {error_summary}"
+        
+        text += f"\n\n\U0001f4e8 Messages: {self.stats.messages_sent} | \u274c Errors: {self.stats.errors}"
+        text += f"\n#dashboard #{datetime.now().strftime('%Y%m%d')}"
+        
+        await self._send_message(text)
+
     async def report_startup(self, config_info: Dict = None):
         """Send startup notification."""
         text = (
-            f"🚀 <b>MadyDorker v3.0 STARTED</b> 🚀\n"
+            f"🚀 <b>MadyDorker v5.0 STARTED</b> 🚀\n"
             f"\n"
             f"<b>Pipeline:</b> Dorker → Scanner → Exploiter → Dumper → Reporter\n"
             f"<b>Time:</b> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"

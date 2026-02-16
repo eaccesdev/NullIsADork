@@ -913,3 +913,142 @@ class ProxyManager:
     def get_country_breakdown(self) -> Dict[str, int]:
         """Get proxy count by country."""
         return self.pool.get_country_breakdown()
+
+
+# ═══════════════ TLS FINGERPRINT ROTATION (v5.0) ═══════════════
+
+import ssl
+import random as _random
+
+# JA3-like fingerprint profiles — different TLS configurations to avoid
+# fingerprint-based blocking. Each profile mimics a different browser/client.
+_TLS_PROFILES = [
+    {
+        "name": "chrome_120",
+        "ciphers": "TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384",
+        "min_version": ssl.TLSVersion.TLSv1_2,
+        "options": ssl.OP_NO_SSLv2 | ssl.OP_NO_SSLv3 | ssl.OP_NO_TLSv1 | ssl.OP_NO_TLSv1_1,
+    },
+    {
+        "name": "firefox_121",
+        "ciphers": "TLS_AES_128_GCM_SHA256:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_256_GCM_SHA384:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384",
+        "min_version": ssl.TLSVersion.TLSv1_2,
+        "options": ssl.OP_NO_SSLv2 | ssl.OP_NO_SSLv3 | ssl.OP_NO_TLSv1 | ssl.OP_NO_TLSv1_1,
+    },
+    {
+        "name": "safari_17",
+        "ciphers": "TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-AES128-GCM-SHA256",
+        "min_version": ssl.TLSVersion.TLSv1_2,
+        "options": ssl.OP_NO_SSLv2 | ssl.OP_NO_SSLv3 | ssl.OP_NO_TLSv1 | ssl.OP_NO_TLSv1_1,
+    },
+    {
+        "name": "edge_120",
+        "ciphers": "TLS_AES_256_GCM_SHA384:TLS_AES_128_GCM_SHA256:TLS_CHACHA20_POLY1305_SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305",
+        "min_version": ssl.TLSVersion.TLSv1_2,
+        "options": ssl.OP_NO_SSLv2 | ssl.OP_NO_SSLv3 | ssl.OP_NO_TLSv1 | ssl.OP_NO_TLSv1_1,
+    },
+]
+
+
+def create_ssl_context(profile_name: str = None) -> ssl.SSLContext:
+    """Create an SSL context with a specific TLS fingerprint profile.
+    
+    If profile_name is None, a random profile is selected (fingerprint rotation).
+    """
+    if profile_name:
+        profile = next((p for p in _TLS_PROFILES if p["name"] == profile_name), None)
+    else:
+        profile = _random.choice(_TLS_PROFILES)
+    
+    if not profile:
+        profile = _TLS_PROFILES[0]
+    
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.minimum_version = profile["min_version"]
+    ctx.options |= profile["options"]
+    try:
+        ctx.set_ciphers(profile["ciphers"])
+    except ssl.SSLError:
+        pass  # Fall back to default ciphers if these aren't available
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    return ctx
+
+
+# ═══════════════ SESSION FACTORY (v5.0) ═══════════════
+
+_USER_AGENTS = [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_2) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Safari/605.1.15",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_2) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36",
+]
+
+_ACCEPT_LANGUAGES = [
+    "en-US,en;q=0.9",
+    "en-GB,en;q=0.9",
+    "en-US,en;q=0.9,fr;q=0.8",
+    "en-US,en;q=0.9,de;q=0.8",
+    "en-US,en;q=0.9,es;q=0.8",
+    "en,en-US;q=0.9",
+]
+
+
+def create_aiohttp_session(
+    proxy_url: str = None,
+    timeout: int = 30,
+    rotate_tls: bool = True,
+    cookie_jar: aiohttp.CookieJar = None,
+) -> aiohttp.ClientSession:
+    """v5.0 Session Factory — creates an aiohttp session with rotated
+    TLS fingerprint, random but consistent browser headers, and optional proxy.
+    
+    Each session gets a consistent browser identity (matching UA + TLS profile).
+    """
+    # Pick a browser identity
+    identity_idx = _random.randint(0, len(_USER_AGENTS) - 1)
+    ua = _USER_AGENTS[identity_idx]
+    
+    # Match TLS profile to browser identity
+    profile_map = {0: "chrome_120", 1: "safari_17", 2: "firefox_121", 
+                   3: "chrome_120", 4: "edge_120", 5: "chrome_120",
+                   6: "firefox_121", 7: "chrome_120"}
+    tls_name = profile_map.get(identity_idx, "chrome_120")
+    
+    ssl_ctx = create_ssl_context(tls_name if rotate_tls else None)
+    
+    headers = {
+        "User-Agent": ua,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+        "Accept-Language": _random.choice(_ACCEPT_LANGUAGES),
+        "Accept-Encoding": "gzip, deflate, br",
+        "DNT": "1",
+        "Connection": "keep-alive",
+        "Upgrade-Insecure-Requests": "1",
+        "Sec-Fetch-Dest": "document",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Site": "none",
+        "Sec-Fetch-User": "?1",
+    }
+    
+    connector = aiohttp.TCPConnector(
+        ssl=ssl_ctx,
+        limit=100,
+        limit_per_host=10,
+        ttl_dns_cache=300,
+        enable_cleanup_closed=True,
+    )
+    
+    jar = cookie_jar or aiohttp.CookieJar(unsafe=True)
+    
+    return aiohttp.ClientSession(
+        connector=connector,
+        timeout=aiohttp.ClientTimeout(total=timeout, connect=10),
+        headers=headers,
+        cookie_jar=jar,
+        trust_env=False,
+    )

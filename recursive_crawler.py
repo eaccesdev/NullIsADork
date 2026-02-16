@@ -833,6 +833,168 @@ class RecursiveCrawler:
 #   CONVENIENCE: Generate seed URLs from known patterns
 # ═══════════════════════════════════════════════════════════════
 
+
+    # ─────────────────────────────────────────────
+    #   SPA / JS-Rendered Crawling (v5.0)
+    # ─────────────────────────────────────────────
+
+    async def spa_crawl(
+        self,
+        seed_url: str,
+        session: Optional[aiohttp.ClientSession] = None,
+        page_callback: Optional[Callable] = None,
+    ) -> CrawlResult:
+        """Crawl an SPA/JS-rendered site using headless browser.
+        
+        Falls back to regular crawl() if Playwright/browser is not available.
+        Uses BrowserManager to render pages and extract dynamically-generated links,
+        API calls, and form submissions.
+        """
+        try:
+            from browser_engine import BrowserManager
+        except ImportError:
+            logger.warning("[SPA] BrowserManager not available, falling back to regular crawl")
+            return await self.crawl(seed_url, session, page_callback=page_callback)
+        
+        parsed = urlparse(seed_url)
+        domain = parsed.netloc
+        base_url = f"{parsed.scheme}://{parsed.netloc}"
+        
+        result = CrawlResult(domain=domain, seed_url=seed_url)
+        self._seen.clear()
+        self._counter = 0
+        
+        bm = BrowserManager(headless=True, timeout=self.page_timeout * 1000)
+        try:
+            await bm.start()
+            if not bm.available:
+                logger.warning("[SPA] Browser not available, falling back to regular crawl")
+                return await self.crawl(seed_url, session, page_callback=page_callback)
+        except Exception as e:
+            logger.warning(f"[SPA] Browser start failed: {e}, falling back to regular crawl")
+            return await self.crawl(seed_url, session, page_callback=page_callback)
+        
+        queue = [seed_url]
+        depth = 0
+        
+        try:
+            while queue and depth < self.max_depth and len(result.urls) < self.max_pages:
+                next_queue = []
+                for url in queue[:20]:  # Limit batch size for browser
+                    if url in self._seen:
+                        continue
+                    self._seen.add(url)
+                    
+                    try:
+                        page = await bm.browser.new_page()
+                        try:
+                            await page.goto(url, wait_until="networkidle", timeout=self.page_timeout * 1000)
+                            await asyncio.sleep(1)  # Extra wait for JS rendering
+                            
+                            # Get rendered HTML
+                            html = await page.content()
+                            final_url = page.url
+                            
+                            # Extract URLs from rendered DOM
+                            links = await page.evaluate("""() => {
+                                const links = new Set();
+                                document.querySelectorAll('a[href]').forEach(a => {
+                                    try { links.add(new URL(a.href, window.location.href).href); } catch(e) {}
+                                });
+                                document.querySelectorAll('[data-href], [data-url], [data-link]').forEach(el => {
+                                    for (const attr of ['data-href', 'data-url', 'data-link']) {
+                                        const val = el.getAttribute(attr);
+                                        if (val) {
+                                            try { links.add(new URL(val, window.location.href).href); } catch(e) {}
+                                        }
+                                    }
+                                });
+                                return [...links];
+                            }""")
+                            
+                            # Extract forms
+                            forms = await page.evaluate("""() => {
+                                return [...document.querySelectorAll('form')].map(f => ({
+                                    action: f.action || window.location.href,
+                                    method: (f.method || 'GET').toUpperCase(),
+                                    inputs: [...f.querySelectorAll('input, textarea, select')].map(i => ({
+                                        name: i.name || i.id || '',
+                                        type: i.type || 'text',
+                                        value: i.value || ''
+                                    })).filter(i => i.name)
+                                }));
+                            }""")
+                            
+                            # Extract API calls from network intercepts (performance entries)
+                            api_urls = await page.evaluate("""() => {
+                                return performance.getEntriesByType('resource')
+                                    .filter(e => e.initiatorType === 'xmlhttprequest' || e.initiatorType === 'fetch')
+                                    .map(e => e.name);
+                            }""")
+                            
+                            # Extract script URLs
+                            scripts = await page.evaluate("""() => {
+                                return [...document.querySelectorAll('script[src]')].map(s => s.src);
+                            }""")
+                            
+                            # Process extracted data
+                            result.urls.append(url)
+                            
+                            for link in links:
+                                lp = urlparse(link)
+                                if lp.netloc == domain and link not in self._seen:
+                                    norm = _normalize(link)
+                                    if norm and norm not in self._seen:
+                                        next_queue.append(norm)
+                            
+                            for form in forms:
+                                fi = FormInfo(
+                                    action=form.get("action", url),
+                                    method=form.get("method", "GET"),
+                                    inputs={i["name"]: i.get("value", "") for i in form.get("inputs", [])},
+                                    page_url=url,
+                                )
+                                result.forms.append(fi)
+                            
+                            for api_url in api_urls:
+                                ap = urlparse(api_url)
+                                if ap.netloc == domain or ap.netloc == "":
+                                    result.urls.append(api_url)
+                            
+                            result.scripts.extend(scripts)
+                            
+                            # Parse HTML for additional links/cookies (reuse existing logic)
+                            soup_links, soup_forms, cookies = _extract_links_and_forms(html, url, url)
+                            for sl in soup_links:
+                                slp = urlparse(sl)
+                                if slp.netloc == domain and sl not in self._seen:
+                                    next_queue.append(sl)
+                            
+                            if page_callback:
+                                try:
+                                    await page_callback(url, html)
+                                except Exception:
+                                    pass
+                            
+                            result.pages_fetched += 1
+                            
+                        finally:
+                            await page.close()
+                    except Exception as e:
+                        logger.debug(f"[SPA] Error crawling {url}: {e}")
+                        result.errors += 1
+                
+                queue = list(set(next_queue))
+                depth += 1
+        finally:
+            await bm.stop()
+        
+        # Dedup
+        result.urls = list(set(result.urls))
+        result.scripts = list(set(result.scripts))
+        return result
+
+
 COMMON_SEEDS = [
     "/",
     "/sitemap.xml",

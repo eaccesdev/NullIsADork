@@ -3888,6 +3888,35 @@ class MultiSearch:
     })
 
     @staticmethod
+    def _query_has_operators(query: str) -> bool:
+        """v5.0: Check if a dork query uses search operators that require
+        engine support (inurl:, intitle:, filetype:, ext:, intext:, site:).
+        
+        Returns True if the query's meaning depends on these operators.
+        """
+        import re
+        # Count operator-dependent tokens vs total tokens
+        operator_pattern = re.compile(r'\b(?:inurl|intitle|intext|filetype|ext|allintitle|allinurl|allintext):', re.I)
+        matches = operator_pattern.findall(query)
+        if not matches:
+            return False
+        # If >50% of the meaningful content is operator-dependent, this dork NEEDS operators
+        stripped = operator_pattern.sub('', query)
+        stripped = re.sub(r'["\']', '', stripped).strip()
+        # If stripping operators removes most content, it's operator-heavy
+        if len(stripped) < len(query) * 0.4:
+            return True
+        return len(matches) >= 2  # 2+ operators = operator-heavy
+
+    @staticmethod
+    def _engine_supports_operators(engine_name: str) -> bool:
+        """v5.0: Check if an engine supports dork operators.
+        
+        Engines NOT in _NO_INURL_ENGINES support operators.
+        """
+        return engine_name not in MultiSearch._NO_INURL_ENGINES
+
+    @staticmethod
     def _sanitize_query_for_engine(query: str, engine_name: str) -> str:
         """Strip unsupported search operators for engines that don't handle them.
         
@@ -3982,8 +4011,16 @@ class MultiSearch:
             all_results = []
             engine_results = {}
             all_errored = True
+            
+            # v5.0: Pre-check if query is operator-heavy
+            _query_needs_operators = self._query_has_operators(query)
 
             for name in available:
+                # v5.0: Skip engines that can't handle operator-heavy dorks
+                if _query_needs_operators and not self._engine_supports_operators(name):
+                    logger.debug(f"SEARCH | Skipping {name} for operator-heavy dork")
+                    continue
+                
                 # Live check — another concurrent task may have blocked this engine
                 if not self.health.is_available(name):
                     continue

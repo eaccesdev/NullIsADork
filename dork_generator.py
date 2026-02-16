@@ -85,8 +85,7 @@ class DorkGenerator:
         'inurl:"result(PT)?search=" "(KW)" "store"',
     ]
 
-    # High-value static dorks — DISABLED (using custom_dorks.txt only)
-    # v5.0: Re-enabled full static dork arsenal (1,234 proven dorks)
+    # v5.0: Full static dork arsenal — 1,500+ proven dorks (ACTIVE in generate_all)
     STATIC_DORKS = [
         # EXPOSED CREDENTIALS/SECRETS
         'filetype:env "STRIPE_SECRET" OR "STRIPE_KEY" OR "sk_live_"',

@@ -13,9 +13,15 @@ import asyncio
 import aiohttp
 import socket
 from dataclasses import dataclass, field
-from typing import List, Set, Optional, Dict
+from typing import List, Set, Optional, Dict, Tuple
 from urllib.parse import urlparse
 from loguru import logger
+
+try:
+    import dns.resolver
+    _HAS_DNSPYTHON = True
+except ImportError:
+    _HAS_DNSPYTHON = False
 
 
 @dataclass
@@ -55,6 +61,21 @@ COMMON_SUBDOMAINS = [
     "search", "analytics", "tracking", "monitor", "logs",
     "smtp2", "imap", "pop3", "mx", "autodiscover", "exchange",
     "s3", "aws", "cloud", "azure", "gcp",
+]
+
+
+# Fingerprints: (cname_keyword, service_name, body_fingerprint)
+TAKEOVER_FINGERPRINTS: List[Tuple[str, str, str]] = [
+    ("github.io", "GitHub Pages", "There isn't a GitHub Pages site here"),
+    ("herokuapp.com", "Heroku", "No such app"),
+    ("s3.amazonaws.com", "AWS S3", "NoSuchBucket"),
+    ("myshopify.com", "Shopify", "Sorry, this shop is currently unavailable"),
+    ("azurewebsites.net", "Azure", "404 Web Site not found"),
+    ("fastly.net", "Fastly", "Fastly error: unknown domain"),
+    ("pantheonsite.io", "Pantheon", "404 error unknown site"),
+    ("domains.tumblr.com", "Tumblr", "There's nothing here"),
+    ("wordpress.com", "WordPress.com", "Do you want to register"),
+    ("zendesk.com", "Zendesk", "Help Center Closed"),
 ]
 
 
@@ -190,6 +211,139 @@ class SubdomainEnumerator:
         tasks = [_probe(sub) for sub in subdomains]
         await asyncio.gather(*tasks, return_exceptions=True)
         return live
+
+    # ------------------------------------------------------------------
+    # Subdomain takeover detection
+    # ------------------------------------------------------------------
+
+    async def check_takeover(
+        self,
+        subdomain: str,
+        session: aiohttp.ClientSession,
+    ) -> Optional[dict]:
+        """Check whether *subdomain* is vulnerable to subdomain takeover.
+
+        1. Resolve CNAME records.
+        2. Match CNAME against known vulnerable services.
+        3. Fetch the subdomain and look for unclaimed-resource indicators.
+
+        Returns a dict with takeover details, or ``None`` if not vulnerable.
+        """
+        cname_target = await self._resolve_cname(subdomain)
+        if not cname_target:
+            return None
+
+        cname_lower = cname_target.lower().rstrip(".")
+
+        for cname_keyword, service, fingerprint in TAKEOVER_FINGERPRINTS:
+            if cname_keyword not in cname_lower:
+                continue
+
+            # CNAME matches a potentially-vulnerable service -- probe it
+            body = await self._fetch_body(subdomain, session)
+            if body is not None and fingerprint.lower() in body.lower():
+                info = {
+                    "subdomain": subdomain,
+                    "cname": cname_target,
+                    "service": service,
+                    "fingerprint": fingerprint,
+                    "vulnerable": True,
+                }
+                logger.warning(
+                    f"[Takeover] {subdomain} -> {cname_target} "
+                    f"({service}) VULNERABLE"
+                )
+                return info
+
+        return None
+
+    async def enumerate_with_takeover(
+        self,
+        domain: str,
+        session: aiohttp.ClientSession,
+    ) -> Tuple[List[str], List[dict]]:
+        """Run full enumeration, then check every live subdomain for takeover.
+
+        Returns:
+            (live_subdomains, takeover_results)
+        """
+        result = await self.enumerate(domain, check_live=True)
+        targets = result.live_subdomains or result.subdomains
+
+        takeover_results: List[dict] = []
+        sem = asyncio.Semaphore(self.max_concurrent)
+
+        async def _check(sub: str):
+            async with sem:
+                info = await self.check_takeover(sub, session)
+                if info:
+                    takeover_results.append(info)
+
+        await asyncio.gather(
+            *[_check(sub) for sub in targets],
+            return_exceptions=True,
+        )
+
+        logger.info(
+            f"[Takeover] {domain}: checked {len(targets)} subs, "
+            f"{len(takeover_results)} vulnerable"
+        )
+        return list(targets), takeover_results
+
+    # ------------------------------------------------------------------
+    # Private helpers for takeover checks
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    async def _resolve_cname(subdomain: str) -> Optional[str]:
+        """Resolve the CNAME record for *subdomain*."""
+        if _HAS_DNSPYTHON:
+            try:
+                loop = asyncio.get_running_loop()
+                answers = await loop.run_in_executor(
+                    None,
+                    lambda: dns.resolver.resolve(subdomain, "CNAME"),
+                )
+                for rdata in answers:
+                    return str(rdata.target)
+            except Exception:
+                return None
+        else:
+            # Fallback: use socket to get the hostname (less reliable)
+            try:
+                loop = asyncio.get_running_loop()
+                _, _, _, canonname, _ = (
+                    await loop.run_in_executor(
+                        None,
+                        lambda: socket.getaddrinfo(
+                            subdomain, None, socket.AF_INET, socket.SOCK_STREAM,
+                        )[0],
+                    )
+                )
+                if canonname and canonname != subdomain:
+                    return canonname
+            except Exception:
+                pass
+        return None
+
+    async def _fetch_body(
+        self,
+        subdomain: str,
+        session: aiohttp.ClientSession,
+    ) -> Optional[str]:
+        """GET the subdomain over HTTP(S) and return the body text."""
+        for scheme in ("https", "http"):
+            try:
+                async with session.get(
+                    f"{scheme}://{subdomain}/",
+                    allow_redirects=True,
+                    timeout=aiohttp.ClientTimeout(total=self.timeout),
+                    headers={"User-Agent": "Mozilla/5.0"},
+                ) as resp:
+                    return await resp.text()
+            except Exception:
+                continue
+        return None
 
 
 # Convenience wrapper

@@ -880,7 +880,11 @@ class MultiUnionDumper:
         row_expr: str, table: str, columns: List[str],
         offset: int, count: int,
     ) -> List[Dict[str, str]]:
-        """Extract rows via GROUP/STRING_AGG aggregation."""
+        """Extract rows via GROUP/STRING_AGG aggregation.
+        
+        v5.0: Detects GROUP_CONCAT truncation (MySQL default 1024 bytes)
+        and falls back to row-by-row extraction or attempts to increase limit.
+        """
         dbms = profile.dbms
         d_info = DATA_CONCAT.get(dbms, {})
         rows = []
@@ -923,6 +927,42 @@ class MultiUnionDumper:
 
         raw = await self._extract_single(profile, session, sub_query)
         if raw:
+            # v5.0: Truncation detection for MySQL/SQLite GROUP_CONCAT
+            # MySQL default group_concat_max_len = 1024 bytes
+            is_truncated = False
+            if dbms in ("mysql", "sqlite"):
+                # Check known truncation indicators
+                if len(raw) in (1024, 1023) or (len(raw) >= 1020 and '<br>' not in raw[-10:] and '||' not in raw[-10:]):
+                    is_truncated = True
+                    logger.warning(
+                        f"GROUP_CONCAT truncation detected on {table} "
+                        f"(len={len(raw)}). Falling back to row-by-row extraction."
+                    )
+            
+            if is_truncated:
+                # v5.0: Try to increase group_concat_max_len first (MySQL only)
+                if dbms == "mysql":
+                    try:
+                        # Attempt stacked query to increase limit
+                        set_query = f"(SELECT @a:=1 FROM (SELECT 1) x WHERE (@a:=1) AND (SELECT 1 FROM (SELECT SET_SESSION group_concat_max_len=1000000) x2))"
+                        await self._extract_single(profile, session, set_query)
+                        # Retry the aggregation
+                        retry_raw = await self._extract_single(profile, session, sub_query)
+                        if retry_raw and len(retry_raw) > len(raw):
+                            raw = retry_raw
+                            is_truncated = False
+                            logger.info(f"GROUP_CONCAT limit increase worked, got {len(raw)} bytes")
+                    except Exception:
+                        pass  # Fall through to row-by-row
+                
+                if is_truncated:
+                    # Fall back to row-by-row extraction
+                    logger.info(f"Using row-by-row fallback for {table}")
+                    return await self._extract_rows_raw(
+                        profile, session, columns, table,
+                        where="1=1", offset=offset, count=count,
+                    )
+            
             for raw_row in raw.split("<br>"):
                 raw_row = raw_row.strip()
                 if not raw_row:

@@ -20,6 +20,7 @@ v3.16 — Phase: SPA/API Intelligence
 """
 
 import asyncio
+import base64
 import re
 import json
 from dataclasses import dataclass, field
@@ -561,6 +562,12 @@ class JSBundleAnalyzer:
         # Source maps
         self._check_source_maps(js_code, js_url, base_url, result)
 
+        # Deep analysis — AST-like patterns, hidden keys, sink/source, webpack chunks
+        self._analyze_ast_patterns(js_code, js_url, result)
+        self._extract_hidden_api_keys(js_code, js_url, result)
+        self._detect_sink_source(js_code, js_url, result)
+        self._extract_webpack_chunks(js_code, js_url, base_url, result)
+
     def _detect_framework_from_js(self, js_code: str, result: JSAnalysisResult):
         """Detect framework from JS code patterns."""
         if result.framework:
@@ -720,6 +727,350 @@ class JSBundleAnalyzer:
                 map_url = js_dir + "/" + map_url
             if map_url not in result.source_maps:
                 result.source_maps.append(map_url)
+
+
+    # -- Deep analysis methods -------------------------------------------------
+
+    def _analyze_ast_patterns(self, js_code: str, js_url: str, result: JSAnalysisResult):
+        """Detect dangerous JavaScript patterns (structured regex, AST-like)."""
+        dangerous = [
+            # Code execution sinks
+            (re.compile(r'\beval\s*\(', re.IGNORECASE), "eval() call", 0.9),
+            (re.compile(r'\bnew\s+Function\s*\(', re.IGNORECASE), "Function() constructor", 0.9),
+            (re.compile(r"\bsetTimeout\s*\(\s*[\x22\x27]", re.IGNORECASE), "setTimeout with string argument", 0.8),
+            (re.compile(r"\bsetInterval\s*\(\s*[\x22\x27]", re.IGNORECASE), "setInterval with string argument", 0.8),
+            # DOM manipulation sinks
+            (re.compile(r'\bdocument\.write\s*\('), "document.write()", 0.85),
+            (re.compile(r'\bdocument\.writeln\s*\('), "document.writeln()", 0.85),
+            (re.compile(r'\.innerHTML\s*='), "innerHTML assignment", 0.8),
+            (re.compile(r'\.outerHTML\s*='), "outerHTML assignment", 0.8),
+            (re.compile(r'\.html\s*\('), "jQuery .html() call", 0.6),
+            # postMessage without origin check
+            (re.compile(r"addEventListener\s*\(\s*[\x22\x27]message[\x22\x27]"), "postMessage handler", 0.7),
+            # DOM XSS sources
+            (re.compile(r'\blocation\.(href|replace|assign)\s*='), "location redirect assignment", 0.75),
+            (re.compile(r'\bwindow\.open\s*\('), "window.open()", 0.6),
+            # Storage access
+            (re.compile(r'\blocalStorage\s*\.\s*(getItem|setItem|removeItem|clear|\w+\s*=)'), "localStorage access", 0.5),
+            (re.compile(r'\bsessionStorage\s*\.\s*(getItem|setItem|removeItem|clear|\w+\s*=)'), "sessionStorage access", 0.5),
+            # Network calls with hardcoded URLs
+            (re.compile(r"\bfetch\s*\(\s*[\x22\x27]https?://[^\x22\x27]+(api|admin|internal|private|staging|dev)[^\x22\x27 ]*[\x22\x27]", re.IGNORECASE), "fetch() with hardcoded sensitive URL", 0.8),
+            (re.compile(r'new\s+XMLHttpRequest', re.IGNORECASE), "XMLHttpRequest usage", 0.4),
+            # WebSocket with exposed endpoints
+            (re.compile(r"new\s+WebSocket\s*\(\s*[\x22\x27]wss?://[^\x22\x27]+(api|admin|internal|private)[^\x22\x27 ]*[\x22\x27]", re.IGNORECASE), "WebSocket to sensitive endpoint", 0.8),
+        ]
+
+        for pattern, label, confidence in dangerous:
+            for m in pattern.finditer(js_code):
+                start = max(0, m.start() - 80)
+                end = min(len(js_code), m.end() + 80)
+                context = js_code[start:end].strip()
+
+                # For postMessage, check if origin is verified nearby
+                if "postMessage handler" in label:
+                    nearby = js_code[max(0, m.start() - 300):min(len(js_code), m.end() + 500)]
+                    if re.search(r'origin\s*[!=]==?', nearby):
+                        continue  # origin check present, less interesting
+
+                result.secrets.append(JSSecret(
+                    key_name=label,
+                    value=context[:300],
+                    secret_type="dangerous_pattern",
+                    source_file=js_url,
+                    confidence=confidence,
+                ))
+
+
+    def _extract_hidden_api_keys(self, js_code: str, js_url: str, result: JSAnalysisResult):
+        """Find obfuscated/encoded API keys hidden via Base64, hex, concatenation, etc."""
+        key_prefixes = (
+            'sk_live_', 'sk_test_', 'pk_live_', 'pk_test_',
+            'AKIA', 'AIza', 'ghp_', 'gho_', 'ghs_', 'ghu_', 'ghr_',
+            'sk-ant-', 'sk-proj-', 'SG.', 'xox', 'rzp_',
+            'FLWSECK-', 'FLWPUBK-', 'shpat_', 'shpka_',
+            'Bearer ', 'Basic ', 'eyJ',
+        )
+
+        # Base64-encoded strings that decode to key-like formats
+        b64_re = re.compile(r'["\x27]([A-Za-z0-9+/=]{20,})["\x27]')
+        for m in b64_re.finditer(js_code):
+            raw = m.group(1)
+            try:
+                decoded = base64.b64decode(raw, validate=True).decode('utf-8', errors='ignore')
+            except Exception:
+                continue
+            if len(decoded) < 8:
+                continue
+            if any(decoded.startswith(p) for p in key_prefixes):
+                result.secrets.append(JSSecret(
+                    key_name="base64_encoded_key",
+                    value=decoded[:300],
+                    secret_type="hidden_api_key",
+                    source_file=js_url,
+                    confidence=0.85,
+                ))
+
+        # String concatenation building known key prefixes
+        concat_re = re.compile(
+            r'["\x27]'
+            r'(sk_|pk_|AKIA|AIza|ghp_|gho_|sk-ant-|sk-proj-|SG\.|rzp_|xox[bpas]-|FLWSECK-|FLWPUBK-|shpat_|shpka_|whsec_)'
+            r'["\x27]\s*\+\s*["\x27]([^"\x27 ]{4,})["\x27]',
+            re.IGNORECASE,
+        )
+        for m in concat_re.finditer(js_code):
+            prefix = m.group(1)
+            rest = m.group(2)
+            after_pos = m.end()
+            extra = ""
+            for cm in re.finditer(r'\s*\+\s*["\x27]([^"\x27 ]+)["\x27]', js_code[after_pos:after_pos + 300]):
+                extra += cm.group(1)
+            assembled = prefix + rest + extra
+            if len(assembled) > len(prefix) + 4:
+                result.secrets.append(JSSecret(
+                    key_name="concatenated_key",
+                    value=assembled[:300],
+                    secret_type="hidden_api_key",
+                    source_file=js_url,
+                    confidence=0.8,
+                ))
+
+        # Array charCode construction
+        charcode_re = re.compile(
+            r'\[\s*(\d{2,3}(?:\s*,\s*\d{2,3}){5,})\s*\]'
+            r'\s*\.\s*map\s*\([^)]*(?:fromCharCode|String\.fromCharCode|charCodeAt|chr)',
+            re.IGNORECASE,
+        )
+        for m in charcode_re.finditer(js_code):
+            try:
+                nums = [int(x.strip()) for x in m.group(1).split(',')]
+                decoded = ''.join(chr(n) for n in nums if 32 <= n < 127)
+            except (ValueError, OverflowError):
+                continue
+            if len(decoded) >= 8 and any(decoded.startswith(p) for p in key_prefixes):
+                result.secrets.append(JSSecret(
+                    key_name="charcode_constructed_key",
+                    value=decoded[:300],
+                    secret_type="hidden_api_key",
+                    source_file=js_url,
+                    confidence=0.85,
+                ))
+
+        # Hex-encoded strings to key prefixes
+        hex_re = re.compile(r'["\x27]([0-9a-fA-F]{24,})["\x27]')
+        for m in hex_re.finditer(js_code):
+            raw_hex = m.group(1)
+            if len(raw_hex) % 2 != 0:
+                continue
+            try:
+                decoded = bytes.fromhex(raw_hex).decode('utf-8', errors='ignore')
+            except (ValueError, UnicodeDecodeError):
+                continue
+            if len(decoded) >= 8 and any(decoded.startswith(p) for p in key_prefixes):
+                result.secrets.append(JSSecret(
+                    key_name="hex_encoded_key",
+                    value=decoded[:300],
+                    secret_type="hidden_api_key",
+                    source_file=js_url,
+                    confidence=0.85,
+                ))
+
+        # Reversed strings
+        reverse_re = re.compile(
+            r'["\x27]([^"\x27 ]{20,})["\x27]\s*\.\s*split\s*\(\s*["\x27]["\x27]\s*\)\s*\.\s*reverse\s*\(\s*\)\s*\.\s*join\s*\(',
+            re.IGNORECASE,
+        )
+        for m in reverse_re.finditer(js_code):
+            raw = m.group(1)
+            reversed_str = raw[::-1]
+            if any(reversed_str.startswith(p) for p in key_prefixes):
+                result.secrets.append(JSSecret(
+                    key_name="reversed_key",
+                    value=reversed_str[:300],
+                    secret_type="hidden_api_key",
+                    source_file=js_url,
+                    confidence=0.8,
+                ))
+
+        # Keys split across variables
+        split_re = re.compile(
+            r'(?:var|let|const)\s+(\w+)\s*=\s*["\x27]'
+            r'(sk_|pk_|AKIA|AIza|ghp_|gho_|sk-ant-|sk-proj-|rzp_|xox[bpas]-|FLWSECK-|FLWPUBK-|shpat_|shpka_|whsec_)'
+            r'["\x27]',
+            re.IGNORECASE,
+        )
+        for m in split_re.finditer(js_code):
+            var_name = m.group(1)
+            prefix = m.group(2)
+            usage_re = re.compile(
+                re.escape(var_name) + r'\s*\+\s*["\x27]([^"\x27 ]+)["\x27]'
+                r'|' + re.escape(var_name) + r'\s*\+\s*(\w+)',
+            )
+            window = js_code[m.end():m.end() + 600]
+            parts = [prefix]
+            for um in usage_re.finditer(window):
+                if um.group(1):
+                    parts.append(um.group(1))
+                elif um.group(2):
+                    vn = um.group(2)
+                    vr = re.search(
+                        r'(?:var|let|const)\s+' + re.escape(vn) + r'\s*=\s*["\x27]([^"\x27 ]+)["\x27]',
+                        js_code[max(0, m.start() - 400):m.end() + 600],
+                    )
+                    if vr:
+                        parts.append(vr.group(1))
+            assembled = ''.join(parts)
+            if len(assembled) > len(prefix) + 4:
+                result.secrets.append(JSSecret(
+                    key_name="split_variable_key",
+                    value=assembled[:300],
+                    secret_type="hidden_api_key",
+                    source_file=js_url,
+                    confidence=0.75,
+                ))
+
+
+    # -- DOM XSS source-to-sink detection --
+
+    _DOM_XSS_SOURCES = [
+        re.compile(r'\blocation\s*\.\s*hash\b'),
+        re.compile(r'\blocation\s*\.\s*search\b'),
+        re.compile(r'\blocation\s*\.\s*href\b'),
+        re.compile(r'\bdocument\s*\.\s*referrer\b'),
+        re.compile(r'\bdocument\s*\.\s*URL\b'),
+        re.compile(r'\bdocument\s*\.\s*cookie\b'),
+        re.compile(r'\bwindow\s*\.\s*name\b'),
+        re.compile(r'\bpostMessage\b'),
+        re.compile(r'\bURL\s*\.\s*searchParams\b'),
+        re.compile(r'\bURLSearchParams\b'),
+    ]
+
+    _DOM_XSS_SINKS = [
+        re.compile(r'\beval\s*\('),
+        re.compile(r'\.innerHTML\s*='),
+        re.compile(r'\.outerHTML\s*='),
+        re.compile(r'\bdocument\s*\.\s*write(?:ln)?\s*\('),
+        re.compile(r'\bwindow\s*\.\s*open\s*\('),
+        re.compile(r'\blocation\s*\.\s*assign\s*\('),
+        re.compile(r'\blocation\s*\.\s*replace\s*\('),
+        re.compile(r'\.html\s*\('),
+        re.compile(r'\.insertAdjacentHTML\s*\('),
+        re.compile(r'\bDOMParser\b'),
+        re.compile(r'\bcreateContextualFragment\s*\('),
+        re.compile(r'\bnew\s+Function\s*\('),
+    ]
+
+    def _detect_sink_source(self, js_code: str, js_url: str, result: JSAnalysisResult):
+        """Detect DOM XSS by finding source-to-sink proximity in JS code."""
+        CONTEXT_WINDOW = 800  # chars around a match to look for counterpart
+
+        source_hits = []
+        for pat in self._DOM_XSS_SOURCES:
+            for m in pat.finditer(js_code):
+                source_hits.append((pat.pattern, m))
+
+        if not source_hits:
+            return
+
+        sink_hits = []
+        for pat in self._DOM_XSS_SINKS:
+            for m in pat.finditer(js_code):
+                sink_hits.append((pat.pattern, m))
+
+        if not sink_hits:
+            return
+
+        reported: set = set()
+        for src_label, src_m in source_hits:
+            for sink_label, sink_m in sink_hits:
+                distance = abs(src_m.start() - sink_m.start())
+                if distance > CONTEXT_WINDOW:
+                    continue
+                pair_key = (src_label, sink_label, src_m.start() // 200)
+                if pair_key in reported:
+                    continue
+                reported.add(pair_key)
+
+                lo = min(src_m.start(), sink_m.start())
+                hi = max(src_m.end(), sink_m.end())
+                snippet_start = max(0, lo - 60)
+                snippet_end = min(len(js_code), hi + 60)
+                snippet = js_code[snippet_start:snippet_end].strip()
+
+                result.secrets.append(JSSecret(
+                    key_name="DOM XSS: " + src_label + " -> " + sink_label,
+                    value=snippet[:400],
+                    secret_type="dom_xss_sink_source",
+                    source_file=js_url,
+                    confidence=0.7,
+                ))
+
+    def _extract_webpack_chunks(self, js_code: str, js_url: str, base_url: str, result: JSAnalysisResult):
+        """Detect webpack chunk loading patterns and extract chunk URLs."""
+        chunk_urls: Set[str] = set()
+
+        # Pattern 1: path prefix + hash map  (Next.js / webpack 5)
+        chunk_path_re = re.compile(
+            r'["\x27]([^"\x27 ]*?/(?:chunks|static/chunks|static/js|js)/)["\x27]\s*\+.*?'
+            r'\{([^}]{10,2000})\}',
+            re.DOTALL,
+        )
+        for m in chunk_path_re.finditer(js_code):
+            path_prefix = m.group(1)
+            map_body = m.group(2)
+            for hm in re.finditer(r'\d+\s*:\s*["\x27]([a-fA-F0-9]{6,32})["\x27]', map_body):
+                chunk_hash = hm.group(1)
+                chunk_file = path_prefix + chunk_hash + ".js"
+                full = self._resolve_url(chunk_file, base_url, js_url)
+                if full:
+                    chunk_urls.add(full)
+
+        # Pattern 2: Explicit chunk filenames
+        explicit_chunk_re = re.compile(
+            r'["\x27]([^"\x27 ]*?/(?:chunks|static/chunks|static/js|js)/[^"\x27 ]+\.js)["\x27]'
+        )
+        for m in explicit_chunk_re.finditer(js_code):
+            chunk_path = m.group(1)
+            full = self._resolve_url(chunk_path, base_url, js_url)
+            if full:
+                chunk_urls.add(full)
+
+        # Pattern 3: webpackJsonp / self.webpackChunk push
+        wp_jsonp_re = re.compile(
+            r'(?:webpackJsonp|self\s*\.\s*webpackChunk\w*)\s*(?:\.|\s*=\s*\w+\s*\.\s*)push\s*\(',
+            re.IGNORECASE,
+        )
+        if wp_jsonp_re.search(js_code):
+            for cid_m in re.finditer(r'\[\s*(\d{1,6})\s*\]', js_code[:5000]):
+                cid = cid_m.group(1)
+                if re.search(r'/\d+[-.]', js_url):
+                    candidate = re.sub(r'/\d+([-.])', '/' + cid + r'\1', js_url, count=1)
+                    chunk_urls.add(candidate)
+
+        # Pattern 4: __webpack_require__.u template
+        wpr_u_re = re.compile(
+            r'__webpack_require__\.u\s*=\s*function.*?return\s*["\x27]([^"\x27 ]+)["\x27]',
+            re.DOTALL,
+        )
+        for m in wpr_u_re.finditer(js_code):
+            prefix = m.group(1)
+            if prefix and not prefix.startswith('http'):
+                result.secrets.append(JSSecret(
+                    key_name="webpack_chunk_prefix",
+                    value=prefix,
+                    secret_type="webpack_chunk_pattern",
+                    source_file=js_url,
+                    confidence=0.5,
+                ))
+
+        # Add discovered chunk URLs to script_urls for further analysis
+        existing = set(result.script_urls)
+        for curl in chunk_urls:
+            if curl not in existing:
+                result.script_urls.append(curl)
+                existing.add(curl)
+
+        if chunk_urls:
+            logger.debug("[JSAnalyzer] Discovered {} webpack chunk URLs from {}", len(chunk_urls), js_url)
 
     # ── Validation helpers ────────────────────────────────────────────────
 
