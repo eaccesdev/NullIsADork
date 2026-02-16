@@ -244,6 +244,7 @@ class DorkerConfig:
     dumper_blind_max_rows: int = 200  # Max rows per table (blind is slow)
     dumper_blind_max_tables: int = 15  # Max tables to enumerate
     dumper_blind_max_string: int = 256  # Max chars per field extraction
+    blind_dump_timeout: float = 90.0  # Hard timeout (seconds) per blind dump attempt
 
     # =============== DEEP CRAWLER (v3.9 — Recursive BFS) ===============
     deep_crawl_enabled: bool = True
@@ -341,8 +342,8 @@ class DorkerConfig:
     stage_timeout_js_analysis: float = 6.0
     stage_timeout_api_brute: float = 6.0
     stage_timeout_dir_fuzz: float = 5.0
-    stage_timeout_sqli: float = 12.0
-    stage_timeout_dump: float = 20.0
+    stage_timeout_sqli: float = 25.0   # 25s — time-based blind needs multiple round-trips
+    stage_timeout_dump: float = 120.0  # 2min — union+error fast, blind needs more
 
     # =============== MADY BOT INTEGRATION ===============
     mady_bot_feed: bool = True  # Auto-feed found gateways to Mady bot

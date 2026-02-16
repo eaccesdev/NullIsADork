@@ -29,7 +29,10 @@ def build_card_config() -> DorkerConfig:
     # ═══════════════════════════════════════════════════════════
     config.sqli_enabled = True              # Detect SQL injection points
     config.dumper_enabled = True            # Auto-dump via DIOS/error-based
-    config.dumper_blind_enabled = False     # Disabled — far too slow (hours per target)
+    config.dumper_blind_enabled = True      # Enabled — capped by blind_dump_timeout (90s)
+    config.blind_dump_timeout = 90            # 90s hard cap per blind dump (schema + top rows)
+    config.dumper_blind_max_rows = 10         # Only first 10 rows per table (blind is slow)
+    config.dumper_blind_max_tables = 5        # Only top 5 tables
     config.union_dump_enabled = True        # Union-based column extraction
     config.auto_dump_nosql = True           # NoSQL injection dumps too
     config.deep_crawl_sqli_limit = 10       # Test up to 10 crawl URLs in parallel (more aggressive)

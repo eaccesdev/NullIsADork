@@ -36,7 +36,10 @@ def build_scanner_config() -> DorkerConfig:
     # DISABLE everything that burns timeout budget
     # Each disabled stage saves 2-10s per URL — adds up to 60s+
     # ═══════════════════════════════════════════════════════════
-    config.dumper_blind_enabled = False      # Too slow (hours per target)
+    config.dumper_blind_enabled = True       # Enabled — capped by blind_dump_timeout (90s)
+    config.blind_dump_timeout = 90            # 90s hard cap per blind dump
+    config.dumper_blind_max_rows = 10         # Only first 10 rows (blind is slow)
+    config.dumper_blind_max_tables = 5        # Only top 5 tables
     config.port_scan_enabled = False         # ~5s wasted, irrelevant to SQLi
     config.oob_sqli_enabled = False          # Too slow, low yield
     config.xss_enabled = False               # Not finding cards
