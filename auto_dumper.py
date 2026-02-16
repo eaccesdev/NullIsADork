@@ -1156,7 +1156,7 @@ class AutoDumper:
                         if v.is_live:
                             parsed.valid_keys.append({
                                 "type": v.key_type,
-                                "key": v.display_key,
+                                "key": v.key_value,
                                 "confidence": v.confidence,
                                 "risk": v.risk_level,
                                 "account_info": v.account_info,

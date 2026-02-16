@@ -60,10 +60,8 @@ class KeyValidation:
 
     @property
     def display_key(self) -> str:
-        """Truncated key for safe display."""
-        if len(self.key_value) > 12:
-            return f"{self.key_value[:8]}...{self.key_value[-4:]}"
-        return self.key_value[:8] + "..."
+        """Full key for display — no truncation."""
+        return self.key_value
 
     @property
     def risk_level(self) -> str:
@@ -410,19 +408,19 @@ class KeyValidator:
                         f"🔥🔥🔥 <b>LIVE STRIPE SK FOUND!</b> 🔥🔥🔥\n"
                         f"Type: <b>{result.key_type}</b>\n"
                         f"Risk: <b>{result.risk_level}</b>\n"
-                        f"Key: <code>{result.display_key}</code>\n"
+                        f"Key: <code>{result.key_value}</code>\n"
                         f"Full: <code>{result.key_full}</code>\n"
                         f"Confidence: {result.confidence:.0%}\n"
-                        f"Source: <code>{source_url[:80]}</code>\n"
+                        f"Source: <code>{source_url}</code>\n"
                     )
                 else:
                     text = (
                         f"🔑 <b>LIVE API Key Found!</b>\n"
                         f"Type: <b>{result.key_type}</b>\n"
                         f"Risk: <b>{result.risk_level}</b>\n"
-                        f"Key: <code>{result.display_key}</code>\n"
+                        f"Key: <code>{result.key_value}</code>\n"
                         f"Confidence: {result.confidence:.0%}\n"
-                        f"Source: <code>{source_url[:80]}</code>\n"
+                        f"Source: <code>{source_url}</code>\n"
                     )
                 if acct:
                     text += f"\n<b>Account:</b>\n{acct}"

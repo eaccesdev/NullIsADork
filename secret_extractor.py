@@ -478,7 +478,7 @@ class SecretExtractor:
                     confidence=confidence,
                 )
                 secrets.append(secret)
-                logger.info(f"Found {name}: {value[:20]}... from {url}")
+                logger.info(f"Found {name}: {value} from {url}")
         
         return secrets
 
