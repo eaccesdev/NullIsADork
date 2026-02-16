@@ -1026,13 +1026,10 @@ class MadyDorkerPipeline:
             if '.ac.' in domain or '.edu.' in domain or domain.endswith('.edu'):
                 return True
 
-            # Shopify SaaS subdomains (not actual shops — those are *.myshopify.com)
-            _shopify_subs = ('apps.shopify', 'help.shopify', 'community.shopify',
-                             'partners.shopify', 'themes.shopify', 'docs.shopify',
-                             'accounts.shopify', 'admin.shopify')
-            for ss in _shopify_subs:
-                if ss in domain:
-                    return True
+            # ALL Shopify domains — managed SaaS, no SQLi possible
+            # *.myshopify.com = stores, *.shopify.com = platform, shopify.dev = docs
+            if 'myshopify.com' in domain or domain.endswith('.shopify.com') or domain == 'shopify.com' or domain == 'shopify.dev':
+                return True
 
             # Google subdomains (support, cloud, developers, etc.)
             if domain.endswith('.google.com') and not domain.startswith('www.'):

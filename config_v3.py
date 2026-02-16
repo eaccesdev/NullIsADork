@@ -1040,10 +1040,13 @@ class DorkerConfig:
             "samsungcard.com", "lgcard.com", "coupang.com",
             # ── Korean government (.go.kr) ──
             "ksp.go.kr", "safe182.go.kr", "moleg.go.kr", "world.moleg.go.kr",
-            # ── Shopify SaaS (the platform itself, not shops using it) ──
-            "shopify.com", "apps.shopify.com", "help.shopify.com",
-            "community.shopify.com", "shopify.dev", "docs.shopify.com",
+            # ── Shopify — ALL of it (managed SaaS, zero SQLi surface) ──
+            "shopify.com", "myshopify.com", "shopify.dev",
+            "apps.shopify.com", "help.shopify.com",
+            "community.shopify.com", "docs.shopify.com",
             "themes.shopify.com", "partners.shopify.com",
+            "accounts.shopify.com", "admin.shopify.com",
+            "checkout.shopify.com", "cdn.shopify.com",
             # ── Major retail / consumer brands (heavy WAF, never injectable) ──
             "underarmour.com", "underarmour.com.au", "kohls.com",
             "hollandandbarrett.com", "notonthehighstreet.com",
