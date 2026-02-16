@@ -474,8 +474,17 @@ class AutoDumper:
         url = sqli_result.url
         parsed = ParsedDumpData(url=url)
         
+        # v7.0 Step 4: Ensure WAF evasion info propagates from scanner → all dumpers
+        # Scanner sets sqli_result.waf_evasion in scan(); if missing, use waf_name param
+        if waf_name and not getattr(sqli_result, 'waf_evasion', ''):
+            try:
+                sqli_result.waf_evasion = waf_name
+            except (AttributeError, TypeError):
+                pass  # Old SQLiResult without waf_evasion field
+        
         logger.info(f"[AutoDump] Starting for {url[:60]} "
-                    f"(type={sqli_result.injection_type}, dbms={sqli_result.dbms})")
+                    f"(type={sqli_result.injection_type}, dbms={sqli_result.dbms})"
+                    f"{f' waf={sqli_result.waf_evasion}' if getattr(sqli_result, 'waf_evasion', '') else ''}")
         
         # ── Step 0: Pre-dump false-positive filter ──
         # Skip URLs that are almost certainly undumpable to avoid wasting time

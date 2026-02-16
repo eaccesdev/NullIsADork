@@ -60,6 +60,7 @@ class SQLiResult:
     cookies_extracted: Dict[str, str] = field(default_factory=dict)
     prefix: str = "'"  # injection prefix that worked (e.g. ', ", -1, 999999.9)
     suffix: str = "-- -"  # injection suffix/comment that worked
+    waf_evasion: str = ""  # v7.0: WAF name for downstream dumper evasion (e.g. "cloudflare", "modsecurity")
 
 
 @dataclass 
@@ -2494,6 +2495,10 @@ class SQLiScanner:
         except Exception as e:
             logger.error(f"Scan error for {url}: {e}")
         finally:
+            # v7.0 Step 4: Stamp WAF evasion on all results so downstream dumpers can apply it
+            if waf_name and results:
+                for r in results:
+                    r.waf_evasion = waf_name
             if own_session and session:
                 await session.close()
         
