@@ -1091,6 +1091,43 @@ class DorkerDB:
             except Exception:
                 return {}
 
+    def get_all_dork_data(self, limit: int = 500) -> List[Dict]:
+        """v7.0 Step 6: Export dork rows for DorkScorer warm-start.
+
+        Returns list of dicts with keys: dork, hits, uses, vulns_found,
+        cards_found, secrets_found, creds_found.
+        """
+        with self._lock:
+            conn = self._get_conn()
+            has_outcomes = True
+            try:
+                conn.execute("SELECT vulns_found FROM dork_scores LIMIT 1")
+            except Exception:
+                has_outcomes = False
+
+            if has_outcomes:
+                rows = conn.execute(
+                    """SELECT dork, hits, uses, vulns_found, cards_found,
+                              secrets_found, creds_found
+                       FROM dork_scores
+                       WHERE uses > 0
+                       ORDER BY uses DESC
+                       LIMIT ?""",
+                    (limit,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """SELECT dork, hits, uses,
+                              0 AS vulns_found, 0 AS cards_found,
+                              0 AS secrets_found, 0 AS creds_found
+                       FROM dork_scores
+                       WHERE uses > 0
+                       ORDER BY uses DESC
+                       LIMIT ?""",
+                    (limit,),
+                ).fetchall()
+            return [dict(r) for r in rows]
+
     # ═══════════════ ENGINE HEALTH ═══════════════
 
     def update_engine_health(self, engine: str, success: bool):

@@ -542,6 +542,14 @@ class MadyDorkerPipeline:
         # SQLite persistence
         self.db = DorkerDB(self.config.sqlite_db_path)
 
+        # v7.0 Step 6: Warm-start DorkScorer from DB outcome history
+        try:
+            _dork_rows = self.db.get_all_dork_data(limit=500)
+            if _dork_rows and hasattr(self.searcher, 'dork_scorer'):
+                self.searcher.dork_scorer.warm_start(_dork_rows)
+        except Exception as e:
+            logger.debug(f"DorkScorer warm-start failed: {e}")
+
         # v3.3: Initialize payment discovery engine (after DB is ready)
         if HAS_PAYMENT_DISCOVERY:
             self.payment_discoverer = PaymentDiscovery(
@@ -4785,6 +4793,13 @@ class MadyDorkerPipeline:
                                 vulns=o["vulns"], cards=o["cards"],
                                 secrets=o["secrets"], creds=o["creds"]
                             )
+                            # v7.0 Step 6: Feed outcomes to in-memory DorkScorer
+                            if hasattr(self.searcher, "dork_scorer") and self.searcher.dork_scorer:
+                                self.searcher.dork_scorer.record_outcome(
+                                    dork,
+                                    vulns=o["vulns"], cards=o["cards"],
+                                    secrets=o["secrets"], creds=o["creds"],
+                                )
                 except Exception as e:
                     logger.debug(f"Dork outcome scoring error: {e}")
 
@@ -4811,12 +4826,26 @@ class MadyDorkerPipeline:
 
         cycle_elapsed = asyncio.get_event_loop().time() - cycle_start_time
         _urls_per_min = cycle_urls_processed / max(cycle_elapsed / 60, 0.1)
+
+        # v7.0 Step 6: Log DorkScorer outcome summary at cycle end
+        _dork_scorer_line = ""
+        if hasattr(self.searcher, "dork_scorer") and self.searcher.dork_scorer:
+            _ds = self.searcher.dork_scorer.get_outcome_summary()
+            if _ds.get("with_outcomes", 0):
+                _dork_scorer_line = (
+                    f"\n📊 DorkScorer: {_ds['tracked_dorks']} tracked | "
+                    f"{_ds['with_outcomes']} productive | "
+                    f"V:{_ds['total_vulns']} C:{_ds['total_cards']} "
+                    f"S:{_ds['total_secrets']} Cr:{_ds['total_creds']}"
+                )
+
         summary = (
             f"✅ <b>Cycle {self.cycle_count} Complete</b> ({cycle_elapsed / 60:.1f}m)\n"
             f"Dorks: {len(cycle_dorks)}/{len(dorks)} | URLs processed: {cycle_urls_processed} ({_urls_per_min:.1f}/min) | Hits: {len(cycle_findings)}\n"
             f"Total scanned: {self.urls_scanned} | Gateways: {len(self.found_gateways)} | "
             f"SQLi: {len(self.vulnerable_urls)} | Cards: {len(self.found_cards)}\n"
             f"🍪 Cookies: {cookie_count} | 🔵 B3: {b3_count}"
+            f"{_dork_scorer_line}"
         )
         # Append error summary if any errors occurred
         err_summary = self._get_error_summary()

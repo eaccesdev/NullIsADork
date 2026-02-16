@@ -186,21 +186,101 @@ class EngineHealth:
 # ────────────────────────── DORK EFFECTIVENESS SCORER ──────────────────────────
 
 class DorkScorer:
-    """Scores dorks by URL yield. Prioritises productive dorks."""
+    """v7.0 Step 6: Outcome-aware dork scorer with DB warm-start.
+
+    Scores dorks by a weighted formula:
+        base  = hits / uses               (URL yield rate)
+        bonus = vulns*10 + cards*50 + secrets*5 + creds*8
+        penalty = max(0, uses - 20) * 0.5   (only when zero outcomes)
+        score = base + bonus - penalty
+
+    On startup, warm_start() loads historical scores from the DB so the
+    scorer doesn't start cold every restart.
+    """
+
+    # Outcome multipliers (match persistence.py get_top_dorks weights)
+    W_VULN = 10.0
+    W_CARD = 50.0
+    W_SECRET = 5.0
+    W_CRED = 8.0
+    DEAD_USES_THRESHOLD = 20
+    DEAD_PENALTY_PER_USE = 0.5
 
     def __init__(self):
         self._hits: Dict[str, int] = defaultdict(int)
         self._uses: Dict[str, int] = defaultdict(int)
+        self._vulns: Dict[str, int] = defaultdict(int)
+        self._cards: Dict[str, int] = defaultdict(int)
+        self._secrets: Dict[str, int] = defaultdict(int)
+        self._creds: Dict[str, int] = defaultdict(int)
+
+    # ── warm-start from DB ──────────────────────────────────────────────
+
+    def warm_start(self, rows: List[Dict]):
+        """Load historical dork scores from DB rows.
+
+        Each row should have keys: dork, hits, uses, vulns_found,
+        cards_found, secrets_found, creds_found.
+        """
+        loaded = 0
+        for r in rows:
+            dork = r.get("dork", "")
+            if not dork:
+                continue
+            self._hits[dork] = r.get("hits", 0)
+            self._uses[dork] = r.get("uses", 0)
+            self._vulns[dork] = r.get("vulns_found", 0)
+            self._cards[dork] = r.get("cards_found", 0)
+            self._secrets[dork] = r.get("secrets_found", 0)
+            self._creds[dork] = r.get("creds_found", 0)
+            loaded += 1
+        if loaded:
+            logger.info(f"[DorkScorer] Warm-started with {loaded} dorks from DB")
+
+    # ── recording ───────────────────────────────────────────────────────
 
     def record(self, dork: str, url_count: int):
+        """Record URL yield for a dork search."""
         self._hits[dork] += url_count
         self._uses[dork] += 1
 
+    def record_outcome(self, dork: str, vulns: int = 0, cards: int = 0,
+                       secrets: int = 0, creds: int = 0):
+        """Record scan outcomes (vulns/cards/secrets/creds) for a dork."""
+        if vulns:
+            self._vulns[dork] += vulns
+        if cards:
+            self._cards[dork] += cards
+        if secrets:
+            self._secrets[dork] += secrets
+        if creds:
+            self._creds[dork] += creds
+
+    # ── scoring ─────────────────────────────────────────────────────────
+
     def score(self, dork: str) -> float:
+        """Weighted score: URL yield + outcome bonuses - dead-dork penalty."""
         uses = self._uses.get(dork, 0)
-        return self._hits[dork] / uses if uses else 0.5
+        if not uses:
+            return 0.5  # Untried — neutral priority
+
+        base = self._hits[dork] / uses
+        bonus = (
+            self._vulns[dork] * self.W_VULN
+            + self._cards[dork] * self.W_CARD
+            + self._secrets[dork] * self.W_SECRET
+            + self._creds[dork] * self.W_CRED
+        )
+        # Dead-dork penalty: many uses, zero outcomes
+        total_outcomes = (self._vulns[dork] + self._cards[dork]
+                          + self._secrets[dork] + self._creds[dork])
+        penalty = 0.0
+        if uses >= self.DEAD_USES_THRESHOLD and total_outcomes == 0:
+            penalty = (uses - self.DEAD_USES_THRESHOLD) * self.DEAD_PENALTY_PER_USE
+        return base + bonus - penalty
 
     def sort_dorks(self, dorks: List[str]) -> List[str]:
+        """Sort dorks by weighted score, interleaving untried every 5th slot."""
         tried = [d for d in dorks if d in self._uses]
         untried = [d for d in dorks if d not in self._uses]
         tried.sort(key=lambda d: self.score(d), reverse=True)
@@ -221,6 +301,21 @@ class DorkScorer:
         scored = [(d, self.score(d)) for d in self._uses]
         scored.sort(key=lambda x: x[1], reverse=True)
         return scored[:n]
+
+    def get_outcome_summary(self) -> Dict:
+        """Return aggregate outcome stats for logging."""
+        return {
+            "tracked_dorks": len(self._uses),
+            "total_vulns": sum(self._vulns.values()),
+            "total_cards": sum(self._cards.values()),
+            "total_secrets": sum(self._secrets.values()),
+            "total_creds": sum(self._creds.values()),
+            "with_outcomes": sum(
+                1 for d in self._uses
+                if (self._vulns[d] + self._cards[d]
+                    + self._secrets[d] + self._creds[d]) > 0
+            ),
+        }
 
 
 # ────────────────────────── ADAPTIVE RATE LIMITER ──────────────────────────
