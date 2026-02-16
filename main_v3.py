@@ -1262,6 +1262,12 @@ class MadyDorkerPipeline:
                 if path_lower.endswith(ext) or (ext + '/') in path_lower or (ext + '?') in path_lower:
                     return True
 
+            # ── ACCEPT: REST-style numeric path segments (/product/123) ──
+            # v6.0: These are often rewritten param URLs → likely injectable
+            import re as _re
+            if _re.search(r'/\d{1,8}(?:/|$)', parsed.path):
+                return True
+
             # No store signals found → skip
             return False
         except Exception:
@@ -2473,13 +2479,16 @@ class MadyDorkerPipeline:
                                     if js_is_live is True:
                                         pass  # Already reported
                                     elif js_is_live is None and secret_conf >= 0.80:
-                                        await self.reporter.report_secret(
-                                            url,
-                                            secret_obj_type,
-                                            secret_key,
-                                            secret_val,
-                                            "js_bundle",
-                                        )
+                                        # v6.0: Apply suppression list to JS secrets too
+                                        _suppressed = getattr(self.config, 'suppressed_secret_types', [])
+                                        if secret_obj_type not in _suppressed:
+                                            await self.reporter.report_secret(
+                                                url,
+                                                secret_obj_type,
+                                                secret_key,
+                                                secret_val,
+                                                "js_bundle",
+                                            )
                                     # js_is_live is False → dead, skip Telegram
 
                                     # Feed non-dead JS secrets to Mady bot
@@ -4074,9 +4083,10 @@ class MadyDorkerPipeline:
         url = html_module.unescape(url)
         _timeout = getattr(self.config, "url_process_timeout", 120)
 
-        # ── Fast pre-check: HEAD request with 2s timeout ──
+        # ── Fast pre-check: HEAD request with configurable timeout ──
         # Fail unreachable sites quickly instead of burning the full pipeline timeout
         _precheck = getattr(self.config, "fast_precheck", False)
+        _precheck_timeout = getattr(self.config, "precheck_timeout", 5)
         if _precheck:
             try:
                 import aiohttp
@@ -4089,15 +4099,15 @@ class MadyDorkerPipeline:
                     except Exception as e:
                         logger.debug(f"getting proxy URL for precheck: {e}")
                 _s = await self._get_shared_session()
-                async with asyncio.timeout(2):
+                async with asyncio.timeout(_precheck_timeout):
                     async with _s.head(url, allow_redirects=True, ssl=False, proxy=_proxy_url) as _r:
                         pass  # Just checking connectivity
             except Exception as _pre_err:
-                # Site didn't respond to HEAD in 2s — skip it
-                self._track_error("precheck", f"HEAD 2s timeout: {type(_pre_err).__name__}", url)
+                # Site didn't respond in time — skip it
+                self._track_error("precheck", f"HEAD {_precheck_timeout}s timeout: {type(_pre_err).__name__}", url)
                 try:
                     domain = urlparse(url).netloc
-                    self.db.record_url_failure(url, domain, "precheck_timeout_2s")
+                    self.db.record_url_failure(url, domain, f"precheck_timeout_{_precheck_timeout}s")
                 except Exception as e:
                     logger.debug(f"recording URL failure in DB: {e}")
                 return

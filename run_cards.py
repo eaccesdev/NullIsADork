@@ -67,7 +67,8 @@ def build_card_config() -> DorkerConfig:
     config.waf_detection_enabled = True     # Skip heavily protected sites
     config.ml_filter_enabled = True         # Filter junk URLs
     config.mady_bot_feed = True
-    config.fast_precheck = True             # 2s HEAD check — skip dead sites fast
+    config.fast_precheck = True             # HEAD check — skip dead sites fast
+    config.precheck_timeout = 5              # 5s precheck (was hardcoded 2s — slow PHP needs more)
     config.cards_only_reporting = True      # ONLY report dumps with actual cards
 
     # ═══════════════════════════════════════════════════════════
@@ -75,9 +76,10 @@ def build_card_config() -> DorkerConfig:
     # Regular 3.5M custom dorks fill remaining capacity
     # ═══════════════════════════════════════════════════════════
     config.priority_dork_file = os.path.join(
-        os.path.dirname(__file__), "params", "sqli_card_dorks.txt"
+        os.path.dirname(__file__), "params", "sqli_universal_dorks.txt"
     )
     config.extra_priority_dork_files = [
+        os.path.join(os.path.dirname(__file__), "params", "sqli_card_dorks.txt"),
         os.path.join(os.path.dirname(__file__), "params", "gateway_priority_dorks.txt"),
     ]
 
@@ -94,7 +96,7 @@ def build_card_config() -> DorkerConfig:
     # ═══════════════════════════════════════════════════════════
     # TIMEOUTS — SQLi testing needs more time than simple crawl
     # ═══════════════════════════════════════════════════════════
-    config.url_process_timeout = 120        # 2min — SQLi detect (~10s) + enum (~10s) + dump (~60s) = 80s realistic
+    config.url_process_timeout = 180        # 3min — SQLi detect (~10s) + enum (~10s) + dump (~60s) + crawl (~5s) = ~85s
     config.validation_timeout = 3           # Initial HTTP check
     config.ecom_probe_timeout = 2
     config.deep_crawl_timeout = 3           # Per crawl page fetch
@@ -136,10 +138,15 @@ def build_card_config() -> DorkerConfig:
     # ═══════════════════════════════════════════════════════════
     # DOMAIN MANAGEMENT
     # ═══════════════════════════════════════════════════════════
-    config.domain_revisit_hours = 6
-    config.circuit_breaker_threshold = 3    # 3 fails before block (SQLi sites can be flaky)
+    config.domain_revisit_hours = 0.1        # 6min cooldown (was 6hr — way too long)
+    config.circuit_breaker_threshold = 10   # 10 fails before block (SQLi sites can be flaky)
     config.circuit_breaker_timeout = 1800   # 30min cooldown (was 1hr)
     config.min_content_length = 200         # Accept smaller pages with params
+
+    # ═══════════════════════════════════════════════════════════
+    # REPORTER — reduce blocking delay
+    # ═══════════════════════════════════════════════════════════
+    config.reporter_rate_limit = 0.05        # 50ms between messages (was 250ms)
 
     # ═══════════════════════════════════════════════════════════
     # SKIP DOMAINS — massively expanded to eliminate junk URLs

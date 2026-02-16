@@ -1,0 +1,476 @@
+# ═══════════════════════════════════════════════════════════════════════
+# SQLi UNIVERSAL DORKS — v6.0
+# ═══════════════════════════════════════════════════════════════════════
+# NO inurl:/intitle:/site: operators — works on ALL 55 search engines
+# Most engines strip Google operators; these use quoted phrases instead
+# Format: "filename.ext?param=" with context phrases to filter out tutorials
+# ═══════════════════════════════════════════════════════════════════════
+
+# ─── §1: Classic PHP param pages (product/item/category) ────────────
+"product.php?id=" "add to cart" -github -tutorial -stackoverflow
+"product.php?id=" "price" "buy" -exploit -owasp -example
+"product.php?id=" "quantity" "checkout" -tutorial
+"product.php?pid=" "add to cart" -github
+"product.php?pid=" "shipping" "price"
+"product.php?prod_id=" "buy now" -github
+"product.php?product_id=" "shopping cart"
+"product.php?item=" "order" -tutorial
+"item.php?id=" "add to cart" -github -tutorial
+"item.php?id=" "price" "buy now"
+"item.php?item_id=" "quantity" "checkout"
+"items.php?id=" "price" "order" -tutorial
+"detail.php?id=" "add to cart" -github
+"details.php?id=" "shopping" "price"
+"view_product.php?id=" "buy" -tutorial
+"viewproduct.php?id=" "cart" "price"
+"productdetail.php?id=" "add to cart"
+"product_detail.php?id=" "buy now"
+"productinfo.php?id=" "price" "order"
+"prod_detail.php?id=" "checkout"
+"shop_product.php?id=" "add to cart"
+"goods.php?id=" "price" "buy"
+"goods_detail.php?id=" "cart"
+
+# ─── §2: Category / catalog pages ───────────────────────────────────
+"category.php?id=" "products" "shop" -tutorial -github
+"category.php?cat_id=" "browse" "products"
+"catalog.php?id=" "products" "add to cart"
+"catalog.php?cat=" "shop" "browse"
+"shop.php?cat=" "products" "price"
+"shop.php?category=" "add to cart"
+"shop.php?id=" "products" "buy"
+"store.php?cat=" "products" "price"
+"store.php?id=" "shop" "buy now"
+"browse.php?id=" "products" "category"
+"browse.php?cat_id=" "shop" "price"
+"list.php?id=" "products" "category"
+"products.php?cat=" "add to cart" -github
+"products.php?id=" "shop" "browse"
+"products.php?category_id=" "price" "buy"
+
+# ─── §3: ASP / ASPX targets ────────────────────────────────────────
+"product.aspx?id=" "add to cart" -github
+"product.aspx?ProductID=" "buy now"
+"products.aspx?catid=" "shop" "price"
+"category.aspx?id=" "products" "browse"
+"item.aspx?id=" "price" "buy"
+"detail.aspx?id=" "shopping cart"
+"store.aspx?id=" "checkout" "price"
+"catalog.aspx?id=" "products" "order"
+"shop.aspx?id=" "add to cart"
+"productdetails.aspx?id=" "buy"
+"viewitem.aspx?id=" "price" "cart"
+"showproduct.aspx?id=" "order"
+
+# ─── §4: JSP targets ───────────────────────────────────────────────
+"product.jsp?id=" "add to cart"
+"item.jsp?id=" "price" "buy"
+"detail.jsp?id=" "cart" "checkout"
+"catalog.jsp?id=" "products" "browse"
+"shop.jsp?id=" "add to cart"
+"store.jsp?id=" "price" "order"
+"category.jsp?id=" "products"
+"goods.jsp?id=" "buy" "price"
+
+# ─── §5: CFM targets ───────────────────────────────────────────────
+"product.cfm?id=" "add to cart"
+"item.cfm?id=" "buy" "price"
+"detail.cfm?id=" "cart"
+"catalog.cfm?id=" "products"
+"shop.cfm?id=" "checkout"
+
+# ─── §6: Generic param patterns (any extension) ────────────────────
+"?product_id=" "add to cart" -github -tutorial
+"?item_id=" "price" "buy now" -github
+"?cat_id=" "products" "browse" -github
+"?category_id=" "shop" "products" -tutorial
+"?goods_id=" "buy" "price" -github
+"?prod_id=" "cart" "checkout" -tutorial
+"?p=" "add to cart" "price" -wordpress -blog
+"?pid=" "shopping cart" "buy"
+"?catid=" "products" "browse"
+
+# ─── §7: Order / invoice / account pages ───────────────────────────
+"order.php?id=" "total" "payment" -github
+"order.php?order_id=" "status" "shipping"
+"invoice.php?id=" "total" "payment"
+"invoice.php?order=" "amount" "paid"
+"account.php?id=" "orders" "profile"
+"customer.php?id=" "orders" "account"
+"booking.php?id=" "reservation" "payment"
+"reservation.php?id=" "booking" "confirm"
+"receipt.php?id=" "total" "paid"
+"track.php?id=" "order" "status" "shipping"
+"status.php?id=" "order" "tracking"
+"vieworder.php?id=" "total" "payment"
+"orderdetail.php?id=" "shipping" "total"
+
+# ─── §8: News / content CMS (often injectable) ─────────────────────
+"news.php?id=" "posted" "comments" -exploit
+"article.php?id=" "author" "published"
+"page.php?id=" "content" "comments"
+"post.php?id=" "author" "date"
+"story.php?id=" "read more" "comments"
+"view.php?id=" "content" "author"
+"show.php?id=" "details" "more"
+"read.php?id=" "article" "content"
+"content.php?id=" "page" "author"
+"gallery.php?id=" "photos" "images"
+"event.php?id=" "date" "register"
+"events.php?id=" "upcoming" "register"
+
+# ─── §9: Search / results pages (always have params) ───────────────
+"search.php?q=" "results" "found" -github
+"search.php?query=" "results" "showing"
+"search.php?keyword=" "results" "found"
+"results.php?q=" "search" "found"
+"results.php?search=" "showing" "results"
+"find.php?q=" "results" "search"
+
+# ─── §10: User/member pages ────────────────────────────────────────
+"user.php?id=" "profile" "member" -github
+"member.php?id=" "profile" "joined"
+"profile.php?id=" "user" "registered"
+"author.php?id=" "posts" "articles"
+"seller.php?id=" "products" "rating"
+"vendor.php?id=" "products" "shop"
+
+# ─── §11: Download / file pages ────────────────────────────────────
+"download.php?id=" "file" "download" -github
+"download.php?file=" "size" "download"
+"getfile.php?id=" "download" "file"
+"file.php?id=" "download" "size"
+
+# ─── §12: Admin/backend pages ──────────────────────────────────────
+"admin.php?id=" "manage" "dashboard" -github -tutorial
+"manage.php?id=" "admin" "settings"
+"panel.php?id=" "admin" "manage"
+"backend.php?id=" "admin" "settings"
+"cms.php?id=" "manage" "content"
+"edit.php?id=" "modify" "update"
+
+# ─── §13: Payment gateway integration pages ────────────────────────
+"payment.php?id=" "amount" "pay now" -github
+"payment.php?order_id=" "total" "process"
+"checkout.php?id=" "payment" "total" -tutorial
+"checkout.php?cart=" "total" "pay"
+"pay.php?id=" "amount" "confirm"
+"process_payment.php?id=" "card" "payment"
+"billing.php?id=" "amount" "pay"
+"transaction.php?id=" "amount" "status"
+
+# ─── §14: Index pages with params ──────────────────────────────────
+"index.php?id=" "welcome" "home" -tutorial
+"index.php?page=" "content" "home"
+"index.php?cat=" "products" "browse"
+"index.php?action=" "view" "edit"
+"home.php?id=" "welcome" "browse"
+"main.php?id=" "home" "welcome"
+"default.php?id=" "home" "welcome"
+"default.aspx?id=" "home" "welcome"
+"index.asp?id=" "products" "home"
+
+# ─── §15: Location / branch pages ──────────────────────────────────
+"location.php?id=" "address" "hours"
+"branch.php?id=" "address" "contact"
+"store_locator.php?id=" "address" "map"
+"office.php?id=" "address" "phone"
+
+# ─── §16: Review / rating pages ────────────────────────────────────
+"review.php?id=" "rating" "stars" -github
+"rating.php?id=" "review" "stars"
+"feedback.php?id=" "rating" "comments"
+"testimonial.php?id=" "customer" "review"
+
+# ─── §17: E-commerce specific patterns (quoted filenames) ──────────
+"cart.php?action=add&id=" "quantity" "checkout"
+"addtocart.php?id=" "added" "cart"
+"add_to_cart.php?id=" "quantity" "cart"
+"wishlist.php?id=" "add" "product"
+"compare.php?id=" "products" "compare"
+"quickview.php?id=" "product" "price"
+
+# ─── §18: Coupon / discount / promo pages ──────────────────────────
+"coupon.php?id=" "discount" "code"
+"promo.php?id=" "discount" "offer"
+"voucher.php?id=" "discount" "code"
+"deal.php?id=" "price" "offer"
+"offer.php?id=" "discount" "limited"
+
+# ─── §19: Subscription / membership pages ──────────────────────────
+"subscribe.php?id=" "plan" "price" "monthly"
+"subscription.php?id=" "plan" "billing"
+"membership.php?id=" "plan" "join"
+"plan.php?id=" "price" "features"
+"pricing.php?id=" "plan" "subscribe"
+
+# ─── §20: Ticket / support pages ───────────────────────────────────
+"ticket.php?id=" "status" "submitted"
+"support.php?id=" "ticket" "status"
+"helpdesk.php?id=" "ticket" "priority"
+"issue.php?id=" "status" "assigned"
+
+# ─── §21: Common CMS vulnerable paths ──────────────────────────────
+"page.php?pageid=" "content" -github
+"modules.php?name=" "module" "content"
+"section.php?id=" "content" "section"
+"archive.php?id=" "date" "archive"
+"blog.php?id=" "posted" "comments"
+"forum.php?id=" "thread" "posts"
+"thread.php?id=" "replies" "forum"
+"topic.php?id=" "posts" "forum"
+
+# ─── §22: Report / analytics pages ─────────────────────────────────
+"report.php?id=" "generated" "download"
+"reports.php?id=" "date" "export"
+"analytics.php?id=" "statistics" "chart"
+"stats.php?id=" "visitors" "chart"
+"dashboard.php?id=" "overview" "statistics"
+
+# ─── §23: Multi-language / regional pages ───────────────────────────
+"product.php?id=" "precio" "comprar" -github
+"product.php?id=" "prix" "acheter" -github
+"produto.php?id=" "preço" "comprar" -github
+"produkt.php?id=" "preis" "kaufen"
+"produit.php?id=" "prix" "ajouter au panier"
+"articulo.php?id=" "precio" "añadir"
+"товар.php?id=" "цена" "купить"
+
+# ─── §24: Hotel / travel / booking ──────────────────────────────────
+"hotel.php?id=" "room" "book now"
+"room.php?id=" "price" "availability"
+"flight.php?id=" "departure" "book"
+"tour.php?id=" "price" "book now"
+"package.php?id=" "price" "book"
+"resort.php?id=" "rooms" "pricing"
+"villa.php?id=" "price" "book"
+
+# ─── §25: Real estate ──────────────────────────────────────────────
+"property.php?id=" "price" "bedrooms"
+"listing.php?id=" "price" "details"
+"house.php?id=" "price" "location"
+"apartment.php?id=" "rent" "price"
+"estate.php?id=" "price" "area"
+
+# ─── §26: Car / dealership ─────────────────────────────────────────
+"vehicle.php?id=" "price" "mileage"
+"car.php?id=" "price" "model"
+"listing.php?id=" "make" "model" "price"
+"inventory.php?id=" "stock" "price"
+"showroom.php?id=" "make" "model"
+
+# ─── §27: Healthcare / pharmacy ────────────────────────────────────
+"medicine.php?id=" "dosage" "price"
+"drug.php?id=" "price" "add to cart"
+"prescription.php?id=" "pharmacy" "order"
+"supplement.php?id=" "price" "buy"
+"vitamin.php?id=" "price" "add to cart"
+"product.php?id=" "pharmacy" "prescription" "price"
+
+# ─── §28: Education / course ───────────────────────────────────────
+"course.php?id=" "enroll" "price" -tutorial -github
+"class.php?id=" "register" "fee"
+"training.php?id=" "register" "price"
+"workshop.php?id=" "register" "fee"
+"lesson.php?id=" "enroll" "price"
+
+# ─── §29: Numeric ID in clean URLs (WordPress/CMS) ─────────────────
+"?p=" "comments" "posted" "reply" -wordpress.org
+"?page_id=" "content" "welcome"
+"?cat=" "posts" "archive"
+"?attachment_id=" "file" "download"
+
+# ─── §30: Food / restaurant ────────────────────────────────────────
+"menu.php?id=" "price" "order" -github
+"food.php?id=" "price" "add to cart"
+"meal.php?id=" "price" "order"
+"dish.php?id=" "price" "order now"
+"restaurant.php?id=" "menu" "order"
+
+# ─── §31: Classifieds / marketplace ────────────────────────────────
+"ad.php?id=" "price" "contact seller"
+"classified.php?id=" "price" "location"
+"listing.php?id=" "price" "contact"
+"sell.php?id=" "price" "description"
+"auction.php?id=" "bid" "price"
+"lot.php?id=" "bid" "starting price"
+
+# ─── §32: Common vulnerable CMS (known SQLi targets) ───────────────
+"readnews.php?id=" "news" "comments"
+"more.php?id=" "details" "read"
+"top.php?id=" "popular" "views"
+"print.php?id=" "print version" "article"
+"printpage.php?id=" "print" "article"
+"material.php?id=" "content" "description"
+"showthread.php?id=" "replies" "thread"
+"viewthread.php?id=" "replies" "post"
+"showpost.php?id=" "posted" "forum"
+"announce.php?id=" "announcement" "date"
+"clanek.php?id=" "obsah" "datum"
+"pagina.php?id=" "contenido" "fecha"
+
+# ─── §33: Error-based SQLi indicators (find already-broken pages) ──
+"You have an error in your SQL syntax" "mysql" -stackoverflow -tutorial -github
+"Warning: mysql_fetch" -stackoverflow -tutorial -github -exploit
+"Unclosed quotation mark" "sql" -stackoverflow -tutorial -github
+"ODBC SQL Server Driver" -stackoverflow -tutorial -github
+"Microsoft OLE DB Provider" "error" -stackoverflow -tutorial
+"supplied argument is not a valid MySQL" -stackoverflow -github
+"pg_query" "ERROR" "syntax" -stackoverflow -github
+"ORA-" "error" "sql" -stackoverflow -tutorial -github
+"SQLite3::query" "error" -stackoverflow -github
+
+# ─── §34: Parameter name patterns (catch many extensions) ──────────
+"?id=" "php" "add to cart" "price" -github -tutorial
+"?id=" "asp" "add to cart" "price" -github -tutorial
+"?item=" "php" "buy" "price" -github -tutorial
+"?cat=" "php" "products" "browse" -github -tutorial
+
+# ─── §35: Mobile / API endpoints ───────────────────────────────────
+"api/product?id=" "price" "name"
+"api/item?id=" "price" "details"
+"api/v1/product?id=" "price" "stock"
+"api/v2/item?id=" "price" "available"
+"mobile/product.php?id=" "price" "buy"
+
+# ─── §36: Multi-param targets (more injection points) ──────────────
+"product.php?id=" "&color=" "add to cart"
+"product.php?id=" "&size=" "add to cart"
+"product.php?id=" "&qty=" "buy now"
+"products.php?cat=" "&sort=" "price" "products"
+"search.php?q=" "&category=" "results"
+"shop.php?brand=" "&category=" "products"
+
+# ─── §37: Specific injectable file patterns ────────────────────────
+"viewcart.php?id=" "quantity" "total"
+"viewBasket.php?id=" "total" "checkout"
+"shoppingcart.php?id=" "items" "total"
+"minicart.php?id=" "cart" "total"
+"prodlist.php?cat=" "products" "price"
+"catlist.php?id=" "categories" "browse"
+"shopdetail.php?id=" "price" "buy"
+"itemdetail.php?id=" "price" "add"
+"productdetails.php?id=" "price" "cart"
+
+# ─── §38: Service / appointment ────────────────────────────────────
+"service.php?id=" "book" "price"
+"appointment.php?id=" "schedule" "book"
+"booking.php?service_id=" "price" "book now"
+"schedule.php?id=" "available" "book"
+
+# ─── §39: Vulnerable CMS known paths ───────────────────────────────
+"/wp-content/plugins/" "?id=" "sql" -github -exploit
+"joomla" "index.php?option=" "view=article&id="
+"opencart" "index.php?route=product/product&product_id="
+"prestashop" "index.php?id_product=" "add to cart"
+"oscommerce" "product_info.php?products_id="
+"zen-cart" "index.php?main_page=product_info&products_id="
+"cubecart" "index.php?_a=viewProd&productId="
+"virtuemart" "index.php?option=com_virtuemart&page=shop.product_details&product_id="
+
+# ─── §40: Country-specific e-commerce (emerging markets = weaker security) ──
+"product.php?id=" "add to cart" site:*.pk -github
+"product.php?id=" "add to cart" site:*.bd -github
+"product.php?id=" "add to cart" site:*.ng -github
+"product.php?id=" "add to cart" site:*.ke -github
+"product.php?id=" "add to cart" site:*.gh -github
+"product.php?id=" "add to cart" site:*.tz -github
+"product.php?id=" "add to cart" site:*.in -github
+"product.php?id=" "add to cart" site:*.lk -github
+"product.php?id=" "add to cart" site:*.np -github
+"product.php?id=" "add to cart" site:*.ph -github
+"product.php?id=" "add to cart" site:*.vn -github
+"product.php?id=" "add to cart" site:*.id -github
+"product.php?id=" "add to cart" site:*.th -github
+"product.php?id=" "add to cart" site:*.za -github
+"product.php?id=" "add to cart" site:*.eg -github
+"product.php?id=" "add to cart" site:*.br -github
+"product.php?id=" "add to cart" site:*.co -github
+"product.php?id=" "add to cart" site:*.mx -github
+"product.php?id=" "add to cart" site:*.ar -github
+"product.php?id=" "add to cart" site:*.ro -github
+"product.php?id=" "add to cart" site:*.bg -github
+"product.php?id=" "add to cart" site:*.rs -github
+"product.php?id=" "add to cart" site:*.ua -github
+"product.php?id=" "add to cart" site:*.kz -github
+"product.php?id=" "add to cart" site:*.uz -github
+"product.php?id=" "add to cart" site:*.ge -github
+"product.php?id=" "add to cart" site:*.am -github
+"product.php?id=" "add to cart" site:*.az -github
+
+# ─── §41: High-value table name indicators ─────────────────────────
+"product.php?id=" "credit" "card" "number" -github -tutorial
+"product.php?id=" "billing" "address" "card"
+"customer.php?id=" "payment" "card" -tutorial
+"users" "password" "email" "admin" site:*.php
+"checkout" "card_number" "cvv" "expiry" site:*.php
+
+# ─── §42: Misc injectable patterns ─────────────────────────────────
+"trainers.php?id=" "buy" "price"
+"software.php?id=" "download" "price"
+"game.php?id=" "buy" "price"
+"ebook.php?id=" "download" "price"
+"music.php?id=" "buy" "download"
+"photo.php?id=" "buy" "download"
+"template.php?id=" "buy" "download"
+"theme.php?id=" "buy" "download"
+"plugin.php?id=" "buy" "download"
+"extension.php?id=" "buy" "download"
+"component.php?id=" "buy" "price"
+
+# ─── §43: Donation / nonprofit (often weak security) ───────────────
+"donate.php?id=" "amount" "donate now"
+"donation.php?id=" "amount" "contribute"
+"campaign.php?id=" "donate" "goal"
+"cause.php?id=" "donate" "amount"
+"fundraiser.php?id=" "donate" "goal"
+
+# ─── §44: Form / contact pages (sometimes injectable) ──────────────
+"contact.php?id=" "message" "send" -github
+"form.php?id=" "submit" "message"
+"register.php?id=" "signup" "register"
+"signup.php?id=" "register" "create account"
+"login.php?id=" "username" "password" -github -tutorial
+"signup.php?ref=" "register" "create account"
+
+# ─── §45: Already-exposed SQL errors in search results ──────────────
+"Warning: mysqli" "on line" -stackoverflow -github -tutorial -exploit
+"Fatal error" "mysql_connect" -stackoverflow -github -tutorial
+"SQLSTATE" "HY000" -stackoverflow -github -tutorial
+"unterminated quoted string" "postgresql" -stackoverflow -github
+"Dynamic SQL Error" "firebird" -stackoverflow -github
+
+# ─── §46: Specific CMS known injectable components ─────────────────
+"com_content" "view=article" "id=" "joomla"
+"mod=news" "id=" "php" "read more"
+"action=show" "id=" "php" "details"
+"op=view" "id=" "php" "content"
+"do=detail" "id=" "php" "product"
+"task=view" "id=" "php" "article"
+
+# ─── §47: WordPress plugin SQLi (common vulnerable plugins) ────────
+"wp-admin" "admin-ajax.php" "action=" "id="
+"wp-content/plugins" "download.php?id="
+"wp-content/plugins" "view.php?id="
+"wp-content/plugins" "detail.php?id="
+
+# ─── §48: Financial / banking (high-value targets) ─────────────────
+"account.php?acct=" "balance" "transactions"
+"transfer.php?id=" "amount" "recipient"
+"statement.php?id=" "transactions" "balance"
+"loan.php?id=" "amount" "interest"
+"insurance.php?id=" "policy" "premium"
+"claim.php?id=" "status" "amount"
+
+# ─── §49: LMS / e-learning (often store credit cards) ──────────────
+"enroll.php?id=" "course" "price" "register"
+"mycourse.php?id=" "progress" "certificate"
+"module.php?id=" "lesson" "quiz"
+"quiz.php?id=" "question" "score"
+
+# ─── §50: Job / recruitment (store PII) ────────────────────────────
+"job.php?id=" "apply" "salary"
+"vacancy.php?id=" "apply" "requirements"
+"career.php?id=" "apply" "description"
+"position.php?id=" "apply" "qualifications"
+"application.php?id=" "status" "submitted"
