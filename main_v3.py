@@ -4295,6 +4295,42 @@ class MadyDorkerPipeline:
             except Exception:
                 pass
 
+    # ──────────────────────────────────────────────────────────
+    # v7.0 Step 9: Producer-Consumer URL Pipeline
+    # Decouples dork search (producer) from URL processing (consumers)
+    # so searching never blocks on slow SQLi/dump operations.
+    # ──────────────────────────────────────────────────────────
+
+    _URL_QUEUE_SENTINEL = None  # Signals consumers to stop
+
+    async def _url_consumer_worker(
+        self,
+        worker_id: int,
+        url_queue: asyncio.Queue,
+        results_list: list,
+        findings_list: list,
+        counter: list,
+        dork_url_map: dict,
+    ):
+        """Persistent consumer worker — pulls URLs from queue, processes them.
+
+        Runs until it receives a sentinel (None) from the queue.
+        Results are appended to the shared lists for cycle accumulation.
+        """
+        while True:
+            item = await url_queue.get()
+            if item is self._URL_QUEUE_SENTINEL:
+                url_queue.task_done()
+                break
+            url = item
+            try:
+                await self._process_url_safe(url, results_list, findings_list)
+                counter.append(1)
+            except Exception as e:
+                logger.debug(f"[Consumer-{worker_id}] Error processing {url[:60]}: {e}")
+            finally:
+                url_queue.task_done()
+
     async def run_dork_cycle(self, dorks: List[str] = None, category: str = None):
         """Run one cycle of dorking + processing with concurrent URL scanning.
 
@@ -4469,6 +4505,29 @@ class MadyDorkerPipeline:
         cycle_findings = []  # Use list for thread-safe counting
         cycle_results = []
         cycle_cookies = 0
+
+        # --- v7.0 Step 9: Producer-Consumer Pipeline ---
+        # Start persistent consumer workers that pull URLs from a shared queue.
+        # The dork search loop (producer) feeds URLs into the queue.
+        # Consumers process URLs concurrently — search never blocks on slow dump operations.
+        _num_consumers = min(self.config.concurrent_url_limit, 500)
+        _url_queue = asyncio.Queue(maxsize=_num_consumers * 4)  # backpressure
+        _consumer_counter = []  # track how many URLs consumers processed
+        _dork_url_map_cycle = {}  # shared across batches for outcome scoring
+
+        consumer_tasks = []
+        for cid in range(_num_consumers):
+            t = asyncio.create_task(
+                self._url_consumer_worker(
+                    cid, _url_queue, cycle_results, cycle_findings,
+                    _consumer_counter, _dork_url_map_cycle,
+                )
+            )
+            consumer_tasks.append(t)
+
+        logger.info(f"[ProdCon] Started {_num_consumers} consumer workers, queue capacity {_url_queue.maxsize}")
+
+        _prev_results_len = 0  # Track cycle_results index for per-batch dork scoring
 
         # --- Parallel dork search: batch N dork searches concurrently ---
         _dork_batch_size = getattr(self.config, 'dork_batch_size', 5)
@@ -4760,11 +4819,8 @@ class MadyDorkerPipeline:
                     break
                 all_batch_urls = all_batch_urls[:urls_remaining]
 
-            # Process URLs concurrently (bounded by semaphore)
-            batch_results = []
-            batch_findings = []
-
-            # v7.0: Drain priority queue (payment discovery checkout URLs, etc.)
+            # --- v7.0 Step 9: Feed URLs into consumer queue (producer side) ---
+            # Drain priority queue first — high-value URLs get processed first
             _priority_urls = []
             while not self._priority_queue.empty():
                 try:
@@ -4775,32 +4831,34 @@ class MadyDorkerPipeline:
                 except Exception:
                     break
             if _priority_urls:
-                logger.info(f"[PriorityQ] Injecting {len(_priority_urls)} high-value URLs into batch")
-                # Prepend priority URLs so they get processed first
-                all_batch_urls = _priority_urls + list(all_batch_urls)
+                logger.info(f"[PriorityQ] Injecting {len(_priority_urls)} high-value URLs into queue")
 
-            tasks = []
-            for url in all_batch_urls:
+            # Merge dork→URL mapping into cycle-level map for outcome scoring
+            _dork_url_map_cycle.update(_dork_url_map)
+
+            # Feed priority URLs first, then regular batch URLs into consumer queue
+            _batch_fed = 0
+            for url in _priority_urls + list(all_batch_urls):
                 if not self.running:
                     break
-                tasks.append(
-                    self._process_url_safe(url, batch_results, batch_findings)
-                )
+                await _url_queue.put(url)  # backpressure: blocks if queue is full
+                _batch_fed += 1
 
-            if tasks:
-                await asyncio.gather(*tasks, return_exceptions=True)
-                cycle_results.extend(batch_results)
-                cycle_findings.extend(batch_findings)
-                cycle_urls_processed += len(tasks)
+            # Wait for ALL URLs in this batch to be consumed and processed
+            if _batch_fed:
+                await _url_queue.join()
+                cycle_urls_processed = len(_consumer_counter)
 
-                # v5.0: Outcome-based dork scoring — aggregate results per dork
+                # v5.0: Outcome-based dork scoring — only score NEW results from this batch
+                _batch_results_snapshot = cycle_results[_prev_results_len:]
+                _prev_results_len = len(cycle_results)
                 try:
                     _dork_outcomes = {}
-                    for result in batch_results:
+                    for result in _batch_results_snapshot:
                         if not isinstance(result, dict):
                             continue
                         url = result.get("url", "")
-                        dork = _dork_url_map.get(url)
+                        dork = _dork_url_map_cycle.get(url)
                         if not dork:
                             continue
                         if dork not in _dork_outcomes:
@@ -4811,7 +4869,7 @@ class MadyDorkerPipeline:
                             o["cards"] += d.get("cards", 0)
                             o["creds"] += d.get("creds", d.get("credentials", 0))
                         o["secrets"] += len(result.get("secrets", []))
-                    
+
                     for dork, o in _dork_outcomes.items():
                         if o["vulns"] or o["cards"] or o["secrets"] or o["creds"]:
                             self.db.update_dork_score(
@@ -4829,13 +4887,23 @@ class MadyDorkerPipeline:
                 except Exception as e:
                     logger.debug(f"Dork outcome scoring error: {e}")
 
-
             # Brief delay between dork batches (much shorter than per-dork delay)
             delay = random.uniform(
                 self.config.search_delay_min,
                 self.config.search_delay_max,
             )
             await asyncio.sleep(delay)
+
+        # --- v7.0 Step 9: Shut down consumer workers ---
+        # Send sentinel to each consumer so they exit cleanly
+        for _ in range(_num_consumers):
+            await _url_queue.put(self._URL_QUEUE_SENTINEL)
+        # Wait for all consumer tasks to finish
+        await asyncio.gather(*consumer_tasks, return_exceptions=True)
+        logger.info(
+            f"[ProdCon] All {_num_consumers} consumers shut down — "
+            f"{len(_consumer_counter)} URLs processed"
+        )
 
         # Save state after cycle
         self._save_state()
