@@ -81,6 +81,30 @@ _TRACKING_PARAMS = frozenset({
 })
 
 
+def _endpoint_fingerprint(url: str) -> str:
+    """v7.0 C.4: Structural endpoint fingerprint for cross-cycle dedup.
+
+    Two URLs are the "same endpoint" if they have the same:
+      host + path + sorted param names (values ignored)
+
+    This catches cases like:
+      /product.php?id=1  vs  /product.php?id=99  → same endpoint
+      /search.php?q=foo  vs  /search.php?q=bar   → same endpoint
+
+    Returns a compact string key (not a hash) for fast set membership.
+    """
+    try:
+        parsed = urlparse(url)
+        host = parsed.netloc.lower().split(':')[0]
+        path = parsed.path.rstrip('/') or '/'
+        params = parse_qs(parsed.query, keep_blank_values=True)
+        # Strip tracking params, keep only meaningful param names
+        pnames = sorted(k for k in params if k.lower() not in _TRACKING_PARAMS)
+        return f"{host}{path}?{'&'.join(pnames)}"
+    except Exception:
+        return url
+
+
 def normalize_url(url: str) -> str:
     """Normalize URL for deduplication — strip tracking params, lowercase host, remove trailing slash."""
     try:
@@ -953,6 +977,10 @@ class MadyDorkerPipeline:
         self._content_hashes: Set[str] = set()
         self._CONTENT_HASH_MAX = 100_000
 
+        # v7.0 C.4: Endpoint fingerprint dedup — same host+path+param_names = same endpoint
+        self._endpoint_fps: Set[str] = set()
+        self._ENDPOINT_FP_MAX = 200_000  # Cap to avoid unbounded memory
+
         # Report group forwarding (set via /setgroup)
         self._report_chat_id: Optional[int] = None
 
@@ -1716,6 +1744,7 @@ class MadyDorkerPipeline:
     async def _get_shared_session(self):
         """Get or create the shared HTTP session with high-concurrency connection pool.
         
+        v7.0 E.2: Tuned pool — higher per-host limit, keepalive, force_close=False.
         v7.0 E.3: Uses aiodns AsyncResolver when available for non-blocking DNS.
         """
         if self._shared_session is None or self._shared_session.closed:
@@ -1735,13 +1764,16 @@ class MadyDorkerPipeline:
                 connector=_aio.TCPConnector(
                     ssl=False,
                     limit=0,              # Unlimited total connections
-                    limit_per_host=10,    # Max 10 per target host (polite)
-                    ttl_dns_cache=300,
+                    limit_per_host=20,    # v7.0 E.2: 20 per host (was 10)
+                    ttl_dns_cache=600,    # v7.0 E.2: 10min DNS cache (was 5min)
                     enable_cleanup_closed=True,
+                    force_close=False,    # v7.0 E.2: Reuse connections (keep-alive)
+                    keepalive_timeout=30, # v7.0 E.2: 30s idle keep-alive
                     resolver=_resolver,   # v7.0 E.3
                 ),
                 headers={
-                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                    "Connection": "keep-alive",  # v7.0 E.2: Explicit keep-alive
                 },
             )
         return self._shared_session
@@ -4832,7 +4864,7 @@ class MadyDorkerPipeline:
                 _cd_clean = getattr(self.config, "domain_cooldown_clean_hours", 1.0)
                 _cd_error = getattr(self.config, "domain_cooldown_error_hours", 6.0)
                 _cd_finding = getattr(self.config, "domain_cooldown_finding_hours", 0.0)
-                _skip_reasons = {"dedup": 0, "cooldown": 0, "blacklist": 0, "max_retries": 0, "non_store": 0}
+                _skip_reasons = {"dedup": 0, "cooldown": 0, "blacklist": 0, "max_retries": 0, "non_store": 0, "endpoint_dup": 0}
 
                 filtered_urls = []
                 for url in urls:
@@ -4844,6 +4876,11 @@ class MadyDorkerPipeline:
                     _norm_url = normalize_url(url)
                     if _url_dedup and self.db.is_url_processed(_norm_url):
                         _skip_reasons["dedup"] += 1
+                        continue
+                    # v7.0 C.4: Endpoint fingerprint dedup — skip same host+path+params
+                    _ep_fp = _endpoint_fingerprint(url)
+                    if _ep_fp in self._endpoint_fps:
+                        _skip_reasons["endpoint_dup"] += 1
                         continue
                     # v6.2: Smart domain cooldown — scale by scan result
                     _use_flat_cd = True
@@ -4874,6 +4911,9 @@ class MadyDorkerPipeline:
                             _skip_reasons["non_store"] += 1
                             continue
                     filtered_urls.append(url)
+                    # v7.0 C.4: register fingerprint
+                    if len(self._endpoint_fps) < self._ENDPOINT_FP_MAX:
+                        self._endpoint_fps.add(_ep_fp)
 
                 skipped_total = sum(_skip_reasons.values())
                 if skipped_total > 0:

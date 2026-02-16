@@ -46,6 +46,70 @@ except ImportError:
             self.inline_keyboard = inline_keyboard or []
 
 
+# ==================== v7.0 F.2: VULNERABILITY SCORING ====================
+
+# CVSS-like base scores by vulnerability type
+_VULN_BASE_SCORES: Dict[str, float] = {
+    "sqli": 9.8, "union": 9.8, "error": 8.5, "blind": 8.0, "time": 7.5,
+    "boolean": 7.5, "stacked": 9.8, "oob": 8.5,
+    "xss": 6.1, "reflected": 5.4, "stored": 7.5, "dom": 6.1,
+    "ssti": 9.8, "rce": 10.0, "lfi": 8.6, "rfi": 9.8,
+    "ssrf": 9.1, "xxe": 9.1, "idor": 7.5,
+    "cors": 5.3, "crlf": 6.1, "redirect": 4.3, "open_redirect": 4.3,
+    "smuggling": 9.8, "deserialization": 9.8,
+    "nosql": 8.5, "graphql": 7.5, "jwt": 7.5,
+    "prototype": 7.5, "default": 5.0,
+}
+
+# Injection-type multipliers
+_INJECTION_MULTIPLIERS: Dict[str, float] = {
+    "union": 1.0, "error": 0.95, "stacked": 1.0,
+    "blind": 0.85, "time": 0.80, "boolean": 0.80,
+    "oob": 0.90, "dios": 1.0,
+}
+
+def vuln_score(vuln_type: str = "default", injection_type: str = "",
+               data_found: bool = False, card_data: bool = False,
+               secret_key: bool = False, waf_bypassed: bool = False,
+               dump_success: bool = False) -> tuple:
+    """Compute a CVSS-like severity score and label.
+
+    Returns:
+        (score: float, label: str, emoji: str)
+    """
+    vt = vuln_type.lower().strip()
+    it = injection_type.lower().strip()
+
+    base = _VULN_BASE_SCORES.get(vt, _VULN_BASE_SCORES.get(it, 5.0))
+
+    # Injection multiplier
+    mult = _INJECTION_MULTIPLIERS.get(it, 1.0)
+    score = base * mult
+
+    # Contextual bonuses (capped at 10.0)
+    if card_data:
+        score = min(score + 1.5, 10.0)
+    elif data_found:
+        score = min(score + 0.8, 10.0)
+    if secret_key:
+        score = min(score + 1.0, 10.0)
+    if waf_bypassed:
+        score = min(score + 0.5, 10.0)
+    if dump_success:
+        score = min(score + 0.5, 10.0)
+
+    score = round(min(max(score, 0.1), 10.0), 1)
+
+    if score >= 9.0:
+        return score, "CRITICAL", "🔴"
+    elif score >= 7.0:
+        return score, "HIGH", "🟠"
+    elif score >= 4.0:
+        return score, "MEDIUM", "🟡"
+    else:
+        return score, "LOW", "🟢"
+
+
 @dataclass
 class ReporterStats:
     """Cumulative reporting statistics."""
@@ -482,11 +546,18 @@ class TelegramReporter:
         self.stats.gateways_found += 1
         
         icon = "🔑"
-        if "sk" in key_type.lower() or "secret" in key_type.lower():
+        _is_secret = "sk" in key_type.lower() or "secret" in key_type.lower()
+        if _is_secret:
             icon = "🔥"  # Extra important for secret keys
+
+        # v7.0 F.2: severity scoring
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="default", secret_key=_is_secret, data_found=True,
+        )
         
         text = (
             f"{icon} <b>GATEWAY KEY FOUND</b> {icon}\n"
+            f"{_sev_emoji} <b>Severity:</b> {_sev_label} ({_sev_score}/10)\n"
             f"\n"
             f"<b>Type:</b> {html.escape(key_type)}\n"
             f"<b>Key:</b> <code>{html.escape(key_value)}</code>\n"
@@ -510,9 +581,15 @@ class TelegramReporter:
             cards: List of card data dictionaries
         """
         self.stats.card_data_found += len(cards)
+
+        # v7.0 F.2: severity scoring — card data is always critical
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="sqli", card_data=True, data_found=True, dump_success=True,
+        )
         
         text = (
             f"💳 <b>CARD DATA FOUND</b> 💳\n"
+            f"{_sev_emoji} <b>Severity:</b> {_sev_label} ({_sev_score}/10)\n"
             f"\n"
             f"<b>Source:</b> <code>{html.escape(url)}</code>\n"
             f"<b>Count:</b> {len(cards)} entries\n"
@@ -544,9 +621,17 @@ class TelegramReporter:
             port_data: List of {port, service, banner} dicts from port scanner
         """
         self.stats.sqli_vulns_found += 1
+
+        # v7.0 F.2: severity scoring
+        _has_data = bool(details and (details.get("tables") or details.get("current_db")))
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="sqli", injection_type=injection_type,
+            data_found=_has_data, waf_bypassed=bool(details and details.get("waf_bypassed")),
+        )
         
         text = (
             f"🔓 <b>SQLi VULNERABLE</b> 🔓\n"
+            f"{_sev_emoji} <b>Severity:</b> {_sev_label} ({_sev_score}/10)\n"
             f"\n"
             f"<b>URL:</b> <code>{html.escape(url)}</code>\n"
             f"<b>Parameter:</b> <code>{html.escape(param)}</code>\n"
@@ -639,9 +724,15 @@ class TelegramReporter:
         self.stats.data_dumps += 1
         
         total_rows = sum(row_counts.values())
+
+        # v7.0 F.2: severity scoring for dumps
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="sqli", data_found=True, dump_success=True,
+        )
         
         text = (
             f"📦 <b>DATA DUMP COMPLETE</b> 📦\n"
+            f"{_sev_emoji} <b>Severity:</b> {_sev_label} ({_sev_score}/10)\n"
             f"\n"
             f"<b>Source:</b> <code>{html.escape(url)}</code>\n"
             f"<b>DBMS:</b> {html.escape(dbms)}\n"
@@ -690,9 +781,16 @@ class TelegramReporter:
             "credential": "🔐",
         }
         icon = category_icons.get(category, "📌")
+
+        # v7.0 F.2: severity scoring
+        _is_key = category in ("gateway", "credential", "database")
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="default", secret_key=_is_key, data_found=True,
+        )
         
         text = (
             f"{icon} <b>SECRET FOUND</b> {icon}\n"
+            f"{_sev_emoji} <b>Severity:</b> {_sev_label} ({_sev_score}/10)\n"
             f"\n"
             f"<b>Type:</b> {html.escape(secret_name)}\n"
             f"<b>Category:</b> {html.escape(category)}\n"
