@@ -4589,9 +4589,16 @@ class MadyDorkerPipeline:
                         if _d:
                             domains_in_batch.add(_d)
                     for domain in list(domains_in_batch)[:3]:
-                        wb_results = await self.wayback_miner.mine(domain)
-                        if wb_results and wb_results.urls:
-                            new_urls = [wu for wu in wb_results.urls[:20]
+                        async with aiohttp.ClientSession() as _wb_session:
+                            wb_result = await self.wayback_miner.mine(domain, _wb_session)
+                        if wb_result and wb_result.param_urls:
+                            new_urls = [wu for wu in wb_result.param_urls[:20]
+                                       if wu not in self.seen_urls and wu not in all_batch_urls]
+                            if new_urls:
+                                all_batch_urls.extend(new_urls[:10])
+                                logger.info(f"[WAYBACK] Added {len(new_urls[:10])} historical param URLs from {domain}")
+                        elif wb_result and wb_result.urls:
+                            new_urls = [wu for wu in wb_result.urls[:20]
                                        if wu not in self.seen_urls and wu not in all_batch_urls]
                             if new_urls:
                                 all_batch_urls.extend(new_urls[:10])

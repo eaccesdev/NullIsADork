@@ -5,6 +5,8 @@ Mines historical URLs from:
 1. Wayback Machine CDX API
 2. OTX AlienVault passive URL discovery
 3. Common Crawl index
+4. URLScan.io search API
+5. Web Archive (archive.org) availability API
 
 Discovers forgotten endpoints, old configs, JS files, and parameterized URLs
 for injection testing.
@@ -30,18 +32,44 @@ class WaybackResult:
     content_type: str
 
 
+@dataclass
+class MineResult:
+    """Aggregate mining result with categorised URLs."""
+    domain: str
+    urls: List[str] = field(default_factory=list)
+    param_urls: List[str] = field(default_factory=list)
+    js_urls: List[str] = field(default_factory=list)
+    interesting: Dict[str, List[str]] = field(default_factory=dict)
+    sources: Dict[str, int] = field(default_factory=dict)
+    total: int = 0
+
+
 # URL categorisation patterns
 _CATEGORY_PATTERNS: Dict[str, List[str]] = {
-    "api_endpoints": ["/api/", "/v1/", "/v2/", "/v3/", "/graphql", "/rest/", "/json/"],
-    "admin_panels": ["/admin", "/wp-admin", "/dashboard", "/panel", "/manage", "/backend"],
+    "api_endpoints": ["/api/", "/v1/", "/v2/", "/v3/", "/graphql", "/rest/", "/json/",
+                      "/wp-json/", "/xmlrpc", "/.well-known/"],
+    "admin_panels": ["/admin", "/wp-admin", "/dashboard", "/panel", "/manage", "/backend",
+                     "/cpanel", "/webmail", "/phpmyadmin", "/adminer", "/manager/"],
     "config_files": [
         ".env", ".config", "web.config", "config.php",
-        "settings.py", ".htaccess", "wp-config",
+        "settings.py", ".htaccess", "wp-config", ".git/config",
+        "composer.json", "package.json", ".travis.yml", "Dockerfile",
+        "docker-compose", ".dockerenv", "Vagrantfile",
     ],
-    "backup_files": [".bak", ".old", ".backup", ".sql", ".dump", ".tar", ".zip", ".gz"],
-    "debug_endpoints": ["/debug", "/trace", "/phpinfo", "/server-status", "/server-info", "/_profiler"],
-    "login_pages": ["/login", "/signin", "/auth", "/sso", "/oauth"],
-    "upload_endpoints": ["/upload", "/import", "/attach", "/media"],
+    "backup_files": [".bak", ".old", ".backup", ".sql", ".dump", ".tar", ".zip", ".gz",
+                     ".swp", ".sav", ".orig", ".copy", ".tmp", "~"],
+    "debug_endpoints": ["/debug", "/trace", "/phpinfo", "/server-status", "/server-info",
+                        "/_profiler", "/debug/default/", "/telescope", "/horizon",
+                        "/__debug__/", "/silk/"],
+    "login_pages": ["/login", "/signin", "/auth", "/sso", "/oauth", "/saml",
+                    "/openid", "/cas/login", "/wp-login"],
+    "upload_endpoints": ["/upload", "/import", "/attach", "/media", "/file",
+                         "/filemanager", "/elfinder"],
+    "payment_pages": ["/checkout", "/payment", "/pay", "/donate", "/billing",
+                      "/subscribe", "/purchase", "/cart", "/order", "/invoice",
+                      "/stripe", "/paypal", "/braintree"],
+    "data_exports": ["/export", "/download", "/report", "/csv", "/xlsx",
+                     "/backup", "/data/", "/logs/"],
 }
 
 
@@ -50,7 +78,8 @@ class WaybackMiner:
 
     CDX_API = "https://web.archive.org/cdx/search/cdx"
     OTX_API = "https://otx.alienvault.com/api/v1/indicators/domain/{domain}/url_list"
-    CC_API = "https://index.commoncrawl.org/CC-MAIN-2024-10-index"
+    CC_API = "https://index.commoncrawl.org/CC-MAIN-2025-08-index"
+    URLSCAN_API = "https://urlscan.io/api/v1/search/"
 
     def __init__(
         self,
@@ -61,6 +90,74 @@ class WaybackMiner:
         self.timeout = timeout
         self.proxy = proxy
         self.max_results = max_results
+        self._mined_domains: Set[str] = set()  # dedup across calls
+
+    # ------------------------------------------------------------------
+    # Unified mine() — called by main_v3.py
+    # ------------------------------------------------------------------
+
+    async def mine(
+        self,
+        domain: str,
+        session: aiohttp.ClientSession = None,
+    ) -> MineResult:
+        """Unified mining: collect URLs from all sources, deduplicate, categorise.
+
+        This is the main entry point called by main_v3.py. Returns a MineResult
+        with .urls (all unique), .param_urls (with query params), .js_urls, etc.
+        """
+        result = MineResult(domain=domain)
+
+        # Skip if already mined this domain this session
+        if domain in self._mined_domains:
+            return result
+        self._mined_domains.add(domain)
+
+        owns_session = session is None
+        if owns_session:
+            session = aiohttp.ClientSession()
+
+        try:
+            # Gather from all sources in parallel
+            all_results = await self._collect_all_urls(domain, session)
+
+            seen: Set[str] = set()
+            for r in all_results:
+                if r.url not in seen:
+                    seen.add(r.url)
+                    result.urls.append(r.url)
+
+                    # Classify
+                    parsed = urlparse(r.url)
+                    if parsed.query:
+                        result.param_urls.append(r.url)
+
+                    lower = r.url.lower()
+                    if lower.endswith('.js') or 'javascript' in r.content_type.lower():
+                        result.js_urls.append(r.url)
+
+                    cat = self._categorize_url(r.url)
+                    if cat:
+                        result.interesting.setdefault(cat, []).append(r.url)
+
+            result.total = len(result.urls)
+
+            # Track source counts
+            result.sources = {
+                'cdx': sum(1 for r in all_results if r.archived_url.startswith('https://web.archive.org')),
+                'otx': sum(1 for r in all_results if not r.archived_url),
+                'total': len(all_results),
+            }
+
+            logger.info(
+                f"[Wayback] {domain}: {result.total} unique URLs "
+                f"({len(result.param_urls)} with params, {len(result.js_urls)} JS)"
+            )
+        finally:
+            if owns_session:
+                await session.close()
+
+        return result
 
     # ------------------------------------------------------------------
     # Core CDX mining
@@ -265,13 +362,14 @@ class WaybackMiner:
         domain: str,
         session: aiohttp.ClientSession,
     ) -> List[WaybackResult]:
-        """Aggregate URLs from CDX, OTX, and Common Crawl."""
+        """Aggregate URLs from CDX, OTX, Common Crawl, and URLScan."""
         cdx_task = self.mine_domain(domain, session)
         otx_task = self._otx_urls(domain, session)
         cc_task = self._commoncrawl_urls(domain, session)
+        urlscan_task = self._urlscan_urls(domain, session)
 
-        cdx_res, otx_res, cc_res = await asyncio.gather(
-            cdx_task, otx_task, cc_task, return_exceptions=True,
+        cdx_res, otx_res, cc_res, us_res = await asyncio.gather(
+            cdx_task, otx_task, cc_task, urlscan_task, return_exceptions=True,
         )
 
         combined: List[WaybackResult] = []
@@ -281,6 +379,8 @@ class WaybackMiner:
             combined.extend(otx_res)
         if isinstance(cc_res, list):
             combined.extend(cc_res)
+        if isinstance(us_res, list):
+            combined.extend(us_res)
 
         return combined
 
@@ -369,4 +469,49 @@ class WaybackMiner:
             logger.debug(f"[Wayback] CommonCrawl error for {domain}: {exc}")
 
         logger.info(f"[Wayback] {domain}: {len(results)} URLs from CommonCrawl")
+        return results
+
+    async def _urlscan_urls(
+        self,
+        domain: str,
+        session: aiohttp.ClientSession,
+    ) -> List[WaybackResult]:
+        """Pull URLs from URLScan.io search API (free, no key required for search)."""
+        results: List[WaybackResult] = []
+        params = {
+            "q": f"domain:{domain}",
+            "size": min(100, self.max_results),
+        }
+
+        try:
+            async with session.get(
+                self.URLSCAN_API,
+                params=params,
+                proxy=self.proxy,
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+                headers={"Accept": "application/json"},
+            ) as resp:
+                if resp.status != 200:
+                    return results
+
+                data = await resp.json(content_type=None)
+                for result_entry in data.get("results", []):
+                    page = result_entry.get("page", {})
+                    raw = page.get("url", "")
+                    if raw:
+                        results.append(
+                            WaybackResult(
+                                url=raw,
+                                archived_url=result_entry.get("result", ""),
+                                timestamp=result_entry.get("indexedAt", ""),
+                                status=int(page.get("status", 0) or 0),
+                                content_type=page.get("mimeType", ""),
+                            )
+                        )
+        except asyncio.TimeoutError:
+            logger.debug(f"[Wayback] URLScan timeout for {domain}")
+        except Exception as exc:
+            logger.debug(f"[Wayback] URLScan error for {domain}: {exc}")
+
+        logger.info(f"[Wayback] {domain}: {len(results)} URLs from URLScan.io")
         return results

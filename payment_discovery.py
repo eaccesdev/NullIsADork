@@ -1352,19 +1352,23 @@ class PaymentDiscovery:
     # ---------------------------------------------------------
 
     async def discover_via_backlinks(
-        self, seed_urls: List[str], report_callback=None, max_depth: int = 2,
+        self, seed_urls: List[str], report_callback=None, max_depth: int = 3,
     ) -> List[DiscoveredSite]:
-        """Follow outbound links from confirmed payment sites."""
+        """Follow outbound links from confirmed payment sites.
+        
+        v2: More aggressive — larger batch size, more external links per page,
+        deeper depth default, faster delays, and JS src domain extraction.
+        """
         if not seed_urls:
             return []
         logger.info(f"[PayDiscover] Backlink expansion: {len(seed_urls)} seeds (depth={max_depth})")
-        queue = list(seed_urls[:50])
+        queue = list(seed_urls[:150])  # More seeds (was 50)
         visited: Set[str] = set()
         depth_map = {url: 0 for url in queue}
 
         while queue and self._running:
             batch = []
-            while queue and len(batch) < 10:
+            while queue and len(batch) < 25:  # Bigger batches (was 10)
                 url = queue.pop(0)
                 if url not in visited:
                     batch.append(url)
@@ -1378,11 +1382,12 @@ class PaymentDiscovery:
                     return
                 self.stats["backlink_queries"] += 1
                 try:
-                    html = await self._fetch(url, timeout=12)
+                    html = await self._fetch(url, timeout=15)
                     if not html:
                         return
                     source_domain = self._extract_domain(url)
-                    link_pattern = re.compile(r'href=["\']?(https?://[^"\'>\s]+)', re.I)
+                    # Extract both href links and JS script sources
+                    link_pattern = re.compile(r'(?:href|src|action)=["\']?(https?://[^"\'>\s]+)', re.I)
                     links = link_pattern.findall(html)
 
                     external_links = []
@@ -1393,7 +1398,7 @@ class PaymentDiscovery:
                                 and not any(link_domain.endswith(s) for s in SKIP_DOMAINS)):
                             external_links.append(link)
 
-                    for elink in external_links[:15]:
+                    for elink in external_links[:40]:  # More links per page (was 15)
                         if not self._running:
                             break
                         try:
@@ -1417,11 +1422,11 @@ class PaymentDiscovery:
 
             tasks = [_expand_one(url) for url in batch]
             await asyncio.gather(*tasks, return_exceptions=True)
-            if report_callback and len(visited) % 15 == 0:
+            if report_callback and len(visited) % 30 == 0:
                 await report_callback(
                     f"\U0001f517 Backlinks: {len(visited)} crawled, {self.found_count} sites"
                 )
-            await asyncio.sleep(random.uniform(0.5, 1.5))
+            await asyncio.sleep(random.uniform(0.2, 0.8))  # Faster (was 0.5-1.5)
         logger.info(f"[PayDiscover] Backlinks done: {len(visited)} pages")
         return list(self.discovered.values())
 
