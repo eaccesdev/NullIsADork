@@ -676,7 +676,7 @@ class MadyDorkerPipeline:
         )
         self.reporter = TelegramReporter(
             bot_token=self.config.telegram_bot_token,
-            chat_id=self.config.telegram_chat_id or self.config.telegram_group_id,
+            chat_id=self.config.telegram_group_id or self.config.telegram_chat_id,
             rate_limit=self.config.reporter_rate_limit,
             batch_size=self.config.reporter_batch_size,
             discord_webhook=getattr(self.config, "discord_webhook", ""),
@@ -6320,8 +6320,9 @@ async def cmd_dorkon(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    # Store telegram context for progress messages
-    p.set_telegram_context(context.bot, update.effective_chat.id)
+    # Send progress to the channel (group_id) if configured, else the current chat
+    _progress_chat = int(p.config.telegram_group_id) if p.config.telegram_group_id else update.effective_chat.id
+    p.set_telegram_context(context.bot, _progress_chat)
 
     total_dorks = await asyncio.to_thread(
         lambda: len(
@@ -6804,7 +6805,8 @@ async def cmd_target(update: Update, context: ContextTypes.DEFAULT_TYPE):
         was_running = p.running
         if not was_running:
             p.running = True
-            p.set_telegram_context(context.bot, update.effective_chat.id)
+            _progress_chat = int(p.config.telegram_group_id) if p.config.telegram_group_id else update.effective_chat.id
+            p.set_telegram_context(context.bot, _progress_chat)
         await p.run_dork_cycle(dorks=dorks, category=category)
         if not was_running:
             p.running = False
@@ -10221,12 +10223,9 @@ def main(config: DorkerConfig = None):
         async def post_init(application: Application) -> None:
             global pipeline_task
             p = get_pipeline(config)
-            # Use owner chat for progress; fall back to group if chat_id unset
-            _auto_chat = int(config.telegram_chat_id or config.telegram_group_id)
+            # Send progress to the channel; fall back to owner DM
+            _auto_chat = int(config.telegram_group_id or config.telegram_chat_id)
             p.set_telegram_context(application.bot, _auto_chat)
-            # If group is set AND different from the chat, mirror findings there
-            if config.telegram_group_id and int(config.telegram_group_id) != _auto_chat:
-                p.set_report_group(int(config.telegram_group_id))
             logger.info("Auto-starting pipeline (auto_start_pipeline=True)...")
             pipeline_task = asyncio.create_task(p.start())
 
