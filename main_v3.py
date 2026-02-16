@@ -4529,8 +4529,8 @@ class MadyDorkerPipeline:
 
             # === PARALLEL DORK SEARCH ===
             # Search all dorks in this batch concurrently
-            # v6.2: Pass parallel_engines count + page randomization from config
-            _parallel_engines = getattr(self.config, 'parallel_engine_count', 5)
+            # v7.0: 15 engines per dork (was 5) — 3× wider search coverage
+            _parallel_engines = getattr(self.config, 'parallel_engine_count', 15)
             _randomize_page = getattr(self.config, 'search_page_randomize', True)
 
             async def _search_one_dork(dork_text):

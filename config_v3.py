@@ -319,7 +319,7 @@ class DorkerConfig:
     domain_cooldown_error_hours: float = 6.0  # v6.2: Error domain = longest cooldown
     domain_cooldown_finding_hours: float = 0.0  # v6.2: Found vuln = immediate revisit
     wayback_urls_per_batch: int = 50  # v6.2: Wayback URLs per batch (was 10)
-    parallel_engine_count: int = 5  # v6.2: Query N engines simultaneously per dork
+    parallel_engine_count: int = 15  # v7.0: Query 15 engines simultaneously per dork (was 5)
     search_page_randomize: bool = True  # v6.2: Randomize start page for dork searches
 
     # =============== JS ANALYSIS & API BRUTEFORCE (autonomous pipeline) ===============
