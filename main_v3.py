@@ -676,7 +676,7 @@ class MadyDorkerPipeline:
         )
         self.reporter = TelegramReporter(
             bot_token=self.config.telegram_bot_token,
-            chat_id=self.config.telegram_group_id or self.config.telegram_chat_id,
+            chat_id=self.config.telegram_chat_id or self.config.telegram_group_id,
             rate_limit=self.config.reporter_rate_limit,
             batch_size=self.config.reporter_batch_size,
             discord_webhook=getattr(self.config, "discord_webhook", ""),
