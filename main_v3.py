@@ -714,15 +714,15 @@ class MadyDorkerPipeline:
             else None
         )
         # v5.0 Scanners
-        self.xxe_scanner = XXEScanner(config=self.config) if HAS_XXE and getattr(self.config, 'xxe_enabled', True) else None
-        self.jwt_scanner = JWTScanner(config=self.config) if HAS_JWT and getattr(self.config, 'jwt_enabled', True) else None
-        self.graphql_scanner = GraphQLScanner(config=self.config) if HAS_GRAPHQL and getattr(self.config, 'graphql_enabled', True) else None
-        self.deser_scanner = DeserScanner(config=self.config) if HAS_DESER and getattr(self.config, 'deser_enabled', True) else None
+        self.xxe_scanner = XXEScanner(timeout=getattr(self.config, 'timeout', 15)) if HAS_XXE and getattr(self.config, 'xxe_enabled', True) else None
+        self.jwt_scanner = JWTScanner(timeout=getattr(self.config, 'timeout', 15)) if HAS_JWT and getattr(self.config, 'jwt_enabled', True) else None
+        self.graphql_scanner = GraphQLScanner(timeout=getattr(self.config, 'timeout', 15)) if HAS_GRAPHQL and getattr(self.config, 'graphql_enabled', True) else None
+        self.deser_scanner = DeserScanner(timeout=getattr(self.config, 'timeout', 15)) if HAS_DESER and getattr(self.config, 'deser_enabled', True) else None
         self.prototype_scanner = PrototypePollutionScanner(config=self.config) if HAS_PROTOTYPE and getattr(self.config, 'prototype_enabled', True) else None
-        self.smuggling_scanner = RequestSmugglingScanner(config=self.config) if HAS_SMUGGLING and getattr(self.config, 'smuggling_enabled', True) else None
+        self.smuggling_scanner = RequestSmugglingScanner(timeout=getattr(self.config, 'timeout', 15)) if HAS_SMUGGLING and getattr(self.config, 'smuggling_enabled', True) else None
         self.checkout_analyzer = CheckoutAnalyzer(config=self.config) if HAS_CHECKOUT and getattr(self.config, 'checkout_enabled', True) else None
-        self.wayback_miner = WaybackMiner() if HAS_WAYBACK and getattr(self.config, 'wayback_enabled', True) else None
-        self.domain_intel = DomainIntel() if HAS_DOMAIN_INTEL and getattr(self.config, 'domain_intel_enabled', True) else None
+        self.wayback_miner = WaybackMiner(timeout=getattr(self.config, 'timeout', 20)) if HAS_WAYBACK and getattr(self.config, 'wayback_enabled', True) else None
+        self.domain_intel = DomainIntel(config=self.config) if HAS_DOMAIN_INTEL and getattr(self.config, 'domain_intel_enabled', True) else None
 
         # Memory monitor (v5.0)
         self.memory_monitor = MemoryMonitor(
