@@ -59,7 +59,7 @@ def build_card_config() -> DorkerConfig:
     config.cookie_hunter_enabled = False    # B3/gateway cookies = noise
     config.cookie_extraction_enabled = False # Session cookies = noise
     config.ecom_checker_enabled = False     # Ecom platform detection = noise
-    config.key_validation_enabled = False   # Gateway key validation = noise
+    config.key_validation_enabled = True    # Needed for /checkkey manual validation
     config.secret_extraction_enabled = False # Disabled — was flooding Telegram feed
 
     # ── Keep useful features ──
