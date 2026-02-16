@@ -878,7 +878,7 @@ class RecursiveCrawler:
         depth = 0
         
         try:
-            while queue and depth < self.max_depth and len(result.urls) < self.max_pages:
+            while queue and depth < self.max_depth and len(result.all_urls) < self.max_pages:
                 next_queue = []
                 for url in queue[:20]:  # Limit batch size for browser
                     if url in self._seen:
@@ -938,37 +938,42 @@ class RecursiveCrawler:
                             }""")
                             
                             # Process extracted data
-                            result.urls.append(url)
+                            result.all_urls.add(url)
                             
                             for link in links:
                                 lp = urlparse(link)
                                 if lp.netloc == domain and link not in self._seen:
-                                    norm = _normalize(link)
+                                    norm = normalize_url(link, domain)
                                     if norm and norm not in self._seen:
                                         next_queue.append(norm)
                             
                             for form in forms:
-                                fi = FormInfo(
-                                    action=form.get("action", url),
-                                    method=form.get("method", "GET"),
-                                    inputs={i["name"]: i.get("value", "") for i in form.get("inputs", [])},
-                                    page_url=url,
-                                )
-                                result.forms.append(fi)
+                                result.form_targets.append({
+                                    "action": form.get("action", url),
+                                    "method": form.get("method", "GET"),
+                                    "inputs": {i["name"]: i.get("value", "") for i in form.get("inputs", [])},
+                                    "page_url": url,
+                                })
                             
                             for api_url in api_urls:
                                 ap = urlparse(api_url)
                                 if ap.netloc == domain or ap.netloc == "":
-                                    result.urls.append(api_url)
+                                    result.all_urls.add(api_url)
                             
-                            result.scripts.extend(scripts)
+                            result.script_urls.update(scripts)
                             
-                            # Parse HTML for additional links/cookies (reuse existing logic)
-                            soup_links, soup_forms, cookies = _extract_links_and_forms(html, url, url)
-                            for sl in soup_links:
-                                slp = urlparse(sl)
-                                if slp.netloc == domain and sl not in self._seen:
-                                    next_queue.append(sl)
+                            # Parse HTML for additional links using BeautifulSoup
+                            try:
+                                from bs4 import BeautifulSoup
+                                soup = BeautifulSoup(html, "html.parser")
+                                for a in soup.find_all("a", href=True):
+                                    href = a["href"]
+                                    full = urljoin(url, href)
+                                    fp = urlparse(full)
+                                    if fp.netloc == domain and full not in self._seen:
+                                        next_queue.append(full)
+                            except Exception:
+                                pass
                             
                             if page_callback:
                                 try:
@@ -976,7 +981,7 @@ class RecursiveCrawler:
                                 except Exception:
                                     pass
                             
-                            result.pages_fetched += 1
+                            result.total_fetched += 1
                             
                         finally:
                             await page.close()
@@ -989,9 +994,6 @@ class RecursiveCrawler:
         finally:
             await bm.stop()
         
-        # Dedup
-        result.urls = list(set(result.urls))
-        result.scripts = list(set(result.scripts))
         return result
 
 

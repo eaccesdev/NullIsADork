@@ -1343,10 +1343,10 @@ class MadyDorkerPipeline:
         """Report a finding only if it hasn't been reported before (dedup)."""
         from urllib.parse import urlparse
         domain = urlparse(url).netloc or url
-        if self.db.record_finding(domain, finding_type, finding_key):
+        if self.db.record_finding(domain, finding_type, finding_key, source_url=url):
             await self.reporter.report_finding(url, message)
         else:
-            logger.debug(f"Dedup skip: {finding_type}:{finding_key} on {domain}")
+            logger.debug(f"Dedup skip: {finding_type}:{finding_key} on {domain} (also found on {url})")
 
     def _reset_cycle_errors(self):
         """Reset per-cycle error counters (called at cycle start)."""
@@ -4287,6 +4287,7 @@ class MadyDorkerPipeline:
                         max_total=self.config.max_dorks,
                         max_per_pattern=self.config.max_per_pattern,
                         priority_ratio=getattr(self.config, 'priority_dork_ratio', 0.0),
+                        dork_mode=getattr(self.config, 'dork_mode', 'both'),
                     )
                 )
 
@@ -9127,6 +9128,38 @@ async def cmd_checkkey(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"❌ Validation error: {e}")
 
 
+async def cmd_dorkmode(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /dorkmode command — toggle between static, dynamic, or both dork pools."""
+    if not await require_owner(update): return
+    p = get_pipeline()
+    
+    modes = {"static": "Static only (hand-crafted operator-rich dorks)",
+             "dynamic": "Dynamic only (pattern-generated dorks)",
+             "both": "Both static + dynamic (default)"}
+    
+    if not context.args:
+        current = getattr(p.config, 'dork_mode', 'both')
+        lines = [f"🎯 <b>Dork Mode:</b> <code>{current}</code>\n"]
+        for mode, desc in modes.items():
+            marker = " ← current" if mode == current else ""
+            lines.append(f"  <code>{mode}</code> — {desc}{marker}")
+        lines.append(f"\nUsage: <code>/dorkmode static|dynamic|both</code>")
+        await update.message.reply_text("\n".join(lines), parse_mode="HTML")
+        return
+    
+    mode = context.args[0].lower().strip()
+    if mode not in modes:
+        await update.message.reply_text(
+            f"❌ Invalid mode. Use: <code>static</code>, <code>dynamic</code>, or <code>both</code>",
+            parse_mode="HTML")
+        return
+    
+    p.config.dork_mode = mode
+    await update.message.reply_text(
+        f"✅ Dork mode set to <code>{mode}</code>\n{modes[mode]}",
+        parse_mode="HTML")
+
+
 # ==================== PAYMENT DISCOVERY COMMANDS ====================
 
 # Global task handle for background payment discovery
@@ -9619,6 +9652,7 @@ def main(config: DorkerConfig = None):
     app.add_handler(CommandHandler("del", cmd_del, filters=chat_filter))
     app.add_handler(CommandHandler("skvalidate", cmd_skvalidate, filters=chat_filter))
     app.add_handler(CommandHandler("checkkey", cmd_checkkey, filters=chat_filter))
+    app.add_handler(CommandHandler("dorkmode", cmd_dorkmode, filters=chat_filter))
 
     # Payment discovery commands
     app.add_handler(CommandHandler("paydiscover", cmd_paydiscover, filters=chat_filter))

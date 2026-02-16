@@ -986,7 +986,11 @@ class DorkerDB:
         conn.commit()
 
     def get_top_dorks(self, limit: int = 50) -> List[Tuple[str, float]]:
-        """v5.0: Weighted dork scoring with outcome multipliers and time decay."""
+        """v5.0: Weighted dork scoring with outcome multipliers and time decay.
+        
+        Score decay: dorks with uses >= 20 and zero outcomes get a penalty
+        proportional to (uses - 20) * -0.5, pushing dead dorks down the list.
+        """
         with self._lock:
             conn = self._get_conn()
             # Check if new columns exist
@@ -1005,6 +1009,12 @@ class DorkerDB:
                     + (cards_found * 50.0)
                     + (secrets_found * 5.0)
                     + (creds_found * 8.0)
+                    - CASE
+                        WHEN uses >= 20
+                             AND (vulns_found + cards_found + secrets_found + creds_found) = 0
+                        THEN (uses - 20) * 0.5
+                        ELSE 0
+                      END
                     AS score
                 FROM dork_scores
                 WHERE uses > 0
@@ -1180,11 +1190,12 @@ class DorkerDB:
                 # Table may not exist yet in old DBs
                 return False
 
-    def record_finding(self, domain: str, finding_type: str, finding_key: str) -> bool:
+    def record_finding(self, domain: str, finding_type: str, finding_key: str,
+                       source_url: str = "") -> bool:
         """Record a finding and return True if it's NEW (not duplicate).
         
         Usage pattern:
-            if db.record_finding(domain, "sqli", param_name):
+            if db.record_finding(domain, "sqli", param_name, url):
                 # New finding — report it
             else:
                 # Duplicate — skip reporting
@@ -1201,24 +1212,35 @@ class DorkerDB:
                         finding_type TEXT NOT NULL,
                         finding_key TEXT NOT NULL,
                         first_seen REAL,
-                        count INTEGER DEFAULT 1
+                        count INTEGER DEFAULT 1,
+                        also_found_urls TEXT DEFAULT ''
                     )
                 """)
+                # Migrate: add also_found_urls column if missing
+                try:
+                    conn.execute("SELECT also_found_urls FROM finding_dedup LIMIT 1")
+                except Exception:
+                    conn.execute("ALTER TABLE finding_dedup ADD COLUMN also_found_urls TEXT DEFAULT ''")
                 # Check if exists
                 existing = conn.execute(
-                    "SELECT count FROM finding_dedup WHERE finding_hash = ?", (h,)
+                    "SELECT count, also_found_urls FROM finding_dedup WHERE finding_hash = ?", (h,)
                 ).fetchone()
                 if existing:
+                    # Append URL to also_found_urls (newline-separated, max 20)
+                    urls = (existing["also_found_urls"] or "").strip()
+                    url_list = [u for u in urls.split("\n") if u] if urls else []
+                    if source_url and source_url not in url_list and len(url_list) < 20:
+                        url_list.append(source_url)
                     conn.execute(
-                        "UPDATE finding_dedup SET count = count + 1 WHERE finding_hash = ?",
-                        (h,)
+                        "UPDATE finding_dedup SET count = count + 1, also_found_urls = ? WHERE finding_hash = ?",
+                        ("\n".join(url_list), h,)
                     )
                     conn.commit()
                     return False  # Duplicate
                 else:
                     conn.execute(
-                        "INSERT INTO finding_dedup (finding_hash, domain, finding_type, finding_key, first_seen) VALUES (?, ?, ?, ?, ?)",
-                        (h, domain, finding_type, finding_key, time.time())
+                        "INSERT INTO finding_dedup (finding_hash, domain, finding_type, finding_key, first_seen, also_found_urls) VALUES (?, ?, ?, ?, ?, ?)",
+                        (h, domain, finding_type, finding_key, time.time(), source_url)
                     )
                     conn.commit()
                     return True  # New finding

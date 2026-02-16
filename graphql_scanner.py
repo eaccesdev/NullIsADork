@@ -111,9 +111,11 @@ class GraphQLScanner:
             return results
 
         # Step 2: Test introspection
+        schema_data = None
         intro_result = await self._test_introspection(gql_url, session)
         if intro_result:
             results.append(intro_result)
+            schema_data = intro_result.schema_data
 
         # Step 3: Test batch query abuse
         batch_result = await self._test_batch_queries(gql_url, session)
@@ -129,6 +131,25 @@ class GraphQLScanner:
         inject_result = await self._test_query_injection(gql_url, session)
         if inject_result:
             results.append(inject_result)
+
+        # Step 6: v5.0 — Schema-aware per-field injection testing
+        if schema_data:
+            field_results = await self._test_per_field_injection(
+                gql_url, session, schema_data
+            )
+            results.extend(field_results)
+
+        # Step 7: v5.0 — Mutation IDOR testing
+        if schema_data and schema_data.get("mutations"):
+            mutation_results = await self._test_mutation_idor(
+                gql_url, session, schema_data
+            )
+            results.extend(mutation_results)
+
+        # Step 8: v5.0 — Nested query DoS detection
+        dos_result = await self._test_nested_dos(gql_url, session, schema_data)
+        if dos_result:
+            results.append(dos_result)
 
         return results
 
@@ -376,5 +397,314 @@ class GraphQLScanner:
                             confidence=0.70,
                             details=f"Keyword '{keyword}' in response to: {inj['query'][:80]}",
                         )
+
+        return None
+
+    # ═══════════════════════════════════════════════════════════════
+    #   v5.0 ENHANCED: SCHEMA-AWARE PER-FIELD INJECTION
+    # ═══════════════════════════════════════════════════════════════
+
+    def _build_query_for_type(self, type_name: str, schema_types: list,
+                               arg_value: str = "1", depth: int = 0) -> Optional[str]:
+        """Build a GraphQL query string for a given type from introspection data."""
+        if depth > 2:
+            return None
+        for t in schema_types:
+            if t.get("name") != type_name:
+                continue
+            fields = t.get("fields") or []
+            if not fields:
+                return None
+            # Pick scalar fields (non-object)
+            scalar_fields = []
+            for f in fields[:10]:  # Limit fields
+                ftype = f.get("type", {})
+                kind = ftype.get("kind", "")
+                inner = ftype.get("ofType", {}) or {}
+                if kind in ("SCALAR", "ENUM") or inner.get("kind") in ("SCALAR", "ENUM"):
+                    scalar_fields.append(f["name"])
+            if not scalar_fields:
+                scalar_fields = [fields[0]["name"]]
+            return " ".join(scalar_fields)
+        return None
+
+    async def _test_per_field_injection(
+        self, url: str, session: aiohttp.ClientSession, schema_data: dict
+    ) -> List[GraphQLResult]:
+        """Schema-aware per-field injection testing.
+        
+        Uses introspection data to generate targeted queries with SQLi/XSS
+        payloads in each argument of each query/mutation field.
+        """
+        results = []
+
+        # Get the full schema from a fresh introspection (we need args)
+        data = await self._send_gql(url, session, INTROSPECTION_QUERY)
+        if not data or "data" not in data:
+            return results
+
+        schema = data.get("data", {}).get("__schema", {})
+        types = schema.get("types", [])
+        query_type_name = (schema.get("queryType") or {}).get("name", "Query")
+
+        # Find the Query type
+        query_type = None
+        for t in types:
+            if t.get("name") == query_type_name:
+                query_type = t
+                break
+
+        if not query_type:
+            return results
+
+        sqli_payloads = [
+            "1' OR '1'='1",
+            "1 UNION SELECT null--",
+            '" OR 1=1--',
+        ]
+        xss_payloads = [
+            '<script>alert(1)</script>',
+            '"><img src=x onerror=alert(1)>',
+        ]
+        injection_payloads = sqli_payloads + xss_payloads
+
+        tested = 0
+        for field_def in (query_type.get("fields") or []):
+            if tested >= 15:  # Limit per-field tests
+                break
+            fname = field_def.get("name", "")
+            if fname.startswith("__"):
+                continue
+
+            args = field_def.get("args") or []
+            if not args:
+                continue
+
+            # Build return fields
+            ftype = field_def.get("type", {})
+            type_name = (ftype.get("name") or
+                         (ftype.get("ofType") or {}).get("name") or "")
+            return_fields = self._build_query_for_type(type_name, types)
+            if not return_fields:
+                return_fields = "id"  # Fallback
+
+            for arg in args[:3]:
+                arg_name = arg.get("name", "")
+                arg_type = (arg.get("type") or {}).get("name", "String")
+                
+                if arg_type in ("Int", "Float", "Boolean"):
+                    continue  # Skip non-string args for injection
+
+                for payload in injection_payloads:
+                    query = f'{{ {fname}({arg_name}: "{payload}") {{ {return_fields} }} }}'
+                    resp = await self._send_gql(url, session, {"query": query})
+                    if resp:
+                        body_str = json.dumps(resp).lower()
+                        # Check for SQLi indicators
+                        sqli_indicators = [
+                            "syntax error", "mysql", "postgresql", "sqlite",
+                            "ora-", "unclosed quotation", "sql",
+                        ]
+                        xss_indicators = [
+                            "<script>", "onerror=", "alert(1)",
+                        ]
+                        for indicator in sqli_indicators:
+                            if indicator in body_str:
+                                results.append(GraphQLResult(
+                                    url=url,
+                                    vulnerable=True,
+                                    technique=f"GraphQL per-field SQLi ({fname}.{arg_name})",
+                                    confidence=0.80,
+                                    details=f"SQLi indicator '{indicator}' in {fname}({arg_name})",
+                                ))
+                                tested = 999  # Stop testing
+                                break
+                        for indicator in xss_indicators:
+                            if indicator in body_str:
+                                results.append(GraphQLResult(
+                                    url=url,
+                                    vulnerable=True,
+                                    technique=f"GraphQL per-field XSS ({fname}.{arg_name})",
+                                    confidence=0.75,
+                                    details=f"XSS reflected in {fname}({arg_name})",
+                                ))
+                                break
+                    tested += 1
+
+        return results
+
+    # ═══════════════════════════════════════════════════════════════
+    #   v5.0 ENHANCED: MUTATION IDOR TESTING
+    # ═══════════════════════════════════════════════════════════════
+
+    async def _test_mutation_idor(
+        self, url: str, session: aiohttp.ClientSession, schema_data: dict
+    ) -> List[GraphQLResult]:
+        """Test mutations for IDOR (Insecure Direct Object Reference).
+        
+        Attempts to call mutations that modify other users' data using
+        guessable IDs, and checks if authorization is properly enforced.
+        """
+        results = []
+        mutations = schema_data.get("mutations", [])
+        if not mutations:
+            return results
+
+        # Dangerous mutation patterns
+        dangerous_patterns = [
+            (r"delete|remove|destroy", "destructive"),
+            (r"update|edit|modify|change", "modification"),
+            (r"create|add|new|register", "creation"),
+            (r"admin|promote|role|permission|grant", "privilege_escalation"),
+            (r"password|reset|token|secret", "credential"),
+        ]
+
+        tested = 0
+        for mutation_name in mutations[:20]:
+            if tested >= 10:
+                break
+
+            # Check if mutation matches dangerous patterns
+            category = None
+            for pattern, cat in dangerous_patterns:
+                if re.search(pattern, mutation_name, re.I):
+                    category = cat
+                    break
+
+            if not category:
+                continue
+
+            # Try calling mutation with IDOR payloads
+            idor_payloads = [
+                # Try to modify user 1 (often admin)
+                f'mutation {{ {mutation_name}(id: 1) {{ id }} }}',
+                f'mutation {{ {mutation_name}(userId: 1) {{ id }} }}',
+                f'mutation {{ {mutation_name}(input: {{id: 1}}) {{ id }} }}',
+                # Try numeric IDOR
+                f'mutation {{ {mutation_name}(id: "1") {{ id }} }}',
+            ]
+
+            for payload in idor_payloads:
+                resp = await self._send_gql(url, session, {"query": payload})
+                if resp:
+                    body_str = json.dumps(resp)
+                    has_data = resp.get("data") and resp["data"].get(mutation_name)
+                    has_no_auth_error = not any(
+                        kw in body_str.lower()
+                        for kw in ["unauthorized", "forbidden", "not allowed",
+                                   "permission denied", "access denied", "authentication"]
+                    )
+                    
+                    if has_data and has_no_auth_error:
+                        results.append(GraphQLResult(
+                            url=url,
+                            vulnerable=True,
+                            technique=f"GraphQL mutation IDOR ({category})",
+                            confidence=0.75,
+                            details=f"Mutation '{mutation_name}' accepted IDOR payload without auth error",
+                        ))
+                        break  # One IDOR per mutation is enough
+
+                tested += 1
+
+        return results
+
+    # ═══════════════════════════════════════════════════════════════
+    #   v5.0 ENHANCED: NESTED QUERY DoS DETECTION
+    # ═══════════════════════════════════════════════════════════════
+
+    async def _test_nested_dos(
+        self, url: str, session: aiohttp.ClientSession, schema_data: Optional[dict]
+    ) -> Optional[GraphQLResult]:
+        """Test for nested/recursive query DoS vulnerability.
+        
+        Many GraphQL APIs allow deeply nested queries that cause
+        exponential resource consumption (e.g., user→friends→friends→...).
+        """
+        # Try to find recursive type relationships from schema
+        recursive_fields = []
+        if schema_data:
+            type_names = set(schema_data.get("type_names", []))
+            # Common recursive patterns
+            recursive_candidates = [
+                ("User", "friends"),
+                ("User", "followers"),
+                ("User", "following"),
+                ("Post", "comments"),
+                ("Comment", "replies"),
+                ("Category", "children"),
+                ("Node", "children"),
+                ("Organization", "members"),
+                ("Team", "members"),
+            ]
+            for type_name, field_name in recursive_candidates:
+                if type_name in type_names:
+                    recursive_fields.append((type_name, field_name))
+
+        # Fallback: try common nested patterns even without schema
+        if not recursive_fields:
+            recursive_fields = [
+                ("User", "friends"),
+                ("User", "followers"),
+                ("Post", "comments"),
+            ]
+
+        # Build deeply nested query (depth 7)
+        for type_name, field_name in recursive_fields[:3]:
+            # Build nested query: { users { friends { friends { friends { ... } } } } }
+            query_root = type_name.lower() + "s"
+            inner = "id"
+            for _ in range(7):
+                inner = f"{field_name} {{ {inner} }}"
+            query = f"{{ {query_root} {{ {inner} }} }}"
+
+            try:
+                import time as _time
+                start = _time.monotonic()
+                resp = await self._send_gql(url, session, {"query": query})
+                elapsed = _time.monotonic() - start
+
+                if resp:
+                    body_str = json.dumps(resp).lower()
+                    
+                    # Check for DoS indicators
+                    if elapsed > 5.0:
+                        return GraphQLResult(
+                            url=url,
+                            vulnerable=True,
+                            technique="GraphQL nested query DoS",
+                            confidence=0.80,
+                            details=f"Nested depth-7 query took {elapsed:.1f}s — DoS vector",
+                        )
+                    
+                    # Check for depth limit error (good — means protection exists)
+                    depth_limited = any(
+                        kw in body_str
+                        for kw in ["depth", "complexity", "too many", "max depth",
+                                   "query is too complex", "exceeds maximum"]
+                    )
+                    if depth_limited:
+                        continue  # Protected, try next pattern
+
+                    # If query executed successfully with data, it's vulnerable
+                    if resp.get("data") and not resp.get("errors"):
+                        return GraphQLResult(
+                            url=url,
+                            vulnerable=True,
+                            technique="GraphQL nested query DoS",
+                            confidence=0.70,
+                            details=f"Depth-7 nested query accepted (no depth limit)",
+                        )
+            except asyncio.TimeoutError:
+                # Timeout itself may indicate DoS worked
+                return GraphQLResult(
+                    url=url,
+                    vulnerable=True,
+                    technique="GraphQL nested query DoS",
+                    confidence=0.75,
+                    details="Deeply nested query caused timeout — DoS vector confirmed",
+                )
+            except Exception as e:
+                logger.debug(f"Nested DoS test error: {e}")
 
         return None

@@ -1809,7 +1809,7 @@ class DorkGenerator:
         return dorks
 
     def generate_all(self, max_total: int = 1500000, max_per_pattern: int = 500,
-                     priority_ratio: float = 0.0) -> List[str]:
+                     priority_ratio: float = 0.0, dork_mode: str = "both") -> List[str]:
         """Generate all dorks from all patterns + static dorks.
         
         v3.6.4: Priority dorks are INTERLEAVED throughout the entire pool,
@@ -1821,6 +1821,8 @@ class DorkGenerator:
             max_per_pattern: Maximum dorks per pattern
             priority_ratio: If > 0, interleave priority dorks at this ratio
                            (e.g. 0.6 = 60% priority, 40% other)
+            dork_mode: 'static' (hand-crafted only), 'dynamic' (pattern-generated only),
+                       or 'both' (default — all pools)
             
         Returns:
             Deduplicated list of dork queries with priority dorks interleaved
@@ -1852,7 +1854,7 @@ class DorkGenerator:
         if priority_list:
             logger.info(f"Added {len(priority_list):,} PRIORITY dorks")
         
-        # 1. Custom dorks (user-supplied pool)
+        # 1. Custom dorks (user-supplied pool) — always included
         custom_pool = self.custom_dorks.copy()
         random.shuffle(custom_pool)
         for dork in custom_pool:
@@ -1864,21 +1866,26 @@ class DorkGenerator:
         logger.info(f"Added {custom_count:,} custom dorks (from {len(self.custom_dorks):,} loaded)")
         
         # 2. Static dorks as supplement (operator-rich, hand-crafted)
-        for dork in self.STATIC_DORKS:
-            _add_other(dork)
-        
-        static_added = len(other_list) - custom_count
-        logger.info(f"Added {static_added} static dorks")
+        if dork_mode in ("static", "both"):
+            for dork in self.STATIC_DORKS:
+                _add_other(dork)
+            static_added = len(other_list) - custom_count
+            logger.info(f"Added {static_added} static dorks")
+        else:
+            logger.info(f"Skipping static dorks (dork_mode={dork_mode})")
         
         # 3. Pattern-generated dorks as fallback (fill remaining capacity)
-        for pattern in self.patterns:
-            if len(seen) >= max_total:
-                break
-            generated = self.generate_from_pattern(pattern, max_per_pattern)
-            for dork in generated:
+        if dork_mode in ("dynamic", "both"):
+            for pattern in self.patterns:
                 if len(seen) >= max_total:
                     break
-                _add_other(dork)
+                generated = self.generate_from_pattern(pattern, max_per_pattern)
+                for dork in generated:
+                    if len(seen) >= max_total:
+                        break
+                    _add_other(dork)
+        else:
+            logger.info(f"Skipping dynamic dorks (dork_mode={dork_mode})")
         
         # v3.6.4: INTERLEAVE priority dorks throughout the final list
         # Instead of all-priority-first (which gets consumed in cycle 1),

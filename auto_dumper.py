@@ -1934,6 +1934,11 @@ class AutoDumper:
         if not extra_tables:
             return
         
+        # v5.0: Sort by card relevance score — dump most valuable tables first
+        extra_tables.sort(
+            key=lambda t: score_card_relevance(t, initial_dump.tables.get(t, [])),
+            reverse=True,
+        )
         extra_tables = extra_tables[:5]  # Limit
         logger.info(f"[AutoDump] Deeper pass: {len(extra_tables)} extra tables: {extra_tables}")
         

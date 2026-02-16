@@ -649,6 +649,14 @@ class BlindDumper:
                 target_tables = all_tables[:5]
                 logger.info(f"No high-value tables, checking first {len(target_tables)}")
             else:
+                # v5.0: Sort by card relevance score — dump most valuable tables first
+                try:
+                    target_tables.sort(
+                        key=lambda t: score_card_relevance(t, []),
+                        reverse=True,
+                    )
+                except Exception:
+                    pass  # Fallback: unsorted
                 logger.info(f"Target tables: {target_tables}")
             
             target_tables = target_tables[:self.max_tables]

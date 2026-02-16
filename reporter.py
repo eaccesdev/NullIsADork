@@ -76,6 +76,7 @@ class TelegramReporter:
         self._queue: asyncio.Queue = asyncio.Queue()
         self._running = False
         self._last_send = 0
+        self._dashboard_msg_id: Optional[int] = None
         
         if HAS_TELEGRAM:
             from telegram.request import HTTPXRequest
@@ -802,7 +803,34 @@ class TelegramReporter:
         text += f"\n\n\U0001f4e8 Messages: {self.stats.messages_sent} | \u274c Errors: {self.stats.errors}"
         text += f"\n#dashboard #{datetime.now().strftime('%Y%m%d')}"
         
-        await self._send_message(text)
+        # v5.0: Pinned auto-updating dashboard — edit existing message instead of spamming new ones
+        if self._dashboard_msg_id and HAS_TELEGRAM and self.bot:
+            try:
+                await self.bot.edit_message_text(
+                    chat_id=self.chat_id,
+                    message_id=self._dashboard_msg_id,
+                    text=text[:4096],
+                    parse_mode="HTML",
+                    disable_web_page_preview=True,
+                )
+                return
+            except Exception:
+                # Message may have been deleted — fall through to send a new one
+                self._dashboard_msg_id = None
+        
+        msg = await self._send_message(text)
+        if msg and hasattr(msg, 'message_id'):
+            self._dashboard_msg_id = msg.message_id
+            # Pin the dashboard message (silently)
+            try:
+                if HAS_TELEGRAM and self.bot:
+                    await self.bot.pin_chat_message(
+                        chat_id=self.chat_id,
+                        message_id=self._dashboard_msg_id,
+                        disable_notification=True,
+                    )
+            except Exception:
+                pass  # May lack pin permissions — not critical
 
     async def report_startup(self, config_info: Dict = None):
         """Send startup notification."""
