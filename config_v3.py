@@ -797,6 +797,302 @@ class DorkerConfig:
             "a2hosting.com",
             "hostgator.com",
             "inmotionhosting.com",
+            # ═══════════════════════════════════════════════════════
+            # v6.1: MASSIVE EXPANSION — moved from run_cards.py so BOTH bots get it
+            # Plus new domains found in v6.0 scan logs
+            # ═══════════════════════════════════════════════════════
+            # ── News / finance / reference ──
+            "investing.com", "finviz.com", "marketscreener.com", "seekingalpha.com",
+            "fool.com", "motleyfool.com", "morningstar.com", "barrons.com", "wsj.com",
+            "cnbc.com", "bloomberg.com", "reuters.com", "ft.com", "usatoday.com",
+            "forbes.com", "businessinsider.com", "cnn.com", "bbc.com", "bbc.co.uk",
+            "nytimes.com", "theguardian.com", "washingtonpost.com", "finance.yahoo.com",
+            "mordorintelligence.com", "statista.com", "vizologi.com",
+            "businessmodelanalyst.com", "electronicpaymentsinternational.com",
+            "cardpaymentoptions.com", "creditdonkey.com", "nerdwallet.com",
+            "creditkarma.com", "bankrate.com", "thebalancemoney.com",
+            "fintechfutures.com", "pymnts.com", "thepaypers.com",
+            "paymentsjournal.com", "paymentsdive.com", "financialit.net",
+            "freemalaysiatoday.com", "skai.gr", "parapolitika.gr", "antenna.gr",
+            "athensmagazine.gr", "en.tempo.co", "techcrunch.com",
+            # ── Payment processor corporate/docs ──
+            "payoneer.com", "helcim.com", "fiserv.com", "firstdata.com",
+            "softwareexpress.com.br", "fiserv.com.br", "dbs.com.sg", "wise.com",
+            "dsgpay.com", "allianz-trade.com", "piraeusbank.gr", "nbg.gr",
+            "chaniabank.gr", "anytime.gr", "eett.gr",
+            "spreedly.com", "ixopay.com", "plaid.com", "moneris.com",
+            "cybersource.com", "visaacceptance.com", "paymentplugins.com",
+            # ── Job / career sites ──
+            "myworkdayjobs.com", "workday.com", "greenhouse.io", "lever.co",
+            "careers.com", "monster.com", "ziprecruiter.com", "careerbuilder.com",
+            # ── Document / file hosting / academic ──
+            "slideshare.net", "issuu.com", "academia.edu",
+            "researchgate.net", "arxiv.org", "sciencedirect.com",
+            "pdfagile.com", "pubchem.ncbi.nlm.nih.gov",
+            # ── Software / dev tools ──
+            "openoffice.org", "itch.io", "spacy.io",
+            "postman.com", "servicenow.com", "forge.puppet.com",
+            "devexpress.com", "arubanetworking.hpe.com", "slurm.schedmd.com",
+            "codecanyon.net", "xdaforums.com",
+            # ── Wikipedia clones / review / knowledge bases ──
+            "investopedia.com", "crunchbase.com", "pitchbook.com",
+            # ── Social / forums / community ──
+            "ycombinator.com", "lobste.rs",
+            "slashdot.org", "deviantart.com", "support.patreon.com",
+            # ── Crypto / wallet ──
+            "metamask.io", "trustwallet.com", "bitcoin.com", "coindoo.com",
+            "plisio.net", "privatekeyfinder.io", "wallet.google", "coinbase.com",
+            "binance.com", "kraken.com", "crypto.com", "blockchain.com", "etherscan.io",
+            "bitcointalk.org",
+            # ── Developer tutorial / blog sites ──
+            "c-sharpcorner.com", "cloudways.com", "oauth.com", "luxequality.com",
+            "laravel.com", "jsoneditoronline.org", "medevel.com", "codeproject.com",
+            "dzone.com", "towardsdatascience.com", "analyticsvidhya.com", "kaggle.com",
+            "colab.research.google.com", "codingninjas.com", "programiz.com",
+            "javatpoint.com", "guru99.com", "simplilearn.com", "educative.io",
+            "codecademy.com", "udemy.com", "coursera.org", "edx.org", "pluralsight.com",
+            "phpgurukul.com", "campcodes.com", "sourcecodester.com", "easyschema.com",
+            # ── Market data / stock sites ──
+            "marketbeat.com", "stockanalysis.com", "tradingview.com", "zacks.com",
+            "macrotrends.net", "simplywall.st", "tipranks.com", "gurufocus.com",
+            # ── Government / NGO / org ──
+            "icpcacademy.gov.ng", "undp.org", "humanitarianoutcomes.org",
+            "sanctionscanner.com", "cisa.gov", "afdc.energy.gov", "energy.gov",
+            "climatetrace.org", "worldbank.org", "judiciary.gov.ph",
+            "usa.gov", "sam.gov", "research.gov", "phmsa.dot.gov",
+            "icp.gov.ae", "dubailand.gov.ae", "etihadbureau.ae",
+            "gov.ph", "gov.au", "tamisemi.go.tz", "forestsclearance.nic.in",
+            "nsf-gov-resources.nsf.gov", "nsfas.org.za", "trumpcard.gov", "myfss.us.af.mil",
+            # ── General tech / irrelevant ──
+            "help.ivanti.com", "petpooja.com", "filings.ae", "nationalbonds.ae",
+            "safexpay.ae", "brandcrunch.com.ng",
+            "essentials.availity.com",
+            # ── Marketplace / ecommerce docs ──
+            "taobao.com",
+            # ── Press releases / logos / media ──
+            "prnewswire.com", "seekvectorlogo.com", "craft.co", "unsplash.com",
+            "reshot.com", "vectormine.com",
+            # ── Gas station / energy ──
+            "shell.com", "petron.com", "nayaraenergy.com", "nnpcgroup.com",
+            "nn-group.com", "torrentgas.com", "cefcostores.com", "oldgas.com",
+            "checkpetrolprice.com", "mahanagargas.com",
+            # ── Insurance / utilities ──
+            "allstate.com", "searshomeservices.com", "mlgw.com", "spglobal.com",
+            # ── Travel / maps / classifieds ──
+            "gocity.com", "numbeo.com", "ziplocal.com", "philkotse.com",
+            # ── Misc junk from timeout logs ──
+            "fairobserver.com", "globalriskcommunity.com", "upskills-finance.com",
+            "simworkflow.com", "gbhackers.com", "motorola.com", "vevor.com",
+            "upela.com", "skroutz.gr", "visiontop.fr", "sec2payindia.in",
+            "inurl.com.br", "chaosads-australia.com", "chaosads-singapore.com",
+            "mex.tl", "etsi.org", "cambridge.ca", "docs.confluent.io",
+            "fileinfo.com", "bullydog.com",
+            # ── Banking docs ──
+            "lumbeeguarantybank.com", "icicidirect.com",
+            # ── Education / quiz / learning ──
+            "quizlet.com", "lumenlearning.com", "studenta.com",
+            # ── CDN / website builders ──
+            "cdn.website-editor.net", "cdn.jamanetwork.com",
+            # ── Big corp sites (too protected, always timeout) ──
+            "paypal.com", "mastercard.com", "visa.com", "americanexpress.com",
+            "capitalone.com", "wellsfargo.com", "netflix.net",
+            "dropbox.com",
+            # ── Donation / nonprofit ──
+            "donorperfect.com", "donorbox.org", "commitchange.com",
+            "snowballfundraising.com", "neonone.com", "goodwillnj.org",
+            "getfullyfunded.com", "worldoutreach.org", "charitynavigator.org",
+            # ── Accounting / business tools ──
+            "quickbooks.intuit.com", "saasant.com", "deluxe.com",
+            "checkwriter.net", "routingtool.com",
+            # ── Tech / support ──
+            "ptc.com", "cnet.com", "auth0.com", "azure.com",
+            "opster.com", "dunkinbrands.com",
+            "shopgate.com", "aquaapi.io",
+            # ── Finance blogs / tools ──
+            "loanscanada.ca", "piggybank.ca", "lendedu.com",
+            "financefacts101.com", "thestockdork.com", "upflow.io",
+            "tradingcharts.com", "wikiaccounting.com",
+            # ── Misc ──
+            "codepal.ai", "mage2.pro", "karuppiah.dev", "packagist.org",
+            "t2t.org", "npifund.com", "aicpa-cima.com", "samaritan.org",
+            "aa.com", "jrds.org", "karger.silverchair-cdn.com",
+            "datatas.com", "datacalculus.com", "tokenizationserviceprovider.com",
+            "weixin.qq.com", "yaguor.com",
+            # ── Chinese domains ──
+            "chinadaily.com.cn", "dxy.cn", "i21st.cn", "graigar.cn",
+            "editage.cn", "dict.cn", "sciencenet.cn", "epsq.cn", "humanrights.cn",
+            "china-embassy.gov.cn", "sogou.com",
+            # ── Social / review / listing sites (DataDome/Cloudflare) ──
+            "yelp.com", "yelp.ca", "yelp.co.uk", "yelp.ie", "yelp.com.au",
+            "tripadvisor.ca", "tripadvisor.co.uk", "tripadvisor.ie",
+            "alltrails.com", "opentable.com", "opentable.co.uk",
+            "ra.co", "mixkit.co", "alignable.com",
+            # ── Big protected sites (Shape Security / heavy WAF) ──
+            "icloud.com", "about.google", "google.co.nz", "google.de",
+            "translate.google.com", "translate.google.de", "images.google.co.nz",
+            "msn.com", "foxsports.com", "waze.com", "n8n.io",
+            "amazon.ie", "amazon.jobs", "amazon.co.uk", "amazon.com.au",
+            "pcgamer.com", "techradar.com", "makeuseof.com", "southernliving.com",
+            "jmbullion.com", "thisgengaming.com", "grid.gg",
+            # ── Real estate / classifieds ──
+            "realestate.com.au", "allhomes.com.au", "onxmaps.com",
+            # ── Food / restaurant / travel ──
+            "foodinjapan.org", "culturalattache.co", "campendium.com",
+            "countryboysbbq.net", "bourkesports.ie",
+            # ── Ad / media / creative ──
+            "adforum.com", "zadarma.com", "kbhgames.com", "kbh.games",
+            "kbhgame.gitlab.io", "flightsim.to", "flightslogic.com",
+            "airnavradar.com", "automationforum.co",
+            # ── Irish / regional sites ──
+            "hostingireland.ie", "alturacu.ie", "vhi.ie", "weare.ie",
+            # ── Tech / SaaS docs ──
+            "docusign.com", "support.docusign.com", "help.tableau.com",
+            "scikit-learn.org", "dotnetspider.com", "toolsforyou.org",
+            "herramientas-online.com",
+            # ── NZ/AU academic ──
+            "auckland.ac.nz",
+            # ── Sleep / health / NGO ──
+            "ncsleep.org", "rosewoodrhc.com", "psyche.co",
+            "diariodepernambuco.com.br", "zambianmusicblog.co", "thetrek.co",
+            # ── Financial services ──
+            "remita.net", "avenza.com", "wintrustmortgage.com", "weldzone.org",
+            # ── News/Yahoo variants ──
+            "news.yahoo.com", "mail.yahoo.com", "yahoo.com",
+            # ── Login portals ──
+            "login.remita.net", "store.avenza.com",
+            # ── Timeout/junk domains ──
+            "pixabay.com", "pinterest.co.uk",
+            "steamcommunity.com", "steam.com", "steampowered.com",
+            "realpython.com", "wiley.com", "onlinelibrary.wiley.com",
+            "wordplays.com", "tokyoway.jp", "gamer.com.tw",
+            "tuxpaint.org", "transportgeography.org", "math.libretexts.org",
+            "biorender.com", "desmos.com", "cuemath.com",
+            "calculatorsoup.com", "calculator.net",
+            "billboard.com", "espn.com", "espn.co.uk",
+            "bbb.org", "zoominfo.com", "datanyze.com", "whitepages.com",
+            "alaskaair.com", "elledecor.com", "evernote.com",
+            "dokumen.pub", "alchetron.com", "cisdem.com", "chosic.com",
+            "accuradio.com", "audiocleaner.ai",
+            "blog.google", "b-europe.com",
+            # ── Stock photo / media CDN ──
+            "shutterstock.com", "gettyimages.com", "istockphoto.com", "pexels.com",
+            # ── Porn ──
+            "eporner.com", "pornhub.com", "xvideos.com", "xhamster.com",
+            # ── Educational / reference ──
+            "libretexts.org", "khanacademy.org", "britannica.com",
+            "answers.com", "quizizz.com",
+            # ── Gaming / entertainment ──
+            "ign.com", "gamespot.com", "kotaku.com", "polygon.com",
+            "roblox.com", "minecraft.net",
+            # ── Map / location ──
+            "maps.google.com", "openstreetmap.org",
+            # ── Linguee / translation ──
+            "linguee.fr", "linguee.com", "linguee.de", "linguee.es",
+            "deepl.com", "dict.cc",
+            # ── Visa/payment info pages ──
+            "visaeurope.at", "visaeurope.com",
+            # ── More junk ──
+            "wikihow.com", "allrecipes.com", "citizensbank.com",
+            "thinkcalculator.com", "omnicalculator.com", "symbolab.com",
+            "surveymonkey.com", "socrative.com", "codevscolor.com",
+            "forms.office.com", "office.com",
+            "newvision.co.ug", "independent.co.ug",
+            "phppot.com", "developercommunity.visualstudio.com",
+            "xe.com", "worldanimalprotection.us", "w3resource.com",
+            "vocabulary.com", "thewindowsclub.com",
+            "visualstudio.com", "visualstudio.microsoft.com",
+            # ── v10b: Top timeout domains ──
+            "wallethub.com", "thepointsguy.com", "financebuzz.com",
+            "upgradedpoints.com", "awardwallet.com", "cardplayer.com",
+            "finder.com", "sillyrobotcards.com", "brandcrowd.com",
+            "lovepik.com", "tecnobits.com", "ongoody.com",
+            "poweredtemplate.com", "tradersunion.com", "clark.com",
+            "cdphp.com", "phpzag.com", "webdevtrick.com", "boxpiper.com",
+            "freepik.com", "postermywall.com", "anglophone-direct.com",
+            "duo.com", "angular.dev", "docs.angular.lat",
+            "walgreens.com", "cvs.com", "nordstrom.com",
+            "att.com", "wireless.att.com", "nsf.gov",
+            "sage.com", "gb-kb.sage.com", "webmd.com",
+            "template.net", "java-samples.com", "ibps.in",
+            "charitywatch.org", "granicus.com", "propublica.org",
+            "pnp.co.za", "pa.gov", "olevelexam.com", "liveagent.com",
+            "lifewire.com", "ip-tracker.org", "haier.com", "grocerycard.com",
+            "everettofficefurniture.com", "fastercapital.com",
+            "phoenixnap.com", "nextcloud.com", "apps.nextcloud.com",
+            # ── v10c: More timeout domains ──
+            "nsf.org", "rcbc.com", "bpi.com.ph", "bdo.com.ph",
+            "leagueoflegends.com", "riotgames.com", "developer.riotgames.com",
+            "aspose.app", "products.aspose.app", "deepwiki.com",
+            "signnow.com", "sitepoint.com", "textverified.com",
+            "tax-id-bureau.com", "w3docs.com", "webslesson.info",
+            "pacer.psc.uscourts.gov", "tceq.texas.gov", "grants.ca.gov",
+            "doh.wa.gov", "readthedocs.io",
+            # ═══════════════════════════════════════════════════════
+            # v6.1: NEW — popular/hardened domains found in v6.0 scan logs
+            # ═══════════════════════════════════════════════════════
+            # ── Korean portals / mega-sites (Naver dorks return these constantly) ──
+            "kakao.com", "melon.com", "map.kakao.com", "shoppinghow.kakao.com",
+            "daum.net", "nate.com", "zum.com", "11st.co.kr", "gmarket.co.kr",
+            "auction.co.kr", "interpark.com", "wemakeprice.com", "tmon.co.kr",
+            "lpoint.com", "bccard.com", "shinhancard.com", "kbcard.com",
+            "wooricard.com", "lottecard.co.kr", "hyundaicard.com",
+            "hanacard.co.kr", "samsung.com", "developer.samsung.com",
+            "samsungcard.com", "lgcard.com", "coupang.com",
+            # ── Korean government (.go.kr) ──
+            "ksp.go.kr", "safe182.go.kr", "moleg.go.kr", "world.moleg.go.kr",
+            # ── Shopify SaaS (the platform itself, not shops using it) ──
+            "shopify.com", "apps.shopify.com", "help.shopify.com",
+            "community.shopify.com", "shopify.dev", "docs.shopify.com",
+            "themes.shopify.com", "partners.shopify.com",
+            # ── Major retail / consumer brands (heavy WAF, never injectable) ──
+            "underarmour.com", "underarmour.com.au", "kohls.com",
+            "hollandandbarrett.com", "notonthehighstreet.com",
+            "lakeland.co.uk", "grenade.com",
+            # ── SaaS / tech platforms (hardened, waste of time) ──
+            "zapier.com", "zoho.com", "dataiku.com", "sendpulse.com",
+            "huggingface.co", "hidglobal.com", "woocommerce.com",
+            "aftership.com", "saasworthy.com",
+            # ── Popular content / media / blogs (not injectable) ──
+            "popsugar.com", "catster.com", "rte.ie", "yumpu.com",
+            "consumerreports.org", "gallup.com", "apartments.com",
+            # ── Bug bounty / security platforms ──
+            "hackerone.com", "bugcrowd.com", "synack.com",
+            "intigriti.com", "yeswehack.com",
+            # ── DJI / gaming / hardware (always protected) ──
+            "store.dji.com", "dji.com", "store.steampowered.com",
+            # ── Forums / community (non-injectable) ──
+            "forum.arduino.cc", "askubuntu.com", "superuser.com",
+            "serverfault.com", "mathoverflow.net",
+            # ── Korean academic / news ──
+            "scienceon.kisti.re.kr", "koreatimes.co.kr", "epnc.co.kr",
+            # ── Payment processors / fintech (hardened) ──
+            "sbpayment.jp", "payu.in", "netsuite.com", "netsuite.com.hk",
+            # ── URL shorteners / link services ──
+            "linktr.ee", "bit.ly", "t.co", "tinyurl.com",
+            "rb.gy", "ow.ly", "is.gd", "v.gd",
+            # ── Music / streaming ──
+            "deezer.com", "soundcloud.com", "bandcamp.com",
+            "pandora.com", "tidal.com",
+            # ── AI/ML platforms ──
+            "openai.com", "chat.openai.com", "anthropic.com",
+            "cohere.com", "replicate.com",
+            # ── Email / productivity ──
+            "mail.google.com", "outlook.com", "outlook.live.com",
+            "protonmail.com", "proton.me", "zoho.com",
+            # ── Major banks (always hardened) ──
+            "chase.com", "bankofamerica.com", "usbank.com",
+            "tdbank.com", "td.com", "citibank.com", "hsbc.com",
+            "barclays.com", "ing.com", "deutschebank.com",
+            "standardbank.co.za", "westpac.com.au", "commbank.com.au",
+            "anz.com.au", "nab.com.au",
+            # ── Cloud / infrastructure ──
+            "aws.amazon.com", "azure.microsoft.com", "cloud.google.com",
+            "linode.com", "vultr.com", "hetzner.com", "ovh.com",
+            # ── Misc popular sites from logs ──
+            "mdpi.com", "built.com", "sendowl.com", "oilpriceapi.com",
+            "ip2whois.com", "onlinehashcrack.com", "snippet.host",
+            "dl.acm.org", "acm.org", "ieee.org",
+            "velog.io", "kde.org",
         ]
     )
 

@@ -133,6 +133,32 @@ def build_scanner_config() -> DorkerConfig:
     # ═══════════════════════════════════════════════════════════
     config.reporter_rate_limit = 0.05        # 50ms between messages (was 250ms)
 
+    # ═══════════════════════════════════════════════════════════
+    # URL PATH FILTERING — skip non-injectable URL patterns
+    # ═══════════════════════════════════════════════════════════
+    config.skip_url_path_patterns = [
+        "/blog/", "/article/", "/articles/", "/news/", "/press-release",
+        "/wiki/", "/help/", "/support/", "/faq/", "/about/", "/about-us",
+        "/terms", "/privacy", "/legal/", "/policy/", "/cookie-policy",
+        "/careers/", "/jobs/", "/hiring", "/job-posting",
+        "/research/", "/whitepaper", "/case-study", "/case-studies",
+        "/investor", "/annual-report", "/sustainability",
+        "/tutorial", "/how-to/", "/guide/", "/learn/", "/course/",
+        "/documentation/", "/docs/api", "/api-reference",
+        "/forum/", "/community/", "/discussion",
+        "/podcast/", "/video/", "/webinar", "/event/",
+        "/press/", "/media/", "/newsroom",
+        ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+        "/seller-handbook", "/art/", "/gallery/",
+        "/science/article", "/abstract/", "/pubmed/",
+        "/slide/", "/presentation/",
+        "/recipe/", "/recipes/", "/calculator/", "/calculate",
+        "/math/", "/finance/simple-interest", "/interest-calculator",
+        "/coloring-pages", "/printable", "/crafts/",
+        "/pin/", "/review/", "/reviews/",
+        "/weather/", "/horoscope/", "/sitemap",
+    ]
+
     # ── Storage/exports in scanner-specific dirs ──
     config.found_sites_file = os.path.join(os.path.dirname(__file__), "found_sites_scanner.json")
     config.seen_domains_file = os.path.join(os.path.dirname(__file__), "seen_domains_scanner.txt")

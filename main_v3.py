@@ -1002,6 +1002,50 @@ class MadyDorkerPipeline:
                 if skip in domain:
                     return True
 
+            # ── v6.1: Auto-skip popular/hardened domain patterns ──
+            # Catch entire categories without listing every subdomain
+
+            # Korean government portals (*.go.kr) — always hardened
+            if '.go.kr' in domain:
+                return True
+
+            # Korean academic/research (*.ac.kr, *.re.kr) — never injectable
+            if '.ac.kr' in domain or '.re.kr' in domain:
+                return True
+
+            # Government domains globally (catches most gov sites)
+            _gov_tlds = ('.gov.', '.gov', '.mil.', '.mil')
+            for gt in _gov_tlds:
+                if domain.endswith(gt) or gt + '.' in domain:
+                    # But allow .gov TLDs that end with country codes (some have shops)
+                    # Only skip pure .gov, .gov.XX patterns
+                    if gt in domain:
+                        return True
+
+            # Academic domains (.ac.*, .edu.*)
+            if '.ac.' in domain or '.edu.' in domain or domain.endswith('.edu'):
+                return True
+
+            # Shopify SaaS subdomains (not actual shops — those are *.myshopify.com)
+            _shopify_subs = ('apps.shopify', 'help.shopify', 'community.shopify',
+                             'partners.shopify', 'themes.shopify', 'docs.shopify',
+                             'accounts.shopify', 'admin.shopify')
+            for ss in _shopify_subs:
+                if ss in domain:
+                    return True
+
+            # Google subdomains (support, cloud, developers, etc.)
+            if domain.endswith('.google.com') and not domain.startswith('www.'):
+                return True
+
+            # Microsoft subdomains
+            if domain.endswith('.microsoft.com'):
+                return True
+
+            # Amazon subdomains (not marketplace sellers)
+            if domain.endswith('.amazon.com') and domain != 'www.amazon.com':
+                return True
+
             # URL path pattern filtering (for card mode — skip blog/article/news/doc URLs)
             _skip_path_patterns = getattr(self.config, 'skip_url_path_patterns', [])
             if _skip_path_patterns:
