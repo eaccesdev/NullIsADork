@@ -106,12 +106,7 @@ class DorkerDB:
                 dork TEXT PRIMARY KEY,
                 hits INTEGER DEFAULT 0,
                 uses INTEGER DEFAULT 0,
-                vulns_found INTEGER DEFAULT 0,
-                cards_found INTEGER DEFAULT 0,
-                secrets_found INTEGER DEFAULT 0,
-                creds_found INTEGER DEFAULT 0,
-                last_used REAL,
-                last_hit REAL DEFAULT 0
+                last_used REAL
             );
             
             CREATE TABLE IF NOT EXISTS engine_health (
@@ -134,15 +129,6 @@ class DorkerDB:
                 hash TEXT PRIMARY KEY,
                 url TEXT NOT NULL,
                 first_seen REAL
-            );
-            
-            CREATE TABLE IF NOT EXISTS finding_dedup (
-                finding_hash TEXT PRIMARY KEY,
-                domain TEXT NOT NULL,
-                finding_type TEXT NOT NULL,
-                finding_key TEXT NOT NULL,
-                first_seen REAL,
-                count INTEGER DEFAULT 1
             );
             
             CREATE TABLE IF NOT EXISTS cookies (
@@ -945,100 +931,31 @@ class DorkerDB:
 
     # ═══════════════ DORK SCORES ═══════════════
 
-    def update_dork_score(self, dork: str, url_count: int,
-                          vulns: int = 0, cards: int = 0,
-                          secrets: int = 0, creds: int = 0):
-        """v5.0: Outcome-based dork scoring — tracks vulns, cards, secrets, creds."""
+    def update_dork_score(self, dork: str, url_count: int):
         with self._lock:
             conn = self._get_conn()
-            # Add new columns if they don't exist (migration for existing DBs)
-            try:
-                conn.execute("SELECT vulns_found FROM dork_scores LIMIT 1")
-            except Exception:
-                for col, default in [("vulns_found", 0), ("cards_found", 0),
-                                     ("secrets_found", 0), ("creds_found", 0),
-                                     ("last_hit", 0)]:
-                    try:
-                        conn.execute(f"ALTER TABLE dork_scores ADD COLUMN {col} INTEGER DEFAULT {default}")
-                    except Exception:
-                        pass
-                conn.commit()
-            now = time.time()
-            last_hit = now if (url_count > 0 or vulns > 0 or cards > 0) else 0
             conn.execute(
             """
-            INSERT INTO dork_scores (dork, hits, uses, vulns_found, cards_found,
-                                     secrets_found, creds_found, last_used, last_hit)
-            VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?)
+            INSERT INTO dork_scores (dork, hits, uses, last_used)
+            VALUES (?, ?, 1, ?)
             ON CONFLICT(dork) DO UPDATE SET
-                hits = hits + ?,
-                uses = uses + 1,
-                vulns_found = vulns_found + ?,
-                cards_found = cards_found + ?,
-                secrets_found = secrets_found + ?,
-                creds_found = creds_found + ?,
-                last_used = ?,
-                last_hit = CASE WHEN ? > 0 THEN ? ELSE last_hit END
+                hits = hits + ?, uses = uses + 1, last_used = ?
         """,
-            (dork, url_count, vulns, cards, secrets, creds, now, last_hit,
-             url_count, vulns, cards, secrets, creds, now, last_hit, now),
+            (dork, url_count, time.time(), url_count, time.time()),
         )
         conn.commit()
 
     def get_top_dorks(self, limit: int = 50) -> List[Tuple[str, float]]:
-        """v5.0: Weighted dork scoring with outcome multipliers and time decay."""
         with self._lock:
             conn = self._get_conn()
-            # Check if new columns exist
-            has_outcomes = True
-            try:
-                conn.execute("SELECT vulns_found FROM dork_scores LIMIT 1")
-            except Exception:
-                has_outcomes = False
-            
-            if has_outcomes:
-                rows = conn.execute(
-                """
-                SELECT dork,
-                    (CAST(hits AS REAL) / CASE WHEN uses = 0 THEN 1 ELSE uses END)
-                    + (vulns_found * 10.0)
-                    + (cards_found * 50.0)
-                    + (secrets_found * 5.0)
-                    + (creds_found * 8.0)
-                    AS score
-                FROM dork_scores
-                WHERE uses > 0
-                ORDER BY score DESC LIMIT ?
-            """,
-                (limit,),
-            ).fetchall()
-            else:
-                rows = conn.execute(
-                """
-                SELECT dork, CAST(hits AS REAL) / CASE WHEN uses = 0 THEN 1 ELSE uses END as score
-                FROM dork_scores ORDER BY score DESC LIMIT ?
-            """,
-                (limit,),
-            ).fetchall()
+            rows = conn.execute(
+            """
+            SELECT dork, CAST(hits AS REAL) / CASE WHEN uses = 0 THEN 1 ELSE uses END as score
+            FROM dork_scores ORDER BY score DESC LIMIT ?
+        """,
+            (limit,),
+        ).fetchall()
         return [(r["dork"], r["score"]) for r in rows]
-
-    def get_dork_stats(self) -> dict:
-        """Get aggregate dork scoring statistics."""
-        with self._lock:
-            conn = self._get_conn()
-            try:
-                row = conn.execute("""
-                    SELECT COUNT(*) as total,
-                           SUM(hits) as total_hits,
-                           SUM(uses) as total_uses,
-                           SUM(COALESCE(vulns_found, 0)) as total_vulns,
-                           SUM(COALESCE(cards_found, 0)) as total_cards,
-                           SUM(COALESCE(secrets_found, 0)) as total_secrets
-                    FROM dork_scores
-                """).fetchone()
-                return dict(row) if row else {}
-            except Exception:
-                return {}
 
     # ═══════════════ ENGINE HEALTH ═══════════════
 
@@ -1154,92 +1071,6 @@ class DorkerDB:
             conn = self._get_conn()
             row = conn.execute("SELECT COUNT(*) as cnt FROM content_hashes").fetchone()
             return row["cnt"]
-
-    # ═══════════════ FINDING DEDUPLICATION ═══════════════
-
-    def is_finding_duplicate(self, domain: str, finding_type: str, finding_key: str) -> bool:
-        """Check if this exact finding (domain + type + key) was already reported.
-        
-        Args:
-            domain: Target domain (e.g., example.com)
-            finding_type: Category (sqli, xss, secret, card, dump, jwt, xxe, graphql, etc.)
-            finding_key: Unique key within the type (e.g., param name, secret value hash, card BIN)
-        
-        Returns:
-            True if duplicate, False if new finding.
-        """
-        h = hashlib.sha256(f"{domain}:{finding_type}:{finding_key}".encode()).hexdigest()
-        with self._lock:
-            conn = self._get_conn()
-            try:
-                row = conn.execute(
-                    "SELECT 1 FROM finding_dedup WHERE finding_hash = ?", (h,)
-                ).fetchone()
-                return row is not None
-            except Exception:
-                # Table may not exist yet in old DBs
-                return False
-
-    def record_finding(self, domain: str, finding_type: str, finding_key: str) -> bool:
-        """Record a finding and return True if it's NEW (not duplicate).
-        
-        Usage pattern:
-            if db.record_finding(domain, "sqli", param_name):
-                # New finding — report it
-            else:
-                # Duplicate — skip reporting
-        """
-        h = hashlib.sha256(f"{domain}:{finding_type}:{finding_key}".encode()).hexdigest()
-        with self._lock:
-            conn = self._get_conn()
-            try:
-                # Try creating table if it doesn't exist
-                conn.execute("""
-                    CREATE TABLE IF NOT EXISTS finding_dedup (
-                        finding_hash TEXT PRIMARY KEY,
-                        domain TEXT NOT NULL,
-                        finding_type TEXT NOT NULL,
-                        finding_key TEXT NOT NULL,
-                        first_seen REAL,
-                        count INTEGER DEFAULT 1
-                    )
-                """)
-                # Check if exists
-                existing = conn.execute(
-                    "SELECT count FROM finding_dedup WHERE finding_hash = ?", (h,)
-                ).fetchone()
-                if existing:
-                    conn.execute(
-                        "UPDATE finding_dedup SET count = count + 1 WHERE finding_hash = ?",
-                        (h,)
-                    )
-                    conn.commit()
-                    return False  # Duplicate
-                else:
-                    conn.execute(
-                        "INSERT INTO finding_dedup (finding_hash, domain, finding_type, finding_key, first_seen) VALUES (?, ?, ?, ?, ?)",
-                        (h, domain, finding_type, finding_key, time.time())
-                    )
-                    conn.commit()
-                    return True  # New finding
-            except Exception as e:
-                logger.debug(f"Finding dedup error: {e}")
-                return True  # On error, treat as new to avoid missing findings
-
-    def get_finding_stats(self) -> dict:
-        """Get finding dedup statistics."""
-        with self._lock:
-            conn = self._get_conn()
-            try:
-                rows = conn.execute("""
-                    SELECT finding_type, COUNT(*) as unique_count, SUM(count) as total_count
-                    FROM finding_dedup
-                    GROUP BY finding_type
-                    ORDER BY total_count DESC
-                """).fetchall()
-                return {r["finding_type"]: {"unique": r["unique_count"], "total": r["total_count"]} for r in rows}
-            except Exception:
-                return {}
 
     # ═══════════════ COOKIE STORAGE ═══════════════
 

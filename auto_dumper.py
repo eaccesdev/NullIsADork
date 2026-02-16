@@ -149,25 +149,6 @@ CC_JCB_PATTERN = re.compile(r'\b35(?:2[89]|[3-8]\d)[-\s]?\d{4}[-\s]?\d{4}[-\s]?\
 CC_UNIONPAY_PATTERN = re.compile(r'\b62\d{2}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4,7}\b')
 CC_DINERS_PATTERN = re.compile(r'\b3(?:0[0-5]|[68]\d)\d[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{2,4}\b')
 
-# v5.0: Track1/Track2 magnetic stripe patterns (POS/terminal dumps, breach data)
-# Track1: %B<PAN>^<NAME>^<EXPIRY><SVC><DD>?
-TRACK1_PATTERN = re.compile(
-    r'%B\d{13,19}\^[A-Z\s/]{2,26}\^\d{4}\d{3}\d*\?',
-    re.IGNORECASE
-)
-# Track2: ;<PAN>=<EXPIRY><SVC><DD>?
-TRACK2_PATTERN = re.compile(
-    r';\d{13,19}=\d{4}\d{3}\d*\?'
-)
-# Loose track patterns (without sentinels/LRC) — common in logs, text dumps
-TRACK1_LOOSE = re.compile(
-    r'B\d{13,19}\^[A-Z\s/]{2,26}\^\d{4}\d{3}',
-    re.IGNORECASE
-)
-TRACK2_LOOSE = re.compile(
-    r'\d{13,19}=\d{4}\d{3}'
-)
-
 ALL_CC_PATTERNS = [
     (CC_VISA_PATTERN, 'Visa'),
     (CC_MC_PATTERN, 'MasterCard'),
@@ -176,13 +157,6 @@ ALL_CC_PATTERNS = [
     (CC_JCB_PATTERN, 'JCB'),
     (CC_UNIONPAY_PATTERN, 'UnionPay'),
     (CC_DINERS_PATTERN, 'Diners'),
-]
-
-ALL_TRACK_PATTERNS = [
-    (TRACK1_PATTERN, 'Track1'),
-    (TRACK2_PATTERN, 'Track2'),
-    (TRACK1_LOOSE, 'Track1_loose'),
-    (TRACK2_LOOSE, 'Track2_loose'),
 ]
 
 
@@ -338,116 +312,6 @@ ADDRESS_COLUMNS = {
     'postal_code', 'country', 'region', 'province',
     'address1', 'address2', 'billing_address', 'shipping_address',
 }
-
-
-# ──────────────────────────────────────────────────────────────────
-# v5.0: Smart table/column prioritization — card tables go FIRST
-# ──────────────────────────────────────────────────────────────────
-
-# Weight tiers for table names (higher = dump first, more rows)
-_TABLE_SCORE_RULES = [
-    # Highest: tables that almost certainly contain card data
-    (re.compile(r'(?:credit.?card|card.?detail|payment.?card|cc_|billing.?card|card.?info)', re.I), 100),
-    (re.compile(r'(?:transaction|payment|order|invoice|purchase|checkout|sale)', re.I), 80),
-    (re.compile(r'(?:billing|subscription|recurring|charge|refund)', re.I), 70),
-    (re.compile(r'(?:customer|client|member|account|user)', re.I), 60),
-    (re.compile(r'(?:config|setting|option|api_key|secret|credential)', re.I), 50),
-    (re.compile(r'(?:session|token|auth|login|admin)', re.I), 40),
-]
-
-# Weight tiers for column names
-_COLUMN_CARD_SCORE_RULES = [
-    (re.compile(r'(?:card.?num|cc.?num|pan|credit.?card|full.?card)', re.I), 100),
-    (re.compile(r'(?:cvv|cvc|security.?code|card.?code|cvv2|cvc2)', re.I), 95),
-    (re.compile(r'(?:expir|exp.?date|exp.?month|exp.?year|valid.?thru)', re.I), 90),
-    (re.compile(r'(?:cardholder|card.?holder|name.?on.?card)', re.I), 85),
-    (re.compile(r'(?:track.?1|track.?2|track1|track2|mag.?stripe)', re.I), 100),
-    (re.compile(r'(?:stripe|paypal|braintree|api.?key|secret.?key|merchant)', re.I), 70),
-    (re.compile(r'(?:password|passwd|hash|secret|pin)', re.I), 60),
-    (re.compile(r'(?:email|username|login)', re.I), 40),
-]
-
-
-def _score_table(table_name: str) -> int:
-    """Score a table by name — higher means more likely to contain card/payment data."""
-    for pattern, score in _TABLE_SCORE_RULES:
-        if pattern.search(table_name):
-            return score
-    return 10  # default low
-
-
-def _score_column_set(columns: list) -> int:
-    """Score a set of columns — returns max column score found."""
-    best = 0
-    for col in columns:
-        for pattern, score in _COLUMN_CARD_SCORE_RULES:
-            if pattern.search(col):
-                best = max(best, score)
-                break
-    return best
-
-
-def _sort_tables_by_priority(tables_with_columns: dict) -> list:
-    """Sort tables by card/payment likelihood. Returns [(table_name, columns, score), ...].
-    
-    tables_with_columns: {table_name: [col1, col2, ...]}
-    """
-    scored = []
-    for table, cols in tables_with_columns.items():
-        t_score = _score_table(table)
-        c_score = _score_column_set(cols)
-        combined = t_score + c_score  # max 200
-        scored.append((table, cols, combined))
-    scored.sort(key=lambda x: x[2], reverse=True)
-    return scored
-
-
-def _parse_track_data(value: str) -> list:
-    """Extract Track1/Track2 data from a cell value. Returns list of dicts."""
-    results = []
-    for pat, track_type in ALL_TRACK_PATTERNS:
-        for match in pat.finditer(str(value)):
-            raw = match.group()
-            try:
-                if track_type.startswith('Track1'):
-                    # Parse: %B<PAN>^<NAME>^<YYMM><SVC><DD>?
-                    cleaned = raw.lstrip('%B').rstrip('?')
-                    parts = cleaned.split('^')
-                    if len(parts) >= 3:
-                        pan = parts[0]
-                        name = parts[1].strip()
-                        expiry_raw = parts[2][:4]  # YYMM
-                        svc = parts[2][4:7] if len(parts[2]) > 4 else ''
-                        digits = pan.replace(' ', '').replace('-', '')
-                        if digits.isdigit() and 13 <= len(digits) <= 19 and _luhn_check(digits):
-                            results.append({
-                                'type': track_type,
-                                'pan': pan,
-                                'name': name,
-                                'expiry': expiry_raw,
-                                'service_code': svc,
-                                'raw': raw,
-                            })
-                elif track_type.startswith('Track2'):
-                    # Parse: ;<PAN>=<YYMM><SVC><DD>?
-                    cleaned = raw.lstrip(';').rstrip('?')
-                    parts = cleaned.split('=')
-                    if len(parts) >= 2:
-                        pan = parts[0]
-                        expiry_raw = parts[1][:4]
-                        svc = parts[1][4:7] if len(parts[1]) > 4 else ''
-                        digits = pan.replace(' ', '').replace('-', '')
-                        if digits.isdigit() and 13 <= len(digits) <= 19 and _luhn_check(digits):
-                            results.append({
-                                'type': track_type,
-                                'pan': pan,
-                                'expiry': expiry_raw,
-                                'service_code': svc,
-                                'raw': raw,
-                            })
-            except Exception:
-                continue
-    return results
 
 
 # ──────────────────────────────────────────────────────────────────
@@ -1203,22 +1067,6 @@ class AutoDumper:
                                     'column': col,
                                     'source': 'deep_parse',
                                 })
-
-                    # v5.0: Track1/Track2 magnetic stripe data extraction
-                    track_hits = _parse_track_data(val_str)
-                    for track in track_hits:
-                        parsed.cards.append({
-                            'number': track['pan'],
-                            'network': 'Track',
-                            'track_type': track['type'],
-                            'track_raw': track['raw'],
-                            'expiry': track.get('expiry', ''),
-                            'name': track.get('name', ''),
-                            'service_code': track.get('service_code', ''),
-                            'table': table_name,
-                            'column': col,
-                            'source': f'track_data_{track["type"].lower()}',
-                        })
 
     def _identify_hash(self, value: str) -> Optional[Tuple[str, str]]:
         """Identify hash type from value."""
