@@ -8654,9 +8654,8 @@ async def cmd_checkkey(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    display = result.key_value
     await update.message.reply_text(
-        f"🔍 Checking <b>{key_type}</b>: <code>{display}</code>...",
+        f"🔍 Checking <b>{key_type}</b>: <code>{key_value}</code>...",
         parse_mode="HTML",
     )
 
