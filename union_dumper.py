@@ -438,12 +438,27 @@ class MultiUnionDumper:
                         result.tables[tbl] = cols
 
             # Step 7: Extract data — high-value tables first (already sorted)
+            # v7.0 Step 7: COUNT(*) pre-check — skip empty tables, cap small ones
+            _skipped_empty = 0
             for table, columns in result.tables.items():
-                rows = await self._extract_rows(profile, session, table, columns)
+                row_count = await self._count_rows(profile, session, table)
+                if row_count == 0:
+                    logger.info(f"[SKIP] {table}: empty table (0 rows)")
+                    _skipped_empty += 1
+                    continue
+                # Cap extraction: use min(row_count, max_rows) when count is known
+                effective_max = self.max_rows
+                if row_count > 0:
+                    effective_max = min(row_count, self.max_rows)
+                rows = await self._extract_rows(
+                    profile, session, table, columns, row_limit=effective_max,
+                )
                 if rows:
                     result.data[table] = rows
                     result.rows_extracted += len(rows)
                     self.stats["rows_extracted"] += len(rows)
+            if _skipped_empty:
+                logger.info(f"[COUNT] Skipped {_skipped_empty} empty tables")
 
         except Exception as e:
             result.error = str(e)
@@ -662,6 +677,34 @@ class MultiUnionDumper:
         return ""
 
     # ─────────────────────────────────────────────
+    #   v7.0 Step 7: COUNT(*) PRE-CHECK
+    # ─────────────────────────────────────────────
+
+    async def _count_rows(
+        self, profile: UnionProfile, session: aiohttp.ClientSession,
+        table: str,
+    ) -> int:
+        """Pre-check row count for a table via COUNT(*) union extraction.
+
+        Returns -1 if count could not be determined (fallback to full extraction).
+        Returns 0 for confirmed-empty tables.
+        """
+        dbms = profile.dbms
+        if dbms == "oracle":
+            expr = f"(SELECT COUNT(*) FROM {table})"
+        else:
+            expr = f"(SELECT COUNT(*) FROM {table})"
+        raw = await self._extract_single(profile, session, expr)
+        if raw:
+            # Strip non-digit chars (some DBMS may wrap in whitespace/html)
+            digits = re.sub(r'[^0-9]', '', raw)
+            if digits:
+                count = int(digits)
+                logger.info(f"[COUNT] {table}: {count:,} rows")
+                return count
+        return -1  # Unknown — proceed with full extraction
+
+    # ─────────────────────────────────────────────
     #   SMART TABLE PRIORITIZATION
     # ─────────────────────────────────────────────
 
@@ -818,11 +861,18 @@ class MultiUnionDumper:
 
     async def _extract_rows(
         self, profile: UnionProfile, session: aiohttp.ClientSession,
-        table: str, columns: List[str],
+        table: str, columns: List[str], row_limit: int = 0,
     ) -> List[Dict[str, str]]:
-        """Extract data rows from a table."""
+        """Extract data rows from a table.
+
+        Args:
+            row_limit: Max rows to extract (0 = use self.max_rows).
+                       v7.0 Step 7: Set by COUNT(*) pre-check to avoid
+                       over-fetching from small tables.
+        """
         all_rows: List[Dict[str, str]] = []
         batch_size = 20
+        max_rows = row_limit if row_limit > 0 else self.max_rows
         dbms = profile.dbms
         d_info = DATA_CONCAT.get(dbms)
         if not d_info:
@@ -846,7 +896,7 @@ class MultiUnionDumper:
         else:
             row_expr = ",".join(wrapped_cols)
 
-        for offset in range(0, self.max_rows, batch_size):
+        for offset in range(0, max_rows, batch_size):
             # Method 1: Aggregated extraction
             batch_rows = await self._extract_agg_rows(
                 profile, session, row_expr, table,
