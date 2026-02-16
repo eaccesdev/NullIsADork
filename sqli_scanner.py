@@ -1678,7 +1678,8 @@ class SQLiScanner:
         return result
 
     async def test_time_based(self, url: str, param_name: str, 
-                               session: aiohttp.ClientSession) -> Optional[SQLiResult]:
+                               session: aiohttp.ClientSession,
+                               dbms_hint: str = "") -> Optional[SQLiResult]:
         """Test time-based blind SQL injection.
         
         Uses a multi-round approach:
@@ -1686,6 +1687,9 @@ class SQLiScanner:
           2. Inject SLEEP/WAITFOR payload, measure response time
           3. Confirm: re-test same payload to reduce false positives
           4. Verify: test with delay=0 to ensure normal speed returns
+        
+        v7.0: If dbms_hint is set, test that DBMS first. Skip remaining
+        DBMS after first confirmed hit (short-circuit).
         
         Returns:
             SQLiResult if vulnerable, None otherwise
@@ -1701,7 +1705,13 @@ class SQLiScanner:
         valid_baselines = [t for t in (baseline_time1, baseline_time2) if t >= 0]
         baseline_time = sum(valid_baselines) / len(valid_baselines) if valid_baselines else 0
         
-        for dbms, payloads in self.TIME_PAYLOADS.items():
+        # v7.0: Reorder DBMS iteration — test hint first, then remaining
+        _dbms_order = list(self.TIME_PAYLOADS.keys())
+        if dbms_hint and dbms_hint in self.TIME_PAYLOADS:
+            _dbms_order = [dbms_hint] + [d for d in _dbms_order if d != dbms_hint]
+        
+        for dbms in _dbms_order:
+            payloads = self.TIME_PAYLOADS[dbms]
             # v7.0: Generate parenthesis-closed variants for each payload
             expanded_payloads = []
             for pt in payloads[:2]:  # Start with original first 2 per DBMS
@@ -1878,16 +1888,26 @@ class SQLiScanner:
         return None
 
     async def test_stacked_queries(self, url: str, param_name: str,
-                                    session: aiohttp.ClientSession) -> Optional[SQLiResult]:
+                                    session: aiohttp.ClientSession,
+                                    dbms_hint: str = "") -> Optional[SQLiResult]:
         """Test stacked query (batched statement) injection.
         
         MSSQL and PostgreSQL support stacked queries via semicolons.
         Uses time-based verification to confirm execution.
+        
+        v7.0: If dbms_hint is set, test that DBMS first and skip remaining
+        DBMS after first confirmed hit.
         """
         base, params = self._parse_url(url)
         delay = self.delay
         
-        for dbms, payloads in self.STACKED_PAYLOADS.items():
+        # v7.0: Reorder DBMS iteration — test hint first, then remaining
+        _dbms_order = list(self.STACKED_PAYLOADS.keys())
+        if dbms_hint and dbms_hint in self.STACKED_PAYLOADS:
+            _dbms_order = [dbms_hint] + [d for d in _dbms_order if d != dbms_hint]
+        
+        for dbms in _dbms_order:
+            payloads = self.STACKED_PAYLOADS[dbms]
             for payload_tpl in payloads:
                 payload = payload_tpl.replace("{delay}", str(delay))
                 test_params = params.copy()
@@ -2308,8 +2328,8 @@ class SQLiScanner:
                         # Don't break — keep looking for error/union on other params
                         continue
                     
-                    # Time-based test (last resort)
-                    time_result = await self.test_time_based(url, param_name, session)
+                    # Time-based test (last resort) — v7.0: pass dbms_hint for short-circuit
+                    time_result = await self.test_time_based(url, param_name, session, dbms_hint=dbms)
                     if time_result:
                         results.append(time_result)
                         if not best_result:
@@ -2317,8 +2337,8 @@ class SQLiScanner:
                         # Don't break — keep looking for error/union on other params
                         continue
                     
-                    # Stacked query test (MSSQL/PostgreSQL)
-                    stacked_result = await self.test_stacked_queries(url, param_name, session)
+                    # Stacked query test (MSSQL/PostgreSQL) — v7.0: pass dbms_hint
+                    stacked_result = await self.test_stacked_queries(url, param_name, session, dbms_hint=dbms)
                     if stacked_result:
                         results.append(stacked_result)
                         if not best_result or best_result.injection_type not in _GOOD_TYPES:
