@@ -82,6 +82,7 @@ def build_card_config() -> DorkerConfig:
     # PROXY POOL — 4 premium inline + ~996 from CSV = ~1000 total
     # ═══════════════════════════════════════════════════════════
     config.proxy_urls = [
+        "residential.ip9.io:8000:user_missnullme:JZh9Z9u8J6U5",  # Residential — unlocks searxng/dogpile
         "proxy.proxying.io:8080:Ahmaok:3nR1IcBsmj_quality-high",
         "175.29.135.7:5433:5K05CT880J2D:VE1MSDRGFDZB",
         "px300902.pointtoserver.com:10780:purevpn0s5365583:abcd1234",
