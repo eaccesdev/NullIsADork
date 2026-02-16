@@ -491,6 +491,28 @@ class MadyDorkerPipeline:
                 self.searcher.engine_names.insert(0, "firecrawl")
             logger.info("🔥 Firecrawl search engine enabled")
 
+        # v7.0: Configure Google PSE API engine
+        if self.config.google_pse_api_key and self.config.google_pse_cx:
+            self.searcher.google_pse_api_key = self.config.google_pse_api_key
+            self.searcher.google_pse_cx = self.config.google_pse_cx
+            if "google_pse" not in self.searcher.engine_names:
+                self.searcher.engine_names.insert(0, "google_pse")
+            _n_keys = len(self.config.google_pse_api_key.split(","))
+            logger.info(f"🔍 Google PSE engine enabled ({_n_keys} key{'s' if _n_keys > 1 else ''}, {_n_keys * 100} queries/day)")
+
+        # v7.0: Configure Bing Web Search API engine
+        if self.config.bing_api_key:
+            self.searcher.bing_api_key = self.config.bing_api_key
+            if "bing_api" not in self.searcher.engine_names:
+                self.searcher.engine_names.insert(0, "bing_api")
+            _n_keys = len(self.config.bing_api_key.split(","))
+            logger.info(f"🔍 Bing API engine enabled ({_n_keys} key{'s' if _n_keys > 1 else ''})")
+
+        # v7.0: Configure Google Stealth (Playwright) engine
+        # Always available — uses residential proxies when available, no API key needed
+        if "google_stealth" not in self.searcher.engine_names:
+            self.searcher.engine_names.append("google_stealth")
+
         # Captcha solver (Phase 1)
         self.captcha_solver = None
         _any_captcha_key = (

@@ -3794,6 +3794,269 @@ class InfinitySearch(SearchEngine):
             return []
 
 
+# ────────────────────────── v7.0: GOOGLE PSE API ENGINE ──────────────────────────
+
+class GooglePSESearch(SearchEngine):
+    """Google Programmable Search Engine (Custom Search JSON API).
+
+    100 free queries/day per API key. Full operator support (inurl:, intitle:, etc.).
+    Multiple keys can be rotated via the pipeline. Get keys at:
+      https://developers.google.com/custom-search/v1/introduction
+    CX (Search Engine ID) should be configured for "Search the entire web".
+    """
+    name = "google_pse"
+
+    def __init__(self, api_key: str = "", cx: str = "",
+                 proxy: Optional[str] = None, session: aiohttp.ClientSession = None):
+        super().__init__(proxy=proxy, session=session)
+        self._api_keys = [k.strip() for k in api_key.split(",") if k.strip()] if api_key else []
+        self._cx_ids = [c.strip() for c in cx.split(",") if c.strip()] if cx else []
+        self._key_idx = 0
+
+    def _next_key(self) -> Tuple[str, str]:
+        """Rotate through available API keys and CX IDs."""
+        if not self._api_keys:
+            return "", ""
+        key = self._api_keys[self._key_idx % len(self._api_keys)]
+        cx = self._cx_ids[self._key_idx % len(self._cx_ids)] if self._cx_ids else ""
+        self._key_idx += 1
+        return key, cx
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        key, cx = self._next_key()
+        if not key or not cx:
+            return []
+
+        start = page * 10 + 1  # Google PSE uses 1-indexed start
+        url = (
+            f"https://www.googleapis.com/customsearch/v1"
+            f"?key={key}&cx={cx}&q={quote(query)}"
+            f"&num={min(num_results, 10)}&start={start}"
+        )
+
+        try:
+            session = await self._get_session()
+            async with session.get(
+                url, proxy=self.proxy, ssl=self._detect_ssl_mode(self.proxy),
+                timeout=aiohttp.ClientTimeout(total=15),
+            ) as resp:
+                if resp.status == 429:
+                    raise RateLimitError("Google PSE quota exceeded")
+                if resp.status == 403:
+                    raise RateLimitError("Google PSE API key invalid or quota exceeded")
+                if resp.status != 200:
+                    return []
+                data = await resp.json(content_type=None)
+                results = []
+                for item in data.get("items", []):
+                    link = item.get("link", "")
+                    if link and link.startswith("http"):
+                        results.append(link)
+                        if len(results) >= num_results:
+                            break
+                return results
+        except (RateLimitError, CaptchaDetectedError):
+            raise
+        except Exception as e:
+            logger.error(f"[GooglePSE] Search error: {e}")
+            return []
+
+
+# ────────────────────────── v7.0: BING WEB SEARCH API ENGINE ──────────────────────────
+
+class BingAPISearch(SearchEngine):
+    """Bing Web Search API v7 — Free tier: 1,000 calls/month.
+
+    Unlike the HTML scraper, the API preserves full inurl: support.
+    Get key at: https://www.microsoft.com/en-us/bing/apis/bing-web-search-api
+    """
+    name = "bing_api"
+
+    def __init__(self, api_key: str = "",
+                 proxy: Optional[str] = None, session: aiohttp.ClientSession = None):
+        super().__init__(proxy=proxy, session=session)
+        self._api_keys = [k.strip() for k in api_key.split(",") if k.strip()] if api_key else []
+        self._key_idx = 0
+
+    def _next_key(self) -> str:
+        if not self._api_keys:
+            return ""
+        key = self._api_keys[self._key_idx % len(self._api_keys)]
+        self._key_idx += 1
+        return key
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        key = self._next_key()
+        if not key:
+            return []
+
+        offset = page * num_results
+        url = (
+            f"https://api.bing.microsoft.com/v7.0/search"
+            f"?q={quote(query)}&count={min(num_results, 50)}&offset={offset}"
+            f"&responseFilter=Webpages&textDecorations=false"
+        )
+
+        try:
+            session = await self._get_session()
+            headers = {**self.headers, "Ocp-Apim-Subscription-Key": key}
+            async with session.get(
+                url, headers=headers, proxy=self.proxy,
+                ssl=self._detect_ssl_mode(self.proxy),
+                timeout=aiohttp.ClientTimeout(total=15),
+            ) as resp:
+                if resp.status == 429:
+                    raise RateLimitError("Bing API rate limited")
+                if resp.status in (401, 403):
+                    raise RateLimitError("Bing API key invalid or quota exceeded")
+                if resp.status != 200:
+                    return []
+                data = await resp.json(content_type=None)
+                results = []
+                pages = data.get("webPages", {}).get("value", [])
+                for item in pages:
+                    link = item.get("url", "")
+                    if link and link.startswith("http"):
+                        results.append(link)
+                        if len(results) >= num_results:
+                            break
+                return results
+        except (RateLimitError, CaptchaDetectedError):
+            raise
+        except Exception as e:
+            logger.error(f"[BingAPI] Search error: {e}")
+            return []
+
+
+# ────────────────────────── v7.0: GOOGLE STEALTH (PLAYWRIGHT) ENGINE ──────────────────────────
+
+class GoogleStealthSearch(SearchEngine):
+    """Google search via Playwright stealth browser + residential proxy.
+
+    This is the only way to get true Google results with full operator support
+    without the API. Uses stealth-mode Playwright to avoid bot detection.
+    Requires: playwright, playwright-stealth (pip install playwright playwright-stealth)
+    """
+    name = "google_stealth"
+
+    def __init__(self, proxy: Optional[str] = None, session: aiohttp.ClientSession = None):
+        super().__init__(proxy=proxy, session=session)
+        self._playwright = None
+        self._browser = None
+
+    async def _ensure_browser(self):
+        """Lazily start Playwright browser on first use."""
+        if self._browser:
+            return
+        try:
+            from playwright.async_api import async_playwright
+            self._playwright = await async_playwright().start()
+            launch_args = {
+                "headless": True,
+                "args": [
+                    "--no-sandbox",
+                    "--disable-blink-features=AutomationControlled",
+                    "--disable-dev-shm-usage",
+                ],
+            }
+            if self.proxy:
+                from urllib.parse import urlparse as _pup
+                pp = _pup(self.proxy)
+                proxy_server = f"{pp.scheme}://{pp.hostname}:{pp.port}"
+                launch_args["proxy"] = {"server": proxy_server}
+                if pp.username:
+                    launch_args["proxy"]["username"] = pp.username
+                if pp.password:
+                    launch_args["proxy"]["password"] = pp.password
+            self._browser = await self._playwright.chromium.launch(**launch_args)
+        except ImportError:
+            logger.error("[GoogleStealth] playwright not installed: pip install playwright && playwright install chromium")
+            raise
+        except Exception as e:
+            logger.error(f"[GoogleStealth] Browser launch error: {e}")
+            raise
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        try:
+            await self._ensure_browser()
+        except Exception:
+            return []
+
+        if not self._browser:
+            return []
+
+        start = page * 10
+        url = f"https://www.google.com/search?q={quote(query)}&start={start}&num={min(num_results, 20)}"
+
+        context = None
+        try:
+            context = await self._browser.new_context(
+                user_agent=self._random_ua(),
+                viewport={"width": 1366, "height": 768},
+                locale="en-US",
+                timezone_id="America/New_York",
+            )
+            # Apply stealth patches
+            try:
+                from playwright_stealth import stealth_async
+                pg = await context.new_page()
+                await stealth_async(pg)
+            except ImportError:
+                pg = await context.new_page()
+
+            await pg.goto(url, wait_until="domcontentloaded", timeout=20000)
+            await asyncio.sleep(random.uniform(1.0, 2.5))  # Human-like delay
+
+            # Check for captcha
+            content = await pg.content()
+            if "captcha" in content.lower() or "unusual traffic" in content.lower():
+                raise CaptchaDetectedError(f"Google captcha on stealth search")
+
+            # Extract result links
+            links = await pg.eval_on_selector_all(
+                "div#search a[href]",
+                """els => els.map(a => a.href).filter(h =>
+                    h.startsWith('http') &&
+                    !h.includes('google.com') &&
+                    !h.includes('webcache') &&
+                    !h.includes('translate.google')
+                )"""
+            )
+            results = []
+            seen = set()
+            for link in links:
+                if link not in seen and link.startswith("http"):
+                    seen.add(link)
+                    results.append(link)
+                    if len(results) >= num_results:
+                        break
+            return results
+        except CaptchaDetectedError:
+            raise
+        except Exception as e:
+            if "captcha" in str(e).lower():
+                raise CaptchaDetectedError(str(e))
+            logger.error(f"[GoogleStealth] Search error: {e}")
+            return []
+        finally:
+            if context:
+                try:
+                    await context.close()
+                except Exception:
+                    pass
+
+    async def close(self):
+        """Clean up browser resources."""
+        try:
+            if self._browser:
+                await self._browser.close()
+            if self._playwright:
+                await self._playwright.stop()
+        except Exception:
+            pass
+        await super().close()
+
+
 # ────────────────────────── ENGINE REGISTRY ──────────────────────────
 
 ENGINE_REGISTRY = {
@@ -3872,6 +4135,10 @@ ENGINE_REGISTRY = {
     "lukol": LukolSearch,           # Anonymous proxy search
     "oscobo": OscoboSearch,         # UK — privacy search
     "infinity": InfinitySearch,     # Privacy meta-search
+    # ── v7.0: API-backed engines (full operator support) ──
+    "google_pse": GooglePSESearch,   # Google Custom Search JSON API
+    "bing_api": BingAPISearch,       # Bing Web Search API v7
+    "google_stealth": GoogleStealthSearch,  # Google via Playwright stealth
     # ── Bing regional variants (48 countries) ──
     **_BING_REGIONAL_CLASSES,
     # ── Yahoo regional variants (20 countries, from DVParser) ──
@@ -3912,6 +4179,11 @@ class MultiSearch:
         self.browser_manager: Optional['BrowserManager'] = None
         self.browser_fallback_enabled: bool = False
         self.browser_engines: List[str] = ["google", "bing", "duckduckgo", "startpage"]
+
+        # v7.0: API-backed engine keys (set by pipeline after init)
+        self.google_pse_api_key: str = ""  # Comma-separated for rotation
+        self.google_pse_cx: str = ""        # Comma-separated CX IDs
+        self.bing_api_key: str = ""          # Comma-separated for rotation
 
     async def _get_session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
@@ -3955,8 +4227,18 @@ class MultiSearch:
 
     # Premium engines: most useful but strictest rate limiting — use residential/premium proxies
     _PREMIUM_ENGINES = frozenset({
-        "google", "bing", "duckduckgo", "startpage", "brave", "ecosia",
+        "google", "google_pse", "google_stealth", "bing", "bing_api",
+        "duckduckgo", "startpage", "brave", "ecosia",
         "yahoo", "aol", "searxng", "dogpile",
+    })
+
+    # v7.0: Engines with FULL operator support (inurl:, intitle:, filetype:)
+    # Operator-heavy dorks are routed ONLY to these engines.
+    _OPERATOR_ENGINES = frozenset({
+        "google_pse", "google_stealth", "searxng", "dogpile",
+        "duckduckgo", "startpage", "brave", "qwant", "qwant_lite",
+        "mojeek", "ask", "gigablast", "metager", "swisscows",
+        "firecrawl",
     })
 
     # Engines that DON'T support `inurl:` operator — strip it from query
@@ -3984,32 +4266,27 @@ class MultiSearch:
 
     @staticmethod
     def _query_has_operators(query: str) -> bool:
-        """v5.0: Check if a dork query uses search operators that require
+        """v7.0: Check if a dork query uses search operators that require
         engine support (inurl:, intitle:, filetype:, ext:, intext:, site:).
         
-        Returns True if the query's meaning depends on these operators.
+        Returns True if ANY meaningful search operator is present.
+        Previously required 2+ operators — but even a single inurl: is
+        meaningless on engines that strip it, wasting the query.
         """
         import re
-        # Count operator-dependent tokens vs total tokens
         operator_pattern = re.compile(r'\b(?:inurl|intitle|intext|filetype|ext|allintitle|allinurl|allintext):', re.I)
         matches = operator_pattern.findall(query)
         if not matches:
             return False
-        # If >50% of the meaningful content is operator-dependent, this dork NEEDS operators
-        stripped = operator_pattern.sub('', query)
-        stripped = re.sub(r'["\']', '', stripped).strip()
-        # If stripping operators removes most content, it's operator-heavy
-        if len(stripped) < len(query) * 0.4:
-            return True
-        return len(matches) >= 2  # 2+ operators = operator-heavy
+        return True  # v7.0: ANY operator presence = needs operator support
 
     @staticmethod
     def _engine_supports_operators(engine_name: str) -> bool:
-        """v5.0: Check if an engine supports dork operators.
+        """v7.0: Check if an engine supports dork operators.
         
-        Engines NOT in _NO_INURL_ENGINES support operators.
+        Uses the positive _OPERATOR_ENGINES set instead of negative _NO_INURL_ENGINES.
         """
-        return engine_name not in MultiSearch._NO_INURL_ENGINES
+        return engine_name in MultiSearch._OPERATOR_ENGINES
 
     @staticmethod
     def _sanitize_query_for_engine(query: str, engine_name: str) -> str:
@@ -4128,6 +4405,11 @@ class MultiSearch:
                 if name == "firecrawl":
                     if not self.firecrawl_api_key or self.firecrawl_as_fallback:
                         continue
+                # v7.0: Skip API-backed engines if no API key configured
+                if name == "google_pse" and (not self.google_pse_api_key or not self.google_pse_cx):
+                    continue
+                if name == "bing_api" and not self.bing_api_key:
+                    continue
                 _eligible.append(name)
 
             # Process engines in parallel batches
@@ -4158,6 +4440,17 @@ class MultiSearch:
                         engine = engine_cls(
                             api_key=self.firecrawl_api_key,
                             search_limit=self.firecrawl_search_limit,
+                            proxy=ep, session=session,
+                        )
+                    elif name == "google_pse":
+                        engine = engine_cls(
+                            api_key=self.google_pse_api_key,
+                            cx=self.google_pse_cx,
+                            proxy=ep, session=session,
+                        )
+                    elif name == "bing_api":
+                        engine = engine_cls(
+                            api_key=self.bing_api_key,
                             proxy=ep, session=session,
                         )
                     else:

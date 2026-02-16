@@ -156,6 +156,13 @@ class DorkerConfig:
     firecrawl_timeout: int = 30000  # 30s in milliseconds
     firecrawl_proxy_mode: str = "auto"  # "basic", "enhanced", "auto"
 
+    # =============== v7.0: GOOGLE PSE API ===============
+    google_pse_api_key: str = os.getenv("GOOGLE_PSE_API_KEY", "")  # Comma-separated for key rotation
+    google_pse_cx: str = os.getenv("GOOGLE_PSE_CX", "")  # Custom Search Engine ID(s)
+
+    # =============== v7.0: BING WEB SEARCH API ===============
+    bing_api_key: str = os.getenv("BING_API_KEY", "")  # Comma-separated for key rotation
+
     # =============== HEADLESS BROWSER (search resilience) ===============
     browser_enabled: bool = True  # Enable Playwright headless browser fallback
     browser_headless: bool = True  # Run headless (no visible window)

@@ -78,8 +78,13 @@ class WaybackMiner:
 
     CDX_API = "https://web.archive.org/cdx/search/cdx"
     OTX_API = "https://otx.alienvault.com/api/v1/indicators/domain/{domain}/url_list"
-    CC_API = "https://index.commoncrawl.org/CC-MAIN-2025-08-index"
+    CC_COLLINFO = "https://index.commoncrawl.org/collinfo.json"  # v7.0: dynamic index
+    CC_API_TEMPLATE = "https://index.commoncrawl.org/{index}-index"  # filled at runtime
     URLSCAN_API = "https://urlscan.io/api/v1/search/"
+
+    # Class-level cache for resolved CC index (shared across instances)
+    _cc_index_cache: Optional[str] = None
+    _cc_index_ts: float = 0.0  # Last resolution timestamp
 
     def __init__(
         self,
@@ -427,8 +432,15 @@ class WaybackMiner:
         domain: str,
         session: aiohttp.ClientSession,
     ) -> List[WaybackResult]:
-        """Pull URLs from the Common Crawl index (fallback source)."""
+        """Pull URLs from the Common Crawl index (auto-detected latest index)."""
         results: List[WaybackResult] = []
+
+        # v7.0: Resolve latest CC index dynamically
+        cc_api = await self._resolve_cc_index(session)
+        if not cc_api:
+            logger.debug("[Wayback] No CommonCrawl index available")
+            return results
+
         params = {
             "url": f"*.{domain}",
             "output": "json",
@@ -436,7 +448,7 @@ class WaybackMiner:
 
         try:
             async with session.get(
-                self.CC_API,
+                cc_api,
                 params=params,
                 proxy=self.proxy,
                 timeout=aiohttp.ClientTimeout(total=self.timeout),
@@ -470,6 +482,54 @@ class WaybackMiner:
 
         logger.info(f"[Wayback] {domain}: {len(results)} URLs from CommonCrawl")
         return results
+
+    async def _resolve_cc_index(self, session: aiohttp.ClientSession) -> Optional[str]:
+        """v7.0: Auto-detect the latest Common Crawl index.
+
+        Fetches https://index.commoncrawl.org/collinfo.json once per 24h,
+        picks the most recent index, and caches the result.
+        """
+        import time as _time
+        # Return cached result if fresh (< 24 hours)
+        if WaybackMiner._cc_index_cache and (_time.time() - WaybackMiner._cc_index_ts) < 86400:
+            return WaybackMiner._cc_index_cache
+
+        try:
+            async with session.get(
+                self.CC_COLLINFO,
+                proxy=self.proxy,
+                timeout=aiohttp.ClientTimeout(total=10),
+            ) as resp:
+                if resp.status != 200:
+                    # Fallback to hardcoded recent index
+                    return self.CC_API_TEMPLATE.format(index="CC-MAIN-2025-08")
+                data = await resp.json(content_type=None)
+                if not data or not isinstance(data, list):
+                    return self.CC_API_TEMPLATE.format(index="CC-MAIN-2025-08")
+
+                # Each entry has "id" like "CC-MAIN-2026-05" and "cdx-api" URL
+                # Sort by id descending to get the latest
+                sorted_indices = sorted(data, key=lambda x: x.get("id", ""), reverse=True)
+                if sorted_indices:
+                    latest = sorted_indices[0]
+                    cdx_api = latest.get("cdx-api", "")
+                    idx_id = latest.get("id", "")
+                    if cdx_api:
+                        WaybackMiner._cc_index_cache = cdx_api
+                        WaybackMiner._cc_index_ts = _time.time()
+                        logger.info(f"[Wayback] Resolved latest CommonCrawl index: {idx_id}")
+                        return cdx_api
+                    elif idx_id:
+                        url = self.CC_API_TEMPLATE.format(index=idx_id)
+                        WaybackMiner._cc_index_cache = url
+                        WaybackMiner._cc_index_ts = _time.time()
+                        logger.info(f"[Wayback] Resolved latest CommonCrawl index: {idx_id}")
+                        return url
+        except Exception as e:
+            logger.debug(f"[Wayback] CC index resolution error: {e}")
+
+        # Final fallback
+        return self.CC_API_TEMPLATE.format(index="CC-MAIN-2025-08")
 
     async def _urlscan_urls(
         self,
