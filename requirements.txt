@@ -22,6 +22,7 @@ nopecha>=1.0.4
 
 # HTTP extras
 yarl>=1.9.0
+aiodns>=3.1.0
 
 # Optional (uncomment if needed)
 # anticaptchaofficial>=1.0.26

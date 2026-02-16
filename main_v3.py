@@ -1714,9 +1714,22 @@ class MadyDorkerPipeline:
                 await self._send_to_report_group(text)
 
     async def _get_shared_session(self):
-        """Get or create the shared HTTP session with high-concurrency connection pool."""
+        """Get or create the shared HTTP session with high-concurrency connection pool.
+        
+        v7.0 E.3: Uses aiodns AsyncResolver when available for non-blocking DNS.
+        """
         if self._shared_session is None or self._shared_session.closed:
             import aiohttp as _aio
+
+            # v7.0 E.3: Async DNS — use aiodns if installed for non-blocking resolution
+            _resolver = None
+            try:
+                from aiohttp.resolver import AsyncResolver
+                _resolver = AsyncResolver()
+                logger.debug("[E.3] Using aiodns AsyncResolver for non-blocking DNS")
+            except (ImportError, Exception):
+                pass  # Fall back to default threaded resolver
+
             self._shared_session = _aio.ClientSession(
                 timeout=_aio.ClientTimeout(total=self.config.validation_timeout),
                 connector=_aio.TCPConnector(
@@ -1725,6 +1738,7 @@ class MadyDorkerPipeline:
                     limit_per_host=10,    # Max 10 per target host (polite)
                     ttl_dns_cache=300,
                     enable_cleanup_closed=True,
+                    resolver=_resolver,   # v7.0 E.3
                 ),
                 headers={
                     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -1923,9 +1937,13 @@ class MadyDorkerPipeline:
                         except Exception as e:
                             logger.debug(f"WAF detection failed for {url}: {e}")
 
-                    # Step 1b: Port Scanning (v3.10) + Auto-Exploit
-                    # Skip when URL has params — port scan is domain-level recon
-                    if self.port_scanner and not _has_query_params:
+                    # ── v7.0 E.5: Parallel recon batch ─────────────────────
+                    # Port scan + subdomain enum are independent domain-level stages.
+                    # Run them concurrently instead of sequentially.
+                    async def _stage_port_scan():
+                        """Step 1b: Port Scanning (v3.10) + Auto-Exploit"""
+                        if not (self.port_scanner and not _has_query_params):
+                            return
                         try:
                             port_result = await asyncio.wait_for(
                                 self.port_scanner.scan_and_report(url),
@@ -1942,7 +1960,6 @@ class MadyDorkerPipeline:
                                     }
                                     for p in port_result.open_ports
                                 ]
-                                # Track port exploit findings
                                 pe = getattr(port_result, "_exploit_report", None)
                                 if pe:
                                     for er in pe.results:
@@ -1955,12 +1972,12 @@ class MadyDorkerPipeline:
                         except Exception as e:
                             logger.debug(f"Port scan failed: {e}")
 
-                    # Step 1c: Subdomain Enumeration (once per base domain)
-                    # Skip when URL has params — subenum is domain-level recon
-                    if getattr(self.config, "subdomain_enum_enabled", True) and not _has_query_params:
+                    async def _stage_subdomain_enum():
+                        """Step 1c: Subdomain Enumeration (once per base domain)"""
+                        if not (getattr(self.config, "subdomain_enum_enabled", True) and not _has_query_params):
+                            return
                         try:
                             base_domain = domain
-                            # Only run if we haven't enumerated this domain recently
                             if not self.db.is_domain_on_cooldown(
                                 f"_subenum_{base_domain}", 24
                             ):
@@ -1976,17 +1993,10 @@ class MadyDorkerPipeline:
                                         "live": sub_result.total_live,
                                         "sources": sub_result.sources,
                                     }
-                                    # Queue live subdomains as new URLs for the pipeline
                                     for sub in sub_result.live_subdomains:
                                         sub_url = f"https://{sub}/"
                                         if not self.db.is_url_processed(sub_url):
-                                            discovered_param_urls = getattr(
-                                                result, "_extra_urls", set()
-                                            )
-                                            # Store for later — will be picked up by dork cycle
-                                            self.db.add_seen_domain(
-                                                sub
-                                            )  # Track subdomain
+                                            self.db.add_seen_domain(sub)
 
                                     logger.info(
                                         f"[SubEnum] {base_domain}: {sub_result.total_found} found, "
@@ -2008,17 +2018,22 @@ class MadyDorkerPipeline:
                                             else ""
                                         ),
                                     )
-                                # Mark as enumerated so we don't repeat for 24h
                                 self.db.add_seen_domain(f"_subenum_{base_domain}")
                         except asyncio.TimeoutError:
                             logger.debug(f"Subdomain enumeration timed out for {domain}")
-                            # Still mark as enumerated to avoid retrying this cycle
                             try:
                                 self.db.add_seen_domain(f"_subenum_{domain}")
                             except Exception:
                                 pass
                         except Exception as e:
                             logger.debug(f"Subdomain enumeration failed: {e}")
+
+                    # Fire both recon stages in parallel
+                    await asyncio.gather(
+                        _stage_port_scan(),
+                        _stage_subdomain_enum(),
+                        return_exceptions=True,
+                    )
 
                     # Step 2: Cookie Extraction
                     if self.config.cookie_extraction_enabled:
@@ -2058,9 +2073,11 @@ class MadyDorkerPipeline:
                         except Exception as e:
                             logger.debug(f"Cookie extraction failed: {e}")
 
-                    # Step 2b: Cookie Hunter — active B3 + gateway probing
-                    # Skip when URL has params — cookie hunter is discovery, SQLi path is faster
-                    if self.cookie_hunter and not _has_query_params:
+                    # ── v7.0 E.5: Parallel discovery batch (cookie hunter + ecom check) ──
+                    async def _stage_cookie_hunter():
+                        """Step 2b: Cookie Hunter — active B3 + gateway probing"""
+                        if not (self.cookie_hunter and not _has_query_params):
+                            return
                         try:
                             hunt_result = await asyncio.wait_for(
                                 self.cookie_hunter.hunt_and_report(url, session),
@@ -2091,24 +2108,18 @@ class MadyDorkerPipeline:
                                     ],
                                     "detected_gateways": hunt_result.detected_gateways,
                                 }
-                                # Update reporter stats
-                                self.reporter.stats.b3_cookies_found += len(
-                                    hunt_result.b3_finds
-                                )
-                                self.reporter.stats.gateway_cookies_found += len(
-                                    hunt_result.gateway_finds
-                                )
-                                self.reporter.stats.commerce_cookies_found += len(
-                                    hunt_result.commerce_finds
-                                )
+                                self.reporter.stats.b3_cookies_found += len(hunt_result.b3_finds)
+                                self.reporter.stats.gateway_cookies_found += len(hunt_result.gateway_finds)
+                                self.reporter.stats.commerce_cookies_found += len(hunt_result.commerce_finds)
                         except asyncio.TimeoutError:
                             logger.debug(f"Cookie hunter timed out for {url}")
                         except Exception as e:
                             logger.debug(f"Cookie hunter failed: {e}")
 
-                    # Step 2c: E-commerce platform check (Shopify/WooCommerce/Magento)
-                    # Skip when URL has params — ecom check is informational
-                    if self.ecom_checker and not _has_query_params:
+                    async def _stage_ecom_check():
+                        """Step 2c: E-commerce platform check"""
+                        if not (self.ecom_checker and not _has_query_params):
+                            return
                         try:
                             ecom_result = await asyncio.wait_for(
                                 self.ecom_checker.check_and_report(url, session),
@@ -2129,7 +2140,6 @@ class MadyDorkerPipeline:
                                     ],
                                     "secrets": len(ecom_result.secrets_found),
                                 }
-                                # Persist Shopify stores to DB
                                 if (
                                     ecom_result.primary_platform
                                     and ecom_result.primary_platform.name.lower()
@@ -2170,13 +2180,18 @@ class MadyDorkerPipeline:
                                             ),
                                         )
                                     except Exception as e:
-                                        logger.debug(
-                                            f"Shopify store persist error: {e}"
-                                        )
+                                        logger.debug(f"Shopify store persist error: {e}")
                         except asyncio.TimeoutError:
                             logger.debug(f"E-commerce check timed out for {url}")
                         except Exception as e:
                             logger.debug(f"E-commerce check failed: {e}")
+
+                    # Fire cookie hunter + ecom check in parallel
+                    await asyncio.gather(
+                        _stage_cookie_hunter(),
+                        _stage_ecom_check(),
+                        return_exceptions=True,
+                    )
 
                     # Step 3: Recursive Crawl + Secret Extraction
                     # BFS crawl discovers pages → extract secrets from each page in real time
@@ -4544,6 +4559,7 @@ class MadyDorkerPipeline:
                         max_per_pattern=self.config.max_per_pattern,
                         priority_ratio=getattr(self.config, 'priority_dork_ratio', 0.0),
                         dork_mode=getattr(self.config, 'dork_mode', 'both'),
+                        dork_scorer=getattr(self.searcher, 'dork_scorer', None),
                     )
                 )
 

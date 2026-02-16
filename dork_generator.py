@@ -1907,8 +1907,168 @@ class DorkGenerator:
 
         return accepted
 
+    # ── v7.0 C.1: Smart Dork Templates from Top Scorers ──────────────────
+
+    # Operators commonly found in effective dorks
+    _DORK_OPS = re.compile(
+        r'(inurl|intext|intitle|filetype|ext|site|allintitle|allinurl|allintext):("[^"]*"|[^\s]+)',
+        re.I,
+    )
+    # Quoted phrases
+    _DORK_PHRASES = re.compile(r'"([^"]+)"')
+
+    def generate_from_top_scorers(self, scorer, n: int = 30,
+                                  mutations: int = 8) -> List[str]:
+        """Generate new dork variations by mutating high-scoring dorks.
+
+        Algorithm:
+        1. Get top-N scoring dorks from DorkScorer.
+        2. For each, extract structural components:
+           - Operators (inurl:X, intext:Y, etc.)
+           - Quoted phrases
+           - Standalone keywords / exclusions
+        3. Generate mutations by:
+           a. Swapping operators between top dorks
+           b. Combining operator from dork A + phrase from dork B
+           c. Injecting high-value keywords from params
+           d. Domain swapping (site:X → different TLDs)
+        4. Quality-filter the results.
+
+        Args:
+            scorer: DorkScorer instance (engines.py).
+            n: Number of top-scoring dorks to analyse.
+            mutations: Mutations to attempt per source dork.
+
+        Returns:
+            List of new dork strings (deduplicated and quality-filtered).
+        """
+        top = scorer.get_top(n)
+        if len(top) < 3:
+            return []  # Not enough data to meaningfully mutate
+
+        # ── Decompose each dork ──────────────────────────────────────
+        components: list = []  # [{ops:[], phrases:[], keywords:[], exclusions:[], raw:str}]
+        all_ops: list = []     # Pool of all operators seen
+        all_phrases: list = [] # Pool of all quoted phrases
+        all_kw: list = []      # Pool of all standalone keywords
+
+        for dork_text, _score in top:
+            ops = self._DORK_OPS.findall(dork_text)           # [(op, value), ...]
+            phrases = self._DORK_PHRASES.findall(dork_text)   # [phrase, ...]
+            # Exclusions: -github, -docs, etc.
+            exclusions = re.findall(r'-([a-zA-Z0-9_.]+)', dork_text)
+            # Remaining keywords (not part of operators or quotes)
+            remaining = dork_text
+            for op, val in ops:
+                remaining = remaining.replace(f"{op}:{val}", "", 1)
+            for ph in phrases:
+                remaining = remaining.replace(f'"{ph}"', "", 1)
+            for ex in exclusions:
+                remaining = remaining.replace(f"-{ex}", "", 1)
+            keywords = [w for w in remaining.split() if len(w) >= 3 and w.isalpha()]
+
+            comp = {
+                "ops": ops, "phrases": phrases,
+                "keywords": keywords, "exclusions": exclusions,
+                "raw": dork_text,
+            }
+            components.append(comp)
+            all_ops.extend(ops)
+            all_phrases.extend(phrases)
+            all_kw.extend(keywords)
+
+        # Deduplicate pools
+        uniq_ops = list({f"{o}:{v}" for o, v in all_ops})
+        uniq_phrases = list(set(all_phrases))
+        uniq_kw = list(set(all_kw))
+
+        # Add high-value keywords from params if available
+        for param_key in ("(KW)", "(PP)"):
+            vals = self.params.get(param_key, [])
+            if vals:
+                uniq_kw.extend(random.sample(vals, min(20, len(vals))))
+
+        # Gather common exclusions
+        common_exclusions = ["-github", "-docs", "-stackoverflow"]
+
+        generated: set = set()
+
+        for comp in components:
+            for _ in range(mutations):
+                # Pick a mutation strategy at random
+                strategy = random.choice(["swap_op", "swap_phrase",
+                                          "inject_kw", "combine", "tld_swap"])
+                new_dork = ""
+
+                if strategy == "swap_op" and uniq_ops:
+                    # Replace one operator with a random one from the pool
+                    base = comp["raw"]
+                    if comp["ops"]:
+                        old_op, old_val = random.choice(comp["ops"])
+                        new_op_str = random.choice(uniq_ops)
+                        new_dork = base.replace(f"{old_op}:{old_val}", new_op_str, 1)
+
+                elif strategy == "swap_phrase" and uniq_phrases and comp["phrases"]:
+                    base = comp["raw"]
+                    old_phrase = random.choice(comp["phrases"])
+                    new_phrase = random.choice(uniq_phrases)
+                    if old_phrase != new_phrase:
+                        new_dork = base.replace(f'"{old_phrase}"', f'"{new_phrase}"', 1)
+
+                elif strategy == "inject_kw" and uniq_kw:
+                    # Append a high-value keyword to the dork
+                    kw = random.choice(uniq_kw)
+                    excl = random.choice(common_exclusions) if random.random() < 0.5 else ""
+                    new_dork = f'{comp["raw"]} "{kw}" {excl}'.strip()
+
+                elif strategy == "combine" and len(components) >= 2:
+                    # Combine operators from one top dork + phrase from another
+                    other = random.choice(components)
+                    if other["raw"] == comp["raw"]:
+                        continue
+                    # Take first operator from comp, first phrase from other
+                    parts = []
+                    if comp["ops"]:
+                        op, val = comp["ops"][0]
+                        parts.append(f"{op}:{val}")
+                    if other["phrases"]:
+                        parts.append(f'"{random.choice(other["phrases"])}"')
+                    elif other["keywords"]:
+                        parts.append(random.choice(other["keywords"]))
+                    # Add an exclusion
+                    if comp["exclusions"]:
+                        parts.append(f"-{comp['exclusions'][0]}")
+                    elif random.random() < 0.4:
+                        parts.append(random.choice(common_exclusions))
+                    new_dork = " ".join(parts)
+
+                elif strategy == "tld_swap" and comp["ops"]:
+                    # Swap site: TLD — e.g. site:*.com → site:*.org
+                    base = comp["raw"]
+                    site_ops = [(o, v) for o, v in comp["ops"]
+                                if o.lower() == "site"]
+                    if site_ops:
+                        _o, _v = site_ops[0]
+                        tlds = [".com", ".org", ".net", ".edu", ".gov",
+                                ".co.uk", ".de", ".fr", ".in", ".br"]
+                        new_tld = random.choice(tlds)
+                        # Replace TLD suffix
+                        new_val = re.sub(r'\.\w{2,6}$', new_tld, _v)
+                        if new_val != _v:
+                            new_dork = base.replace(f"site:{_v}", f"site:{new_val}", 1)
+
+                if new_dork and new_dork.strip() and self._quality_filter(new_dork):
+                    generated.add(new_dork.strip())
+
+        result = list(generated)
+        random.shuffle(result)
+        logger.info(f"[C.1] Generated {len(result)} smart dork mutations "
+                    f"from {len(top)} top scorers")
+        return result
+
     def generate_all(self, max_total: int = 1500000, max_per_pattern: int = 500,
-                     priority_ratio: float = 0.0, dork_mode: str = "both") -> List[str]:
+                     priority_ratio: float = 0.0, dork_mode: str = "both",
+                     dork_scorer=None) -> List[str]:
         """Generate all dorks from all patterns + static dorks.
         
         v3.6.4: Priority dorks are INTERLEAVED throughout the entire pool,
@@ -1952,6 +2112,19 @@ class DorkGenerator:
         
         if priority_list:
             logger.info(f"Added {len(priority_list):,} PRIORITY dorks")
+        
+        # 0b. v7.0 C.1: Smart dork templates from top scorers
+        scorer_count = 0
+        if dork_scorer is not None:
+            try:
+                smart_dorks = self.generate_from_top_scorers(dork_scorer, n=30, mutations=8)
+                for dork in smart_dorks:
+                    if _add_priority(dork):
+                        scorer_count += 1
+                if scorer_count:
+                    logger.info(f"[C.1] Added {scorer_count} smart dorks from top scorers")
+            except Exception as e:
+                logger.debug(f"[C.1] Smart dork generation failed: {e}")
         
         # 1. Custom dorks (user-supplied pool) — always included
         custom_pool = self.custom_dorks.copy()
