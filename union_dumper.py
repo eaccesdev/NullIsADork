@@ -859,6 +859,23 @@ class MultiUnionDumper:
     #   DATA EXTRACTION
     # ─────────────────────────────────────────────
 
+    @staticmethod
+    def _build_not_null_where(columns: List[str], max_cols: int = 5) -> str:
+        """v7.0 Step 8: Build WHERE clause filtering all-NULL rows.
+
+        Returns e.g. 'col1 IS NOT NULL OR col2 IS NOT NULL' for up to
+        max_cols columns. This filters out rows where every target column
+        is NULL, avoiding wasted extraction bandwidth.
+
+        Returns empty string if no usable columns (caller should skip WHERE).
+        """
+        # Use at most max_cols to keep the clause short
+        check_cols = columns[:max_cols]
+        if not check_cols:
+            return ""
+        parts = [f"{c} IS NOT NULL" for c in check_cols]
+        return " OR ".join(parts)
+
     async def _extract_rows(
         self, profile: UnionProfile, session: aiohttp.ClientSession,
         table: str, columns: List[str], row_limit: int = 0,
@@ -877,6 +894,9 @@ class MultiUnionDumper:
         d_info = DATA_CONCAT.get(dbms)
         if not d_info:
             return []
+
+        # v7.0 Step 8: Build NOT NULL filter for high-value columns
+        _nn_clause = self._build_not_null_where(columns)
 
         # Build column concat expression
         wrapped_cols = [
@@ -901,6 +921,7 @@ class MultiUnionDumper:
             batch_rows = await self._extract_agg_rows(
                 profile, session, row_expr, table,
                 columns, offset, batch_size,
+                where=_nn_clause,
             )
 
             if batch_rows:
@@ -909,9 +930,10 @@ class MultiUnionDumper:
                     break
             else:
                 # Method 2: Row-by-row extraction
+                _rr_where = _nn_clause if _nn_clause else "1=1"
                 raw_rows = await self._extract_rows_raw(
                     profile, session, columns, table,
-                    where="1=1", offset=offset, count=batch_size,
+                    where=_rr_where, offset=offset, count=batch_size,
                 )
                 if raw_rows:
                     all_rows.extend(raw_rows)
@@ -928,49 +950,56 @@ class MultiUnionDumper:
     async def _extract_agg_rows(
         self, profile: UnionProfile, session: aiohttp.ClientSession,
         row_expr: str, table: str, columns: List[str],
-        offset: int, count: int,
+        offset: int, count: int, where: str = "",
     ) -> List[Dict[str, str]]:
         """Extract rows via GROUP/STRING_AGG aggregation.
         
         v5.0: Detects GROUP_CONCAT truncation (MySQL default 1024 bytes)
         and falls back to row-by-row extraction or attempts to increase limit.
+
+        v7.0 Step 8: Accepts 'where' clause to filter all-NULL rows.
         """
         dbms = profile.dbms
         d_info = DATA_CONCAT.get(dbms, {})
         rows = []
 
-        # Build sub-select with pagination
+        # v7.0 Step 8: Build WHERE fragment for NOT NULL filtering
+        _w = f" WHERE {where}" if where else ""
+
+        # Build sub-select with pagination + NOT NULL filter
         if dbms == "mysql":
             agg_expr = f"GROUP_CONCAT({row_expr} SEPARATOR '<br>')"
             sub_query = (
                 f"(SELECT {agg_expr} FROM "
-                f"(SELECT * FROM {table} LIMIT {offset},{count}) AS sub)"
+                f"(SELECT * FROM {table}{_w} LIMIT {offset},{count}) AS sub)"
             )
         elif dbms == "mssql":
             agg_expr = f"STRING_AGG({row_expr},'<br>')"
+            _mssql_inner_w = f" WHERE {where}" if where else ""
             sub_query = (
                 f"(SELECT {agg_expr} FROM "
                 f"(SELECT *, ROW_NUMBER() OVER(ORDER BY (SELECT NULL)) AS rn "
-                f"FROM {table}) AS sub WHERE rn BETWEEN {offset+1} AND {offset+count})"
+                f"FROM {table}{_mssql_inner_w}) AS sub WHERE rn BETWEEN {offset+1} AND {offset+count})"
             )
         elif dbms == "postgresql":
             agg_expr = f"STRING_AGG({row_expr},'<br>')"
             sub_query = (
                 f"(SELECT {agg_expr} FROM "
-                f"(SELECT * FROM {table} LIMIT {count} OFFSET {offset}) AS sub)"
+                f"(SELECT * FROM {table}{_w} LIMIT {count} OFFSET {offset}) AS sub)"
             )
         elif dbms == "oracle":
             agg_expr = f"LISTAGG({row_expr},'<br>') WITHIN GROUP(ORDER BY ROWNUM)"
+            _ora_w = f" AND {where}" if where else ""
             sub_query = (
                 f"(SELECT {agg_expr} FROM "
-                f"(SELECT t.*, ROWNUM AS rn FROM {table} t WHERE ROWNUM<={offset+count}) "
+                f"(SELECT t.*, ROWNUM AS rn FROM {table} t WHERE ROWNUM<={offset+count}{_ora_w}) "
                 f"WHERE rn>{offset})"
             )
         elif dbms == "sqlite":
             agg_expr = f"GROUP_CONCAT({row_expr},'<br>')"
             sub_query = (
                 f"(SELECT {agg_expr} FROM "
-                f"(SELECT * FROM {table} LIMIT {count} OFFSET {offset}))"
+                f"(SELECT * FROM {table}{_w} LIMIT {count} OFFSET {offset}))"
             )
         else:
             return []
@@ -1010,9 +1039,10 @@ class MultiUnionDumper:
                 if is_truncated:
                     # Fall back to row-by-row extraction
                     logger.info(f"Using row-by-row fallback for {table}")
+                    _rr_where = where if where else "1=1"
                     return await self._extract_rows_raw(
                         profile, session, columns, table,
-                        where="1=1", offset=offset, count=count,
+                        where=_rr_where, offset=offset, count=count,
                     )
             
             for raw_row in raw.split("<br>"):
