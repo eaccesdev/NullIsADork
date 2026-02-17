@@ -3928,6 +3928,91 @@ class BingAPISearch(SearchEngine):
             return []
 
 
+# ────────────────────────── v7.0: YOU.COM WEB SEARCH API ENGINE ──────────────────────────
+
+class YouAPISearch(SearchEngine):
+    """You.com Web Search API — up to 100 results per query.
+
+    Supports search operators (inurl:, intitle:, etc.).
+    Multiple API keys can be rotated via comma-separated values.
+    Get keys at: https://you.com/business/api
+    Endpoint: https://ydc-index.io/v1/search
+    Auth: X-API-Key header
+    """
+    name = "you_api"
+
+    def __init__(self, api_key: str = "",
+                 proxy: Optional[str] = None, session: aiohttp.ClientSession = None):
+        super().__init__(proxy=proxy, session=session)
+        self._api_keys = [k.strip() for k in api_key.split(",") if k.strip()] if api_key else []
+        self._key_idx = 0
+
+    def _next_key(self) -> str:
+        """Rotate through available API keys."""
+        if not self._api_keys:
+            return ""
+        key = self._api_keys[self._key_idx % len(self._api_keys)]
+        self._key_idx += 1
+        return key
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        key = self._next_key()
+        if not key:
+            return []
+
+        # You.com API: count 1-100, offset 0-9 (offset = page number in multiples of count)
+        count = min(num_results, 100)
+        params = {
+            "query": query,
+            "count": str(count),
+        }
+        if page > 0:
+            params["offset"] = str(min(page, 9))
+
+        url = "https://ydc-index.io/v1/search"
+
+        try:
+            session = await self._get_session()
+            headers = {**self.headers, "X-API-Key": key}
+            async with session.get(
+                url, params=params, headers=headers, proxy=self.proxy,
+                ssl=self._detect_ssl_mode(self.proxy),
+                timeout=aiohttp.ClientTimeout(total=20),
+            ) as resp:
+                if resp.status == 429:
+                    raise RateLimitError("You.com API rate limited")
+                if resp.status in (401, 403):
+                    raise RateLimitError("You.com API key invalid or quota exceeded")
+                if resp.status != 200:
+                    logger.warning(f"[YouAPI] HTTP {resp.status}")
+                    return []
+                data = await resp.json(content_type=None)
+                results = []
+                # Extract URLs from web results
+                web_results = (data.get("results") or {}).get("web") or []
+                for item in web_results:
+                    link = item.get("url", "")
+                    if link and link.startswith("http"):
+                        results.append(link)
+                        if len(results) >= num_results:
+                            break
+                # Also grab news URLs if we need more
+                if len(results) < num_results:
+                    news_results = (data.get("results") or {}).get("news") or []
+                    for item in news_results:
+                        link = item.get("url", "")
+                        if link and link.startswith("http") and link not in results:
+                            results.append(link)
+                            if len(results) >= num_results:
+                                break
+                return results
+        except (RateLimitError, CaptchaDetectedError):
+            raise
+        except Exception as e:
+            logger.error(f"[YouAPI] Search error: {e}")
+            return []
+
+
 # ────────────────────────── v7.0: GOOGLE STEALTH (PLAYWRIGHT) ENGINE ──────────────────────────
 
 class GoogleStealthSearch(SearchEngine):
@@ -4138,6 +4223,7 @@ ENGINE_REGISTRY = {
     # ── v7.0: API-backed engines (full operator support) ──
     "google_pse": GooglePSESearch,   # Google Custom Search JSON API
     "bing_api": BingAPISearch,       # Bing Web Search API v7
+    "you_api": YouAPISearch,         # You.com Web Search API
     "google_stealth": GoogleStealthSearch,  # Google via Playwright stealth
     # ── Bing regional variants (48 countries) ──
     **_BING_REGIONAL_CLASSES,
@@ -4184,6 +4270,7 @@ class MultiSearch:
         self.google_pse_api_key: str = ""  # Comma-separated for rotation
         self.google_pse_cx: str = ""        # Comma-separated CX IDs
         self.bing_api_key: str = ""          # Comma-separated for rotation
+        self.you_api_key: str = ""           # Comma-separated for rotation
 
     async def _get_session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
@@ -4228,14 +4315,14 @@ class MultiSearch:
     # Premium engines: most useful but strictest rate limiting — use residential/premium proxies
     _PREMIUM_ENGINES = frozenset({
         "google", "google_pse", "google_stealth", "bing", "bing_api",
-        "duckduckgo", "startpage", "brave", "ecosia",
+        "you_api", "duckduckgo", "startpage", "brave", "ecosia",
         "yahoo", "aol", "searxng", "dogpile",
     })
 
     # v7.0: Engines with FULL operator support (inurl:, intitle:, filetype:)
     # Operator-heavy dorks are routed ONLY to these engines.
     _OPERATOR_ENGINES = frozenset({
-        "google_pse", "google_stealth", "searxng", "dogpile",
+        "google_pse", "google_stealth", "you_api", "searxng", "dogpile",
         "duckduckgo", "startpage", "brave", "qwant", "qwant_lite",
         "mojeek", "ask", "gigablast", "metager", "swisscows",
         "firecrawl",
@@ -4410,6 +4497,8 @@ class MultiSearch:
                     continue
                 if name == "bing_api" and not self.bing_api_key:
                     continue
+                if name == "you_api" and not self.you_api_key:
+                    continue
                 _eligible.append(name)
 
             # Process engines in parallel batches
@@ -4451,6 +4540,11 @@ class MultiSearch:
                     elif name == "bing_api":
                         engine = engine_cls(
                             api_key=self.bing_api_key,
+                            proxy=ep, session=session,
+                        )
+                    elif name == "you_api":
+                        engine = engine_cls(
+                            api_key=self.you_api_key,
                             proxy=ep, session=session,
                         )
                     else:

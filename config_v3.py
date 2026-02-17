@@ -163,6 +163,9 @@ class DorkerConfig:
     # =============== v7.0: BING WEB SEARCH API ===============
     bing_api_key: str = os.getenv("BING_API_KEY", "")  # Comma-separated for key rotation
 
+    # =============== v7.0: YOU.COM WEB SEARCH API ===============
+    you_api_key: str = os.getenv("YOU_API_KEY", "")  # Comma-separated for key rotation ($100 credits/key)
+
     # =============== HEADLESS BROWSER (search resilience) ===============
     browser_enabled: bool = True  # Enable Playwright headless browser fallback
     browser_headless: bool = True  # Run headless (no visible window)

@@ -625,6 +625,14 @@ class MadyDorkerPipeline:
             _n_keys = len(self.config.bing_api_key.split(","))
             logger.info(f"🔍 Bing API engine enabled ({_n_keys} key{'s' if _n_keys > 1 else ''})")
 
+        # v7.0: Configure You.com Web Search API engine
+        if self.config.you_api_key:
+            self.searcher.you_api_key = self.config.you_api_key
+            if "you_api" not in self.searcher.engine_names:
+                self.searcher.engine_names.insert(0, "you_api")
+            _n_keys = len(self.config.you_api_key.split(","))
+            logger.info(f"🔍 You.com API engine enabled ({_n_keys} key{'s' if _n_keys > 1 else ''}, $100 credits each)")
+
         # v7.0: Configure Google Stealth (Playwright) engine
         # Always available — uses residential proxies when available, no API key needed
         if "google_stealth" not in self.searcher.engine_names:
