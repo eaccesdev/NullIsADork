@@ -78,6 +78,9 @@ class SiteValidator:
         proxy: Optional[str] = None
     ):
         self.skip_domains = skip_domains or []
+        self._skip_domains_set: frozenset = frozenset(
+            d.lower().strip() for d in self.skip_domains if d.strip()
+        )
         self.timeout = timeout
         self.proxy = proxy
         self.headers = {
@@ -99,9 +102,14 @@ class SiteValidator:
             return ""
     
     def _should_skip(self, domain: str) -> bool:
-        """Check if domain should be skipped."""
-        for skip in self.skip_domains:
-            if skip in domain:
+        """Check if domain should be skipped. O(k) via frozenset suffix matching."""
+        domain = domain.lower()
+        if domain in self._skip_domains_set:
+            return True
+        parts = domain.split('.')
+        for i in range(1, len(parts)):
+            suffix = '.'.join(parts[i:])
+            if suffix in self._skip_domains_set:
                 return True
         return False
     

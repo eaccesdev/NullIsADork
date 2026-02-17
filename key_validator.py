@@ -129,6 +129,19 @@ KEY_PATTERNS: Dict[str, re.Pattern] = {
     "braintree_token":  re.compile(r'(?:sandbox|production)_[a-z0-9]{8}_[a-z0-9]{16,32}'),
     "checkout_pk":      re.compile(r'pk_(?:sbox_|test_|live_)[a-zA-Z0-9]{20,80}'),
     "checkout_sk":      re.compile(r'sk_(?:sbox_|test_|live_)[a-zA-Z0-9]{20,80}'),
+    # ── v7.0: 12 new key types ──
+    "heroku":           re.compile(r'[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'),
+    "digitalocean":     re.compile(r'dop_v1_[a-f0-9]{64}'),
+    "datadog":          re.compile(r'[a-f0-9]{32}'),  # Needs context: datadog/DD_API_KEY
+    "newrelic_license":  re.compile(r'[A-Za-z0-9]{36}NRAL'),
+    "sentry_dsn":       re.compile(r'https?://[a-f0-9]{32}@(?:o\d+\.)?sentry\.io/\d+'),
+    "pagerduty":        re.compile(r'[A-Za-z0-9+/]{20}'),  # Needs context
+    "cloudflare_api":   re.compile(r'[a-f0-9]{37}'),  # Needs context: CF/cloudflare
+    "cloudflare_token": re.compile(r'[A-Za-z0-9_-]{40}'),  # Needs context
+    "notion":           re.compile(r'secret_[A-Za-z0-9]{43}'),
+    "linear":           re.compile(r'lin_api_[A-Za-z0-9]{40}'),
+    "vercel":           re.compile(r'[A-Za-z0-9]{24}'),  # Needs context: vercel/VERCEL_TOKEN
+    "supabase":         re.compile(r'eyJ[A-Za-z0-9_-]{100,}'),  # JWT-formatted service key
 }
 
 
@@ -226,6 +239,19 @@ class KeyValidator:
             "flutterwave_pk": self._validate_flutterwave,
             "square_app":    self._validate_square,
             "paypal_secret": self._validate_paypal,
+            # v7.0: 12 new validators
+            "heroku":           self._validate_heroku,
+            "digitalocean":     self._validate_digitalocean,
+            "datadog":          self._validate_datadog,
+            "newrelic_license": self._validate_newrelic,
+            "sentry_dsn":       self._validate_sentry,
+            "pagerduty":        self._validate_pagerduty,
+            "cloudflare_api":   self._validate_cloudflare,
+            "cloudflare_token": self._validate_cloudflare,
+            "notion":           self._validate_notion,
+            "linear":           self._validate_linear,
+            "vercel":           self._validate_vercel,
+            "supabase":         self._validate_supabase,
         }
 
     # ─────────────────────────────────────────────
@@ -1380,6 +1406,415 @@ class KeyValidator:
                 elif resp.status == 401:
                     result.is_live = False
                     result.confidence = 1.0
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]
+
+    # ─────────────────────────────────────────────
+    #   v7.0: NEW VALIDATORS (12 additional services)
+    # ─────────────────────────────────────────────
+
+    async def _validate_heroku(self, result: KeyValidation, extra: Dict):
+        """Validate Heroku API key by querying /account."""
+        session = await self._get_session()
+        headers = {
+            "Authorization": f"Bearer {result.key_full}",
+            "Accept": "application/vnd.heroku+json; version=3",
+        }
+        try:
+            async with session.get(
+                "https://api.heroku.com/account",
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    result.is_live = True
+                    result.confidence = 1.0
+                    result.account_info["email"] = data.get("email", "")
+                    result.account_info["name"] = data.get("name", "")
+                    result.account_info["verified"] = str(data.get("verified", False))
+                    result.permissions.append("account:read")
+                    # Check for apps
+                    try:
+                        async with session.get(
+                            "https://api.heroku.com/apps",
+                            headers=headers,
+                            timeout=aiohttp.ClientTimeout(total=self.timeout),
+                        ) as apps_resp:
+                            if apps_resp.status == 200:
+                                apps = await apps_resp.json()
+                                result.account_info["app_count"] = str(len(apps))
+                                result.permissions.append("apps:read")
+                    except Exception:
+                        pass
+                elif resp.status == 401:
+                    result.is_live = False
+                    result.confidence = 1.0
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]
+
+    async def _validate_digitalocean(self, result: KeyValidation, extra: Dict):
+        """Validate DigitalOcean API token by querying /v2/account."""
+        session = await self._get_session()
+        headers = {"Authorization": f"Bearer {result.key_full}"}
+        try:
+            async with session.get(
+                "https://api.digitalocean.com/v2/account",
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    account = data.get("account", {})
+                    result.is_live = True
+                    result.confidence = 1.0
+                    result.account_info["email"] = account.get("email", "")
+                    result.account_info["status"] = account.get("status", "")
+                    result.account_info["droplet_limit"] = str(account.get("droplet_limit", 0))
+                    result.permissions.append("account:read")
+                    # Check droplets
+                    try:
+                        async with session.get(
+                            "https://api.digitalocean.com/v2/droplets?per_page=1",
+                            headers=headers,
+                            timeout=aiohttp.ClientTimeout(total=self.timeout),
+                        ) as drop_resp:
+                            if drop_resp.status == 200:
+                                d = await drop_resp.json()
+                                result.account_info["droplet_count"] = str(d.get("meta", {}).get("total", 0))
+                                result.permissions.append("droplets:read")
+                    except Exception:
+                        pass
+                elif resp.status == 401:
+                    result.is_live = False
+                    result.confidence = 1.0
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]
+
+    async def _validate_datadog(self, result: KeyValidation, extra: Dict):
+        """Validate Datadog API key by checking /api/v1/validate."""
+        session = await self._get_session()
+        headers = {"DD-API-KEY": result.key_full}
+        try:
+            async with session.get(
+                "https://api.datadoghq.com/api/v1/validate",
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    result.is_live = data.get("valid", False)
+                    result.confidence = 1.0
+                    result.account_info["service"] = "datadog"
+                    result.permissions.append("api:validate")
+                elif resp.status == 403:
+                    result.is_live = False
+                    result.confidence = 1.0
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]
+
+    async def _validate_newrelic(self, result: KeyValidation, extra: Dict):
+        """Validate New Relic license key via NerdGraph API."""
+        session = await self._get_session()
+        headers = {
+            "Api-Key": result.key_full,
+            "Content-Type": "application/json",
+        }
+        query = '{"query": "{ actor { user { name email } } }"}'
+        try:
+            async with session.post(
+                "https://api.newrelic.com/graphql",
+                headers=headers,
+                data=query,
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    user = data.get("data", {}).get("actor", {}).get("user", {})
+                    if user:
+                        result.is_live = True
+                        result.confidence = 1.0
+                        result.account_info["name"] = user.get("name", "")
+                        result.account_info["email"] = user.get("email", "")
+                        result.permissions.append("nerdgraph:query")
+                    elif data.get("errors"):
+                        result.is_live = False
+                        result.confidence = 0.8
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]
+
+    async def _validate_sentry(self, result: KeyValidation, extra: Dict):
+        """Validate Sentry DSN by sending a test event."""
+        session = await self._get_session()
+        import re as _re
+        dsn_match = _re.match(
+            r'https?://([a-f0-9]+)@(?:o\d+\.)?sentry\.io/(\d+)',
+            result.key_full,
+        )
+        if not dsn_match:
+            result.error = "Invalid DSN format"
+            return
+        public_key = dsn_match.group(1)
+        project_id = dsn_match.group(2)
+        store_url = f"https://sentry.io/api/{project_id}/store/"
+        headers = {
+            "Content-Type": "application/json",
+            "X-Sentry-Auth": f"Sentry sentry_version=7, sentry_key={public_key}",
+        }
+        payload = '{"message": "key validation test", "level": "debug"}'
+        try:
+            async with session.post(
+                store_url,
+                headers=headers,
+                data=payload,
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                if resp.status in (200, 202):
+                    result.is_live = True
+                    result.confidence = 1.0
+                    result.account_info["project_id"] = project_id
+                    result.permissions.append("events:write")
+                elif resp.status == 401:
+                    result.is_live = False
+                    result.confidence = 1.0
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]
+
+    async def _validate_pagerduty(self, result: KeyValidation, extra: Dict):
+        """Validate PagerDuty API key by querying /users."""
+        session = await self._get_session()
+        headers = {
+            "Authorization": f"Token token={result.key_full}",
+            "Content-Type": "application/json",
+        }
+        try:
+            async with session.get(
+                "https://api.pagerduty.com/users?limit=1",
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    result.is_live = True
+                    result.confidence = 1.0
+                    result.account_info["service"] = "pagerduty"
+                    total = data.get("total", 0)
+                    result.account_info["user_count"] = str(total)
+                    result.permissions.append("users:read")
+                elif resp.status == 401:
+                    result.is_live = False
+                    result.confidence = 1.0
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]
+
+    async def _validate_cloudflare(self, result: KeyValidation, extra: Dict):
+        """Validate Cloudflare API key/token by checking /user."""
+        session = await self._get_session()
+        key = result.key_full
+        if len(key) == 40 or '_' in key or '-' in key:
+            headers = {"Authorization": f"Bearer {key}"}
+        else:
+            headers = {
+                "X-Auth-Key": key,
+                "X-Auth-Email": extra.get("email", "unknown@example.com") if extra else "unknown@example.com",
+            }
+        try:
+            async with session.get(
+                "https://api.cloudflare.com/client/v4/user",
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    if data.get("success"):
+                        result.is_live = True
+                        result.confidence = 1.0
+                        user = data.get("result", {})
+                        result.account_info["email"] = user.get("email", "")
+                        result.account_info["username"] = user.get("username", "")
+                        result.permissions.append("user:read")
+                        try:
+                            async with session.get(
+                                "https://api.cloudflare.com/client/v4/zones?per_page=1",
+                                headers=headers,
+                                timeout=aiohttp.ClientTimeout(total=self.timeout),
+                            ) as zones_resp:
+                                if zones_resp.status == 200:
+                                    zd = await zones_resp.json()
+                                    result.account_info["zone_count"] = str(
+                                        zd.get("result_info", {}).get("total_count", 0)
+                                    )
+                                    result.permissions.append("zones:read")
+                        except Exception:
+                            pass
+                    else:
+                        result.is_live = False
+                        result.confidence = 0.9
+                elif resp.status == 401:
+                    result.is_live = False
+                    result.confidence = 1.0
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]
+
+    async def _validate_notion(self, result: KeyValidation, extra: Dict):
+        """Validate Notion integration token by querying /v1/users/me."""
+        session = await self._get_session()
+        headers = {
+            "Authorization": f"Bearer {result.key_full}",
+            "Notion-Version": "2022-06-28",
+        }
+        try:
+            async with session.get(
+                "https://api.notion.com/v1/users/me",
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    result.is_live = True
+                    result.confidence = 1.0
+                    result.account_info["type"] = data.get("type", "")
+                    result.account_info["name"] = data.get("name", "")
+                    result.account_info["bot_owner"] = str(
+                        data.get("bot", {}).get("owner", {}).get("type", "")
+                    )
+                    result.permissions.append("users:read")
+                elif resp.status == 401:
+                    result.is_live = False
+                    result.confidence = 1.0
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]
+
+    async def _validate_linear(self, result: KeyValidation, extra: Dict):
+        """Validate Linear API key via GraphQL viewer query."""
+        session = await self._get_session()
+        headers = {
+            "Authorization": result.key_full,
+            "Content-Type": "application/json",
+        }
+        payload = '{"query": "{ viewer { id name email } }"}'
+        try:
+            async with session.post(
+                "https://api.linear.app/graphql",
+                headers=headers,
+                data=payload,
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    viewer = data.get("data", {}).get("viewer", {})
+                    if viewer:
+                        result.is_live = True
+                        result.confidence = 1.0
+                        result.account_info["name"] = viewer.get("name", "")
+                        result.account_info["email"] = viewer.get("email", "")
+                        result.permissions.append("viewer:read")
+                    elif data.get("errors"):
+                        result.is_live = False
+                        result.confidence = 0.9
+                elif resp.status == 401:
+                    result.is_live = False
+                    result.confidence = 1.0
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]
+
+    async def _validate_vercel(self, result: KeyValidation, extra: Dict):
+        """Validate Vercel token by querying /v2/user."""
+        session = await self._get_session()
+        headers = {"Authorization": f"Bearer {result.key_full}"}
+        try:
+            async with session.get(
+                "https://api.vercel.com/v2/user",
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    user = data.get("user", {})
+                    result.is_live = True
+                    result.confidence = 1.0
+                    result.account_info["username"] = user.get("username", "")
+                    result.account_info["email"] = user.get("email", "")
+                    result.permissions.append("user:read")
+                    try:
+                        async with session.get(
+                            "https://api.vercel.com/v9/projects?limit=1",
+                            headers=headers,
+                            timeout=aiohttp.ClientTimeout(total=self.timeout),
+                        ) as proj_resp:
+                            if proj_resp.status == 200:
+                                result.permissions.append("projects:read")
+                    except Exception:
+                        pass
+                elif resp.status in (401, 403):
+                    result.is_live = False
+                    result.confidence = 1.0
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]
+
+    async def _validate_supabase(self, result: KeyValidation, extra: Dict):
+        """Validate Supabase service key by querying auth endpoint."""
+        import base64
+        import json as _json
+        session = await self._get_session()
+        key = result.key_full
+
+        project_url = None
+        try:
+            parts = key.split(".")
+            if len(parts) == 3:
+                payload_b64 = parts[1] + "=" * (4 - len(parts[1]) % 4)
+                payload = _json.loads(base64.urlsafe_b64decode(payload_b64))
+                iss = payload.get("iss", "")
+                if "supabase" in iss:
+                    project_url = iss.replace("/auth/v1", "")
+        except Exception:
+            pass
+
+        if not project_url:
+            result.error = "Could not determine Supabase project URL from JWT"
+            return
+
+        headers = {
+            "apikey": key,
+            "Authorization": f"Bearer {key}",
+        }
+        try:
+            async with session.get(
+                f"{project_url}/rest/v1/",
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                if resp.status == 200:
+                    result.is_live = True
+                    result.confidence = 1.0
+                    result.account_info["project_url"] = project_url
+                    result.permissions.append("rest:read")
+                elif resp.status in (401, 403):
+                    result.is_live = False
+                    result.confidence = 0.9
                 else:
                     result.error = f"HTTP {resp.status}"
         except Exception as e:

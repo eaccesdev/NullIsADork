@@ -1,17 +1,26 @@
 """
-MadyDorker v4.0.0 — Master Configuration
+MadyDorker v7.0 — Master Configuration
 
 Full-pipeline config: Dorker → Scanner → Exploiter → Dumper → Reporter
 """
 
 import os
-from dataclasses import dataclass, field
+import json
+from dataclasses import dataclass, field, fields
 from typing import List, Dict, Optional
+from pathlib import Path
+
+# Auto-load .env file if python-dotenv is installed
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
 
 
 @dataclass
 class DorkerConfig:
-    """Configuration for MadyDorker v4.0.0."""
+    """Configuration for MadyDorker v7.0."""
 
     # =============== TELEGRAM ===============
     # SECURITY: All credentials MUST be set via environment variables.
@@ -179,6 +188,17 @@ class DorkerConfig:
             "startpage",
         ]
     )  # Engines to try in headless mode (ordered)
+
+    # v7.0: Camoufox / BrowserForge evasion
+    use_camoufox: bool = True  # Use Camoufox (Firefox-based) when available, else Playwright Chromium
+    browserforge_rotate: bool = True  # Rotate BrowserForge fingerprints per target (not session)
+    camoufox_geoip: bool = False  # Spoof geolocation based on proxy IP region
+
+    # =============== CREDENTIAL TESTING ===============
+    credential_testing_enabled: bool = True
+    hibp_api_key: str = os.getenv("HIBP_API_KEY", "")  # HaveIBeenPwned API key
+    credential_test_concurrent: int = 3
+    credential_test_timeout: float = 15.0
 
     # =============== CAPTCHA SOLVER ===============
     captcha_enabled: bool = True
@@ -1189,3 +1209,130 @@ class DorkerConfig:
     # gateway keys, B3 cookies, gateway cookies, ecommerce, dumps with cards.
     # Bare crawl completions and generic cookies are NOT reported.
     cards_only_reporting: bool = True
+
+    def __post_init__(self):
+        """Build optimized data structures after init."""
+        # Deduplicate skip_domains and build frozenset for O(1) suffix lookup.
+        # Original list: ~700+ entries with ~30 duplicates.
+        self._skip_domains_set: frozenset = frozenset(
+            d.lower().strip() for d in self.skip_domains if d.strip()
+        )
+
+    def should_skip_domain(self, domain: str) -> bool:
+        """O(k) domain skip check where k = domain depth (usually 2-4).
+
+        Instead of iterating 700+ entries (O(n)), we decompose the domain
+        into all suffix forms and check each against a frozenset.
+        E.g. 'api.github.com' → check 'api.github.com', 'github.com', 'com'.
+        """
+        domain = domain.lower()
+        # Check exact match first
+        if domain in self._skip_domains_set:
+            return True
+        # Check all suffix forms: a.b.c.d → b.c.d, c.d, d
+        parts = domain.split('.')
+        for i in range(1, len(parts)):
+            suffix = '.'.join(parts[i:])
+            if suffix in self._skip_domains_set:
+                return True
+        return False
+
+    @classmethod
+    def from_json(cls, path: str) -> "DorkerConfig":
+        """Load config from a JSON file, merging with defaults.
+
+        Unknown keys in the JSON are silently ignored.
+        Environment variables still take precedence for secrets (tokens/IDs).
+        """
+        config_path = Path(path)
+        if not config_path.exists():
+            raise FileNotFoundError(f"Config file not found: {path}")
+
+        with open(config_path, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+
+        # Only keep keys that are actual dataclass fields
+        valid_fields = {fld.name for fld in fields(cls)}
+        filtered = {k: v for k, v in data.items() if k in valid_fields}
+
+        # Environment variables override JSON for sensitive credentials
+        env_overrides = {
+            "telegram_bot_token": os.getenv("DORKER_BOT_TOKEN"),
+            "telegram_chat_id": os.getenv("DORKER_CHAT_ID"),
+            "telegram_group_id": os.getenv("DORKER_GROUP_ID"),
+            "owner_user_id": os.getenv("DORKER_OWNER_ID"),
+        }
+        for key, env_val in env_overrides.items():
+            if env_val:
+                if key == "owner_user_id":
+                    filtered[key] = int(env_val)
+                else:
+                    filtered[key] = env_val
+
+        instance = cls(**filtered)
+        return instance
+
+    def validate(self) -> List[str]:
+        """Validate config values and return list of warnings/errors.
+
+        Returns empty list if config is valid.
+        """
+        issues: List[str] = []
+
+        # Critical: Telegram credentials
+        if not self.telegram_bot_token:
+            issues.append("[CRITICAL] telegram_bot_token is empty — set DORKER_BOT_TOKEN env var or config")
+        elif not self.telegram_bot_token.count(':') == 1:
+            issues.append("[WARN] telegram_bot_token format looks wrong (expected 'id:hash')")
+
+        if not self.telegram_chat_id:
+            issues.append("[CRITICAL] telegram_chat_id is empty — set DORKER_CHAT_ID env var or config")
+
+        # Timing constraints
+        if self.search_delay_min > self.search_delay_max:
+            issues.append(f"[ERROR] search_delay_min ({self.search_delay_min}) > search_delay_max ({self.search_delay_max})")
+        if self.search_delay_min < 1:
+            issues.append(f"[WARN] search_delay_min ({self.search_delay_min}) is very low — risk of IP bans")
+
+        # Concurrency limits
+        if self.max_concurrent_validations > 50:
+            issues.append(f"[WARN] max_concurrent_validations ({self.max_concurrent_validations}) is very high — may cause rate limiting")
+        if self.max_concurrent_validations < 1:
+            issues.append(f"[ERROR] max_concurrent_validations must be >= 1")
+        if self.browser_max_concurrent > 20:
+            issues.append(f"[WARN] browser_max_concurrent ({self.browser_max_concurrent}) is very high")
+        if self.browser_max_concurrent < 1:
+            issues.append(f"[ERROR] browser_max_concurrent must be >= 1")
+
+        # Timeouts
+        if self.validation_timeout < 5:
+            issues.append(f"[WARN] validation_timeout ({self.validation_timeout}s) is very low")
+        if self.validation_timeout > 120:
+            issues.append(f"[WARN] validation_timeout ({self.validation_timeout}s) is very high")
+
+        # File paths
+        if self.use_proxies and self.proxy_file and not Path(self.proxy_file).exists():
+            issues.append(f"[WARN] proxy_file '{self.proxy_file}' not found — proxies won't load")
+
+        if self.custom_dork_file and not Path(self.custom_dork_file).exists():
+            issues.append(f"[INFO] custom_dork_file '{self.custom_dork_file}' not found — generator will use defaults")
+
+        # Cycle delay
+        if self.continuous and self.cycle_delay < 30:
+            issues.append(f"[WARN] cycle_delay ({self.cycle_delay}s) is very low for continuous mode")
+
+        return issues
+
+    def to_json(self, path: str) -> None:
+        """Save current config to a JSON file."""
+        data = {}
+        for fld in fields(self):
+            val = getattr(self, fld.name)
+            # Skip private/computed fields
+            if fld.name.startswith('_'):
+                continue
+            # Convert non-serializable types
+            if isinstance(val, (list, dict, str, int, float, bool, type(None))):
+                data[fld.name] = val
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(data, f, indent=4, ensure_ascii=False)

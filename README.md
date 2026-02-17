@@ -6,7 +6,7 @@
   <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License">
 </p>
 
-# MadyDorker v3.1
+# MadyDorker v7.0
 
 **Automated Reconnaissance & Vulnerability Scanner — Dual-Bot Telegram Framework**
 

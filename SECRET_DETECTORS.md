@@ -2,7 +2,7 @@
 
 ## 🎯 Overview
 
-MadyDorker v2.0 now includes **comprehensive site protection detection** and **secret extraction** capabilities.
+MadyDorker v7.0 now includes **comprehensive site protection detection** and **secret extraction** capabilities.
 
 ---
 

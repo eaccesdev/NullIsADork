@@ -67,6 +67,22 @@ try:
 except ImportError:
     pass
 
+# ── Camoufox / BrowserForge (next-gen fingerprint evasion) ──
+_HAS_CAMOUFOX = False
+try:
+    from camoufox.async_api import AsyncCamoufox
+    _HAS_CAMOUFOX = True
+except ImportError:
+    pass
+
+_HAS_BROWSERFORGE = False
+try:
+    from browserforge.fingerprints import FingerprintGenerator
+    from browserforge.headers import HeaderGenerator
+    _HAS_BROWSERFORGE = True
+except ImportError:
+    pass
+
 
 # ====================== STEALTH CONFIG ======================
 
@@ -81,6 +97,28 @@ STEALTH_ARGS = [
     "--disable-gpu",
     "--no-sandbox",
     "--lang=en-US",
+    # 2025 stealth additions
+    "--disable-features=IsolateOrigins,site-per-process,AutomationControlled",
+    "--disable-site-isolation-trials",
+    "--disable-background-networking",
+    "--disable-client-side-phishing-detection",
+    "--disable-default-apps",
+    "--metrics-recording-only",
+    "--mute-audio",
+    "--disable-hang-monitor",
+    "--disable-prompt-on-repost",
+    "--disable-sync",
+    "--disable-translate",
+    "--disable-domain-reliability",
+    "--disable-renderer-backgrounding",
+    "--disable-background-timer-throttling",
+    "--disable-backgrounding-occluded-windows",
+    "--disable-ipc-flooding-protection",
+    "--enable-features=NetworkService,NetworkServiceInProcess",
+    "--force-color-profile=srgb",
+    "--password-store=basic",
+    "--use-mock-keychain",
+    "--export-tagged-pdf",
 ]
 
 VIEWPORTS = [
@@ -89,15 +127,34 @@ VIEWPORTS = [
     {"width": 1440, "height": 900},
     {"width": 1536, "height": 864},
     {"width": 1280, "height": 720},
+    {"width": 2560, "height": 1440},
+    {"width": 1680, "height": 1050},
+    {"width": 1600, "height": 900},
 ]
 
 USER_AGENTS = [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:124.0) Gecko/20100101 Firefox/124.0",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.3 Safari/605.1.15",
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+    # Chrome 131-136 (2025 current)
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
+    # Firefox 133-135 (2025)
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:135.0) Gecko/20100101 Firefox/135.0",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0",
+    # Safari 17.x-18.x (2025)
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15",
+    # Edge 131+ (2025)
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36 Edg/134.0.0.0",
+    # Linux Chrome 131+ (2025)
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36",
 ]
 
 
@@ -276,6 +333,10 @@ class BrowserManager:
     - Persistent context: reuses browser across searches
     - Auto-restart on crash
     - Graceful shutdown
+    
+    v7.0: Supports Camoufox (Firefox-based, C++ fingerprint injection) when available.
+          Falls back to Playwright Chromium + JS stealth when Camoufox is not installed.
+          BrowserForge generates realistic fingerprints per-target when available.
     """
 
     def __init__(self,
@@ -283,19 +344,31 @@ class BrowserManager:
                  proxy: Optional[str] = None,
                  max_concurrent: int = 3,
                  page_timeout: int = 30000,
-                 user_data_dir: Optional[str] = None):
+                 user_data_dir: Optional[str] = None,
+                 use_camoufox: bool = True,
+                 browserforge_rotate: bool = True,
+                 camoufox_geoip: bool = False):
         self.headless = headless
         self.proxy = proxy
         self.max_concurrent = max_concurrent
         self.page_timeout = page_timeout
         self.user_data_dir = user_data_dir
+        self.use_camoufox = use_camoufox and _HAS_CAMOUFOX
+        self.browserforge_rotate = browserforge_rotate
+        self.camoufox_geoip = camoufox_geoip
         
         self._playwright: Optional['Playwright'] = None
         self._browser: Optional['Browser'] = None
         self._context: Optional['BrowserContext'] = None
+        self._camoufox_ctx = None  # AsyncCamoufox context manager
         self._semaphore = asyncio.Semaphore(max_concurrent)
         self._lock = asyncio.Lock()
         self._started = False
+        self._engine_type = "unknown"  # "camoufox" or "chromium"
+        
+        # BrowserForge generators
+        self._fp_generator = FingerprintGenerator() if _HAS_BROWSERFORGE else None
+        self._header_generator = HeaderGenerator() if _HAS_BROWSERFORGE else None
         
         # Stats
         self.searches_done: int = 0
@@ -305,12 +378,286 @@ class BrowserManager:
 
     @property
     def available(self) -> bool:
-        return _HAS_PLAYWRIGHT
+        return _HAS_PLAYWRIGHT or _HAS_CAMOUFOX
+
+    def _generate_fingerprint(self) -> Dict:
+        """Generate a realistic browser fingerprint via BrowserForge (if available).
+        
+        Returns dict with keys: viewport, user_agent, headers, screen, navigator.
+        Falls back to random selection from static lists.
+        """
+        if self._fp_generator:
+            try:
+                fp = self._fp_generator.generate(
+                    browser=("firefox",) if self.use_camoufox else ("chrome",),
+                    os=("windows", "macos", "linux"),
+                )
+                nav = fp.navigator or {}
+                scr = fp.screen or {}
+                viewport = {
+                    "width": getattr(scr, "width", 1920) or 1920,
+                    "height": getattr(scr, "height", 1080) or 1080,
+                }
+                ua = getattr(nav, "userAgent", "") or random.choice(USER_AGENTS)
+                return {
+                    "viewport": viewport,
+                    "user_agent": ua,
+                    "platform": getattr(nav, "platform", "Win32") or "Win32",
+                    "hardware_concurrency": getattr(nav, "hardwareConcurrency", 8) or 8,
+                    "device_memory": getattr(nav, "deviceMemory", 8) or 8,
+                    "languages": getattr(nav, "languages", ["en-US", "en"]) or ["en-US", "en"],
+                    "vendor": getattr(nav, "vendor", "Google Inc.") or "Google Inc.",
+                }
+            except Exception as e:
+                logger.debug(f"[Browser] BrowserForge fingerprint generation failed: {e}")
+        
+        # Fallback to static lists
+        return {
+            "viewport": random.choice(VIEWPORTS),
+            "user_agent": random.choice(USER_AGENTS),
+            "platform": "Win32",
+            "hardware_concurrency": random.choice([4, 8, 12, 16]),
+            "device_memory": random.choice([4, 8, 16]),
+            "languages": ["en-US", "en"],
+            "vendor": "Google Inc.",
+        }
+
+    def _generate_headers(self, url: str = "") -> Dict[str, str]:
+        """Generate realistic HTTP headers via BrowserForge (if available)."""
+        if self._header_generator:
+            try:
+                headers = self._header_generator.generate(
+                    browser=("firefox",) if self.use_camoufox else ("chrome",),
+                )
+                return dict(headers) if headers else {}
+            except Exception:
+                pass
+        return {}
+
+    async def _start_camoufox(self):
+        """Launch browser via Camoufox (Firefox-based, native fingerprint injection)."""
+        camoufox_kwargs = {
+            "headless": self.headless,
+            "humanize": True,  # Human-like mouse/keyboard behavior
+            "i_know_what_im_doing": True,  # Skip Camoufox safety warnings
+        }
+        
+        if self.proxy:
+            camoufox_kwargs["proxy"] = {"server": self.proxy}
+        
+        if self.camoufox_geoip and self.proxy:
+            camoufox_kwargs["geoip"] = True
+        
+        # v7.0: Use BrowserForge fingerprint to configure Camoufox
+        fp = self._generate_fingerprint()
+        camoufox_kwargs["screen"] = fp["viewport"]
+        
+        self._camoufox_ctx = AsyncCamoufox(**camoufox_kwargs)
+        page = await self._camoufox_ctx.__aenter__()
+        # Camoufox returns a page directly; extract browser + context from it
+        self._context = page.context
+        self._browser = self._context.browser
+        self._engine_type = "camoufox"
+        self._started = True
+        logger.info(
+            f"[Browser] Camoufox started (headless={self.headless}, "
+            f"browserforge={_HAS_BROWSERFORGE}, "
+            f"geoip={self.camoufox_geoip})"
+        )
+
+    async def _start_chromium(self):
+        """Launch browser via Playwright Chromium + JS stealth (fallback)."""
+        self._playwright = await async_playwright().start()
+        
+        stealth_args = list(STEALTH_ARGS)
+        stealth_args.extend([
+            "--js-flags=--max-old-space-size=128",
+            "--disable-gpu",
+            "--renderer-process-limit=2",
+        ])
+        if self.headless:
+            stealth_args.append("--headless=new")
+        
+        launch_args = {
+            "headless": False,  # We pass --headless=new via args instead
+            "args": stealth_args if self.headless else STEALTH_ARGS,
+        }
+        
+        if self.proxy:
+            launch_args["proxy"] = {"server": self.proxy}
+        
+        self._browser = await self._playwright.chromium.launch(**launch_args)
+        
+        # Create a stealth context with BrowserForge or static fingerprint
+        fp = self._generate_fingerprint()
+        
+        self._context = await self._browser.new_context(
+            viewport=fp["viewport"],
+            user_agent=fp["user_agent"],
+            locale="en-US",
+            timezone_id="America/New_York",
+            color_scheme="light",
+            java_script_enabled=True,
+            ignore_https_errors=True,
+        )
+        
+        # Anti-detection: comprehensive 2025 stealth overrides
+        # Use BrowserForge values for navigator properties when available
+        platform = fp.get("platform", "Win32")
+        hw_concurrency = fp.get("hardware_concurrency", 8)
+        device_mem = fp.get("device_memory", 8)
+        languages = fp.get("languages", ["en-US", "en"])
+        vendor = fp.get("vendor", "Google Inc.")
+        lang_js = str(languages).replace("'", '"')
+        
+        await self._context.add_init_script(f"""
+            // ── Core automation signal removal ──
+            Object.defineProperty(navigator, 'webdriver', {{get: () => undefined}});
+            delete navigator.__proto__.webdriver;
+            Object.defineProperty(navigator, 'languages', {{get: () => {lang_js}}});
+            Object.defineProperty(navigator, 'maxTouchPoints', {{get: () => 0}});
+            Object.defineProperty(navigator, 'hardwareConcurrency', {{get: () => {hw_concurrency}}});
+            Object.defineProperty(navigator, 'deviceMemory', {{get: () => {device_mem}}});
+            Object.defineProperty(navigator, 'platform', {{get: () => '{platform}'}});
+            Object.defineProperty(navigator, 'vendor', {{get: () => '{vendor}'}});
+            
+            // ── Chrome runtime stub ──
+            window.chrome = window.chrome || {{}};
+            window.chrome.runtime = window.chrome.runtime || {{}};
+            window.chrome.loadTimes = function(){{return {{}}}};
+            window.chrome.csi = function(){{return {{}}}};
+            window.chrome.app = {{isInstalled: false, getDetails: function(){{}}, getIsInstalled: function(){{}}, installState: function(){{return 'disabled'}}}};
+            
+            // ── Plugins array (realistic Chrome) ──
+            Object.defineProperty(navigator, 'plugins', {{
+                get: () => {{
+                    const plugins = [
+                        {{name:'Chrome PDF Plugin',filename:'internal-pdf-viewer',description:'Portable Document Format',length:1}},
+                        {{name:'Chrome PDF Viewer',filename:'mhjfbmdgcfjbbpaeojofohoefgiehjai',description:'',length:1}},
+                        {{name:'Native Client',filename:'internal-nacl-plugin',description:'',length:2}},
+                    ];
+                    plugins.refresh = function(){{}};
+                    Object.setPrototypeOf(plugins, PluginArray.prototype);
+                    return plugins;
+                }}
+            }});
+            
+            // ── MimeTypes array ──
+            Object.defineProperty(navigator, 'mimeTypes', {{
+                get: () => {{
+                    const mt = [{{type:'application/pdf',suffixes:'pdf',description:'Portable Document Format',enabledPlugin:{{name:'Chrome PDF Plugin'}}}}];
+                    Object.setPrototypeOf(mt, MimeTypeArray.prototype);
+                    return mt;
+                }}
+            }});
+            
+            // ── Permissions API override ──
+            const origQuery = window.Permissions?.prototype?.query;
+            if (origQuery) {{
+                window.Permissions.prototype.query = function(params) {{
+                    if (params.name === 'notifications') {{
+                        return Promise.resolve({{state: Notification.permission}});
+                    }}
+                    return origQuery.call(this, params);
+                }};
+            }}
+            
+            // ── Network connection spoofing ──
+            if (navigator.connection) {{
+                Object.defineProperty(navigator.connection, 'rtt', {{get: () => 50}});
+                Object.defineProperty(navigator.connection, 'downlink', {{get: () => 10}});
+                Object.defineProperty(navigator.connection, 'effectiveType', {{get: () => '4g'}});
+                Object.defineProperty(navigator.connection, 'saveData', {{get: () => false}});
+            }}
+            
+            // ── WebGL vendor/renderer spoofing (both WebGL1 & WebGL2) ──
+            const spoofWebGL = (proto) => {{
+                const origGetParameter = proto.getParameter;
+                proto.getParameter = function(param) {{
+                    if (param === 37445) return 'Intel Inc.';
+                    if (param === 37446) return 'Intel Iris OpenGL Engine';
+                    return origGetParameter.call(this, param);
+                }};
+                const origGetExt = proto.getExtension;
+                proto.getExtension = function(name) {{
+                    if (name === 'WEBGL_debug_renderer_info') {{
+                        return {{UNMASKED_VENDOR_WEBGL: 37445, UNMASKED_RENDERER_WEBGL: 37446}};
+                    }}
+                    return origGetExt.call(this, name);
+                }};
+            }};
+            spoofWebGL(WebGLRenderingContext.prototype);
+            if (typeof WebGL2RenderingContext !== 'undefined') {{
+                spoofWebGL(WebGL2RenderingContext.prototype);
+            }}
+            
+            // ── Canvas fingerprint poisoning (tiny noise) ──
+            const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
+            HTMLCanvasElement.prototype.toDataURL = function(type) {{
+                const ctx = this.getContext('2d');
+                if (ctx && this.width > 0 && this.height > 0) {{
+                    const imgData = ctx.getImageData(0, 0, Math.min(this.width, 2), 1);
+                    imgData.data[0] = imgData.data[0] ^ 1;
+                    ctx.putImageData(imgData, 0, 0);
+                }}
+                return origToDataURL.call(this, type);
+            }};
+            
+            // ── Prevent CDP detection via Error.stack ──
+            const origError = Error;
+            Error = function(...args) {{
+                const err = new origError(...args);
+                const origStack = err.stack;
+                if (origStack) {{
+                    Object.defineProperty(err, 'stack', {{
+                        get: () => origStack.replace(/pptr:|puppeteer|playwright|cdp/gi, '')
+                    }});
+                }}
+                return err;
+            }};
+            Error.prototype = origError.prototype;
+            Error.prototype.constructor = Error;
+            Object.keys(origError).forEach(k => {{ Error[k] = origError[k]; }});
+            
+            // ── window.outerWidth/Height consistency ──
+            Object.defineProperty(window, 'outerWidth', {{get: () => window.innerWidth}});
+            Object.defineProperty(window, 'outerHeight', {{get: () => window.innerHeight + 85}});
+            
+            // ── Hide Notification permission prompt ──
+            if (typeof Notification !== 'undefined' && Notification.permission === 'default') {{
+                Object.defineProperty(Notification, 'permission', {{get: () => 'denied'}});
+            }}
+        """)
+        
+        # Apply stealth patches to the context
+        if _HAS_STEALTH and _stealth_instance:
+            try:
+                await _stealth_instance.apply_stealth_async(self._context)
+                logger.info("[Browser] Stealth patches applied to context")
+            except Exception as e:
+                logger.warning(f"[Browser] Stealth apply failed: {e}")
+        
+        self._engine_type = "chromium"
+        self._started = True
+        vp = fp["viewport"]
+        logger.info(
+            f"[Browser] Chromium started (headless={self.headless}, "
+            f"stealth={_HAS_STEALTH}, browserforge={_HAS_BROWSERFORGE}, "
+            f"viewport={vp['width']}x{vp['height']})"
+        )
 
     async def start(self):
-        """Start the browser (lazy, only called when needed)."""
-        if not _HAS_PLAYWRIGHT:
-            logger.warning("[Browser] Playwright not installed. Run: pip install playwright && playwright install chromium")
+        """Start the browser (lazy, only called when needed).
+        
+        v7.0: Tries Camoufox first (if enabled + installed), falls back to
+        Playwright Chromium with JS stealth.
+        """
+        if not (_HAS_PLAYWRIGHT or _HAS_CAMOUFOX):
+            logger.warning(
+                "[Browser] No browser engine available. Install one of:\n"
+                "  pip install playwright && playwright install chromium\n"
+                "  pip install camoufox && python -m camoufox fetch"
+            )
             return
         
         async with self._lock:
@@ -318,79 +665,22 @@ class BrowserManager:
                 return
             
             try:
-                self._playwright = await async_playwright().start()
-                
-                stealth_args = list(STEALTH_ARGS)
-                # Memory-limiting args to prevent OOM on constrained servers
-                stealth_args.extend([
-                    "--js-flags=--max-old-space-size=128",
-                    "--disable-gpu",
-                    "--renderer-process-limit=2",
-                ])
-                # Use new headless mode which is undetectable
-                if self.headless:
-                    stealth_args.append("--headless=new")
-                
-                launch_args = {
-                    "headless": False,  # We pass --headless=new via args instead
-                    "args": stealth_args if self.headless else STEALTH_ARGS,
-                }
-                
-                if self.proxy:
-                    launch_args["proxy"] = {"server": self.proxy}
-                
-                self._browser = await self._playwright.chromium.launch(**launch_args)
-                
-                # Create a stealth context
-                viewport = random.choice(VIEWPORTS)
-                ua = random.choice(USER_AGENTS)
-                
-                self._context = await self._browser.new_context(
-                    viewport=viewport,
-                    user_agent=ua,
-                    locale="en-US",
-                    timezone_id="America/New_York",
-                    color_scheme="light",
-                    java_script_enabled=True,
-                    ignore_https_errors=True,
-                )
-                
-                # Anti-detection: override navigator.webdriver
-                await self._context.add_init_script("""
-                    Object.defineProperty(navigator, 'webdriver', {get: () => undefined});
-                    Object.defineProperty(navigator, 'languages', {get: () => ['en-US', 'en']});
-                    Object.defineProperty(navigator, 'plugins', {get: () => [1, 2, 3, 4, 5]});
-                    window.chrome = { runtime: {} };
-                    Object.defineProperty(navigator, 'maxTouchPoints', {get: () => 0});
-                    // Hide headless indicators
-                    Object.defineProperty(navigator, 'hardwareConcurrency', {get: () => 8});
-                    Object.defineProperty(navigator, 'deviceMemory', {get: () => 8});
-                    if (navigator.connection) {
-                        Object.defineProperty(navigator.connection, 'rtt', {get: () => 50});
-                    }
-                    // WebGL vendor/renderer spoofing
-                    const getParameter = WebGLRenderingContext.prototype.getParameter;
-                    WebGLRenderingContext.prototype.getParameter = function(parameter) {
-                        if (parameter === 37445) return 'Intel Inc.';
-                        if (parameter === 37446) return 'Intel Iris OpenGL Engine';
-                        return getParameter.call(this, parameter);
-                    };
-                """)
-                
-                # Apply stealth patches to the context
-                if _HAS_STEALTH and _stealth_instance:
-                    try:
-                        await _stealth_instance.apply_stealth_async(self._context)
-                        logger.info("[Browser] Stealth patches applied to context")
-                    except Exception as e:
-                        logger.warning(f"[Browser] Stealth apply failed: {e}")
-                
-                self._started = True
-                logger.info(f"[Browser] Chromium started (headless={self.headless}, stealth={_HAS_STEALTH}, viewport={viewport['width']}x{viewport['height']})")
-                
+                if self.use_camoufox:
+                    await self._start_camoufox()
+                else:
+                    await self._start_chromium()
             except Exception as e:
-                logger.error(f"[Browser] Failed to start: {e}")
-                await self._cleanup()
+                # If Camoufox fails, fall back to Chromium
+                if self.use_camoufox and _HAS_PLAYWRIGHT:
+                    logger.warning(f"[Browser] Camoufox failed ({e}), falling back to Chromium")
+                    try:
+                        await self._start_chromium()
+                    except Exception as e2:
+                        logger.error(f"[Browser] Chromium fallback also failed: {e2}")
+                        await self._cleanup()
+                else:
+                    logger.error(f"[Browser] Failed to start: {e}")
+                    await self._cleanup()
 
     async def stop(self):
         """Shut down the browser."""
@@ -400,6 +690,13 @@ class BrowserManager:
     async def _cleanup(self):
         """Clean up browser resources."""
         self._started = False
+        # Camoufox context manager cleanup
+        if self._camoufox_ctx:
+            try:
+                await self._camoufox_ctx.__aexit__(None, None, None)
+            except Exception as e:
+                logger.debug(f"closing camoufox: {e}")
+            self._camoufox_ctx = None
         try:
             if self._context:
                 await self._context.close()
@@ -615,24 +912,23 @@ class BrowserManager:
                 # Inject the captcha token into the page
                 token = result.token or result.solution
                 if token:
-                    await page.evaluate(f"""
-                        (() => {{
-                            // Try reCAPTCHA v2
-                            const textarea = document.querySelector('#g-recaptcha-response, [name="g-recaptcha-response"]');
-                            if (textarea) {{
-                                textarea.value = '{token}';
-                                textarea.style.display = 'block';
-                            }}
-                            // Try hCaptcha
-                            const hc = document.querySelector('[name="h-captcha-response"]');
-                            if (hc) {{
-                                hc.value = '{token}';
-                            }}
-                            // Try submitting the form
-                            const form = document.querySelector('form');
-                            if (form) form.submit();
-                        }})()
-                    """)
+                    # SECURITY: Pass token as argument to avoid JS injection
+                    await page.evaluate("""(tkn) => {
+                        // Try reCAPTCHA v2
+                        const textarea = document.querySelector('#g-recaptcha-response, [name="g-recaptcha-response"]');
+                        if (textarea) {
+                            textarea.value = tkn;
+                            textarea.style.display = 'block';
+                        }
+                        // Try hCaptcha
+                        const hc = document.querySelector('[name="h-captcha-response"]');
+                        if (hc) {
+                            hc.value = tkn;
+                        }
+                        // Try submitting the form
+                        const form = document.querySelector('form');
+                        if (form) form.submit();
+                    }""", token)
                     await asyncio.sleep(3)
                     return True
             
@@ -1069,6 +1365,9 @@ class BrowserManager:
         return {
             "available": self.available,
             "running": self._started,
+            "engine": self._engine_type,
+            "camoufox": _HAS_CAMOUFOX,
+            "browserforge": _HAS_BROWSERFORGE,
             "searches": self.searches_done,
             "total_results": self.total_results,
             "errors": self.errors,
@@ -1346,8 +1645,8 @@ async def spa_extract(
     """
     result = SPAExtractionResult(url=url)
     
-    if not _HAS_PLAYWRIGHT:
-        result.error = "Playwright not installed"
+    if not (_HAS_PLAYWRIGHT or _HAS_CAMOUFOX):
+        result.error = "No browser engine installed (need playwright or camoufox)"
         return result
     
     api_calls_captured: List[Dict] = []
@@ -1356,33 +1655,58 @@ async def spa_extract(
     
     playwright_instance = None
     browser = None
+    camoufox_ctx = None
     
     try:
-        playwright_instance = await async_playwright().start()
-        browser = await playwright_instance.chromium.launch(
-            headless=headless,
-            args=[
-                "--disable-blink-features=AutomationControlled",
-                "--no-first-run",
-                "--disable-extensions",
-                "--disable-dev-shm-usage",
-            ],
-        )
-        
-        context = await browser.new_context(
-            viewport={"width": 1920, "height": 1080},
-            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-            java_script_enabled=True,
-            bypass_csp=True,
-            ignore_https_errors=True,
-        )
-        
-        # Apply stealth if available
-        if _HAS_STEALTH and _stealth_instance:
+        # v7.0: Try Camoufox first for better fingerprint evasion
+        if _HAS_CAMOUFOX:
             try:
-                await _stealth_instance.apply_stealth_async(context)
-            except Exception as e:
-                logger.warning(f"[SPA] Stealth apply failed: {e}")
+                camoufox_kwargs = {
+                    "headless": headless,
+                    "humanize": True,
+                    "i_know_what_im_doing": True,
+                }
+                camoufox_ctx = AsyncCamoufox(**camoufox_kwargs)
+                page = await camoufox_ctx.__aenter__()
+                context = page.context
+                browser = context.browser
+                logger.debug("[SPA] Using Camoufox engine")
+            except Exception as cfx_err:
+                logger.debug(f"[SPA] Camoufox failed ({cfx_err}), falling back to Playwright")
+                camoufox_ctx = None
+                if not _HAS_PLAYWRIGHT:
+                    result.error = f"Camoufox failed and Playwright not available: {cfx_err}"
+                    return result
+        
+        if not camoufox_ctx:
+            # Playwright Chromium fallback
+            playwright_instance = await async_playwright().start()
+            browser = await playwright_instance.chromium.launch(
+                headless=headless,
+                args=[
+                    "--disable-blink-features=AutomationControlled",
+                    "--no-first-run",
+                    "--disable-extensions",
+                    "--disable-dev-shm-usage",
+                ],
+            )
+            
+            context = await browser.new_context(
+                viewport={"width": 1920, "height": 1080},
+                user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                java_script_enabled=True,
+                bypass_csp=True,
+                ignore_https_errors=True,
+            )
+            
+            # Apply stealth if available
+            if _HAS_STEALTH and _stealth_instance:
+                try:
+                    await _stealth_instance.apply_stealth_async(context)
+                except Exception as e:
+                    logger.warning(f"[SPA] Stealth apply failed: {e}")
+            
+            page = await context.new_page()
         
         # Inject cookies
         if cookies:
@@ -1403,7 +1727,6 @@ async def spa_extract(
                 cookie_list.append(c)
             await context.add_cookies(cookie_list)
         
-        page = await context.new_page()
         page.set_default_timeout(timeout)
         
         # Setup network interception
@@ -1549,7 +1872,12 @@ async def spa_extract(
         result.error = str(e)
         logger.error(f"[SPA] Extraction error for {url}: {e}")
     finally:
-        if browser:
+        if camoufox_ctx:
+            try:
+                await camoufox_ctx.__aexit__(None, None, None)
+            except Exception:
+                pass
+        if browser and not camoufox_ctx:
             await browser.close()
         if playwright_instance:
             await playwright_instance.stop()

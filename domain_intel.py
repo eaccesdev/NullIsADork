@@ -571,15 +571,27 @@ class DomainIntel:
                 if val and hdr_pat.search(val):
                     logger.debug(f"[DomainIntel] CDN detected via header '{hdr_key}': {name}")
                     return name
-            # CNAME-based check (best-effort)
-            try:
-                cname = socket.getfqdn(domain)
-                for cpat in cname_pats:
-                    if cpat.search(cname):
-                        logger.debug(f"[DomainIntel] CDN detected via CNAME: {name}")
-                        return name
-            except Exception:
-                pass
+            # CNAME-based check (best-effort) — use socket.getaddrinfo for actual DNS,
+            # NOT socket.getfqdn() which returns the LOCAL machine's FQDN.
+            if cname_pats:
+                try:
+                    results = socket.getaddrinfo(domain, None, socket.AF_INET)
+                    if results:
+                        # Get the canonical hostname from DNS
+                        canonical = results[0][3]  # canonname field
+                        if not canonical:
+                            # Fallback: resolve and do reverse lookup
+                            ip = results[0][4][0]
+                            try:
+                                canonical = socket.gethostbyaddr(ip)[0]
+                            except (socket.herror, socket.gaierror):
+                                canonical = ""
+                        for cpat in cname_pats:
+                            if canonical and cpat.search(canonical):
+                                logger.debug(f"[DomainIntel] CDN detected via CNAME ({canonical}): {name}")
+                                return name
+                except Exception:
+                    pass
         return ""
 
     # ------------------------------------------------------------------

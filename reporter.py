@@ -276,15 +276,28 @@ class TelegramReporter:
                     msg = await self.bot.send_message(**kwargs)
                 else:
                     import aiohttp
+                    payload = {
+                        "chat_id": self.chat_id,
+                        "text": text[:4096],
+                        "parse_mode": parse_mode,
+                        "disable_web_page_preview": disable_preview,
+                    }
+                    # Serialize inline keyboard for aiohttp fallback path
+                    if reply_markup and hasattr(reply_markup, 'inline_keyboard'):
+                        try:
+                            payload["reply_markup"] = {
+                                "inline_keyboard": [
+                                    [{"text": btn.text, "url": btn.url}
+                                     for btn in row]
+                                    for row in reply_markup.inline_keyboard
+                                ]
+                            }
+                        except Exception:
+                            pass
                     async with aiohttp.ClientSession() as session:
                         async with session.post(
                             f"{self.api_url}/sendMessage",
-                            json={
-                                "chat_id": self.chat_id,
-                                "text": text[:4096],
-                                "parse_mode": parse_mode,
-                                "disable_web_page_preview": disable_preview,
-                            }
+                            json=payload
                         ) as resp:
                             if resp.status == 429:
                                 body = await resp.json(content_type=None)
@@ -923,7 +936,7 @@ class TelegramReporter:
         minutes = int((uptime.total_seconds() % 3600) // 60)
         
         text = (
-            f"📊 <b>MadyDorker v5.0 STATUS</b> 📊\n"
+            f"📊 <b>MadyDorker v7.0 STATUS</b> 📊\n"
             f"\n"
             f"⏱ <b>Uptime:</b> {hours}h {minutes}m\n"
             f"🔍 <b>URLs Scanned:</b> {self.stats.urls_scanned}\n"
@@ -968,7 +981,7 @@ class TelegramReporter:
         dorks_per_hour = (self.stats.dorks_processed / total_secs) * 3600
         
         text = (
-            f"\U0001f4ca <b>MadyDorker v5.0 DASHBOARD</b> \U0001f4ca\n"
+            f"\U0001f4ca <b>MadyDorker v7.0 DASHBOARD</b> \U0001f4ca\n"
             f"\n"
             f"\u23f1 <b>Uptime:</b> {hours}h {minutes}m {secs}s\n"
             f"\U0001f310 <b>Domains:</b> {domain_count}\n"
@@ -1027,10 +1040,15 @@ class TelegramReporter:
         # v5.0: Pinned auto-updating dashboard — edit existing message instead of spamming new ones
         if self._dashboard_msg_id and HAS_TELEGRAM and self.bot:
             try:
+                # Dashboard edit can't be split — trim to fit 4096 limit
+                dash_text = text
+                if len(dash_text) > 4096:
+                    suffix = "\n\n⚠️ <i>Dashboard trimmed — full stats in next cycle</i>"
+                    dash_text = dash_text[:4096 - len(suffix)] + suffix
                 await self.bot.edit_message_text(
                     chat_id=self.chat_id,
                     message_id=self._dashboard_msg_id,
-                    text=text[:4096],
+                    text=dash_text,
                     parse_mode="HTML",
                     disable_web_page_preview=True,
                 )
@@ -1056,7 +1074,7 @@ class TelegramReporter:
     async def report_startup(self, config_info: Dict = None):
         """Send startup notification."""
         text = (
-            f"🚀 <b>MadyDorker v5.0 STARTED</b> 🚀\n"
+            f"🚀 <b>MadyDorker v7.0 STARTED</b> 🚀\n"
             f"\n"
             f"<b>Pipeline:</b> Dorker → Scanner → Exploiter → Dumper → Reporter\n"
             f"<b>Time:</b> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
@@ -1154,9 +1172,28 @@ class TelegramReporter:
     def generate_html_report(self, output_path: str = "exports/report.html") -> str:
         """v7.0 F.3: Generate a standalone HTML summary report.
 
+        Delegates to the comprehensive HTMLReporter module when available,
+        falls back to inline generation if not.
+
         Returns:
             Path to the generated HTML file.
         """
+        try:
+            from html_reporter import HTMLReporter, ReportConfig
+            reporter = HTMLReporter(config=ReportConfig(
+                title="MadyDorker Scan Report",
+                subtitle=f"Scan session — {self.stats.start_time[:19]}",
+            ))
+            reporter.add_findings_from_dicts(self._findings_log)
+            reporter.set_metadata(
+                total_urls_scanned=self.stats.urls_scanned,
+                total_dorks_processed=self.stats.dorks_processed,
+                start_time=self.stats.start_time,
+            )
+            return reporter.generate(output_path)
+        except ImportError:
+            pass  # Fall through to inline generator
+
         import os
         os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
 

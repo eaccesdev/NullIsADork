@@ -1,4 +1,4 @@
-# MadyDorker v3.2 Dependencies
+# MadyDorker v7.0 Dependencies (see also requirements_consolidated.txt)
 python-telegram-bot>=20.0
 aiohttp>=3.9.0
 beautifulsoup4>=4.12.0

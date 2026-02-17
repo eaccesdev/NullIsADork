@@ -151,10 +151,26 @@ class GraphQLScanner:
         if dos_result:
             results.append(dos_result)
 
+        # Step 9: Persisted query / APQ abuse
+        apq_result = await self._test_apq_abuse(gql_url, session)
+        if apq_result:
+            results.append(apq_result)
+
+        # Step 10: Directive injection
+        directive_result = await self._test_directive_injection(gql_url, session)
+        if directive_result:
+            results.append(directive_result)
+
+        # Step 11: Field-by-field introspection (when full introspection disabled)
+        if not schema_data:
+            partial_result = await self._test_partial_introspection(gql_url, session)
+            if partial_result:
+                results.append(partial_result)
+
         return results
 
     async def _find_endpoint(self, url: str, session: aiohttp.ClientSession) -> Optional[str]:
-        """Auto-discover GraphQL endpoint."""
+        """Auto-discover GraphQL endpoint (POST and GET)."""
         parsed = urlparse(url)
         base = f"{parsed.scheme}://{parsed.netloc}"
 
@@ -162,11 +178,12 @@ class GraphQLScanner:
         if any(p in parsed.path.lower() for p in ("/graphql", "/gql", "/query")):
             return url
 
-        # Probe common paths
+        # Probe common paths with POST first, fall back to GET
         for path in GRAPHQL_PATHS:
             probe_url = urljoin(base, path)
             try:
                 query = {"query": "{ __typename }"}
+                # POST probe
                 async with self.semaphore:
                     async with session.post(
                         probe_url,
@@ -178,10 +195,29 @@ class GraphQLScanner:
                         ssl=False, allow_redirects=True, proxy=self.proxy,
                         timeout=aiohttp.ClientTimeout(total=5)
                     ) as resp:
-                        if resp.status == 200:
+                        if resp.status in (200, 400):
                             body = await resp.text(errors="ignore")
                             if '"data"' in body or '"errors"' in body:
-                                logger.info(f"[GraphQL] Found endpoint: {probe_url}")
+                                logger.info(f"[GraphQL] Found endpoint (POST): {probe_url}")
+                                return probe_url
+            except Exception:
+                pass
+
+            try:
+                # GET probe — some endpoints only accept GET with query param
+                from urllib.parse import urlencode as _ue
+                get_url = f"{probe_url}?{_ue({'query': '{ __typename }'})}"
+                async with self.semaphore:
+                    async with session.get(
+                        get_url,
+                        headers={"User-Agent": self.user_agent},
+                        ssl=False, allow_redirects=True, proxy=self.proxy,
+                        timeout=aiohttp.ClientTimeout(total=5)
+                    ) as resp:
+                        if resp.status in (200, 400):
+                            body = await resp.text(errors="ignore")
+                            if '"data"' in body or '"errors"' in body:
+                                logger.info(f"[GraphQL] Found endpoint (GET): {probe_url}")
                                 return probe_url
             except Exception:
                 continue
@@ -190,7 +226,7 @@ class GraphQLScanner:
 
     async def _send_gql(self, url: str, session: aiohttp.ClientSession,
                          query_data: dict) -> Optional[dict]:
-        """Send GraphQL query, return parsed JSON response."""
+        """Send GraphQL query, return parsed JSON response (including error responses)."""
         headers = {
             "User-Agent": self.user_agent,
             "Content-Type": "application/json",
@@ -203,7 +239,8 @@ class GraphQLScanner:
                     ssl=False, allow_redirects=True, proxy=self.proxy,
                     timeout=aiohttp.ClientTimeout(total=self.timeout)
                 ) as resp:
-                    if resp.status == 200:
+                    # Accept 200 and 400 (GraphQL often returns 400 with useful error data)
+                    if resp.status in (200, 400):
                         return await resp.json(content_type=None)
         except Exception as e:
             logger.debug(f"GraphQL request error: {e}")
@@ -706,5 +743,198 @@ class GraphQLScanner:
                 )
             except Exception as e:
                 logger.debug(f"Nested DoS test error: {e}")
+
+        return None
+
+    # ═══════════════════════════════════════════════════════════════
+    #   v5.0 ENHANCED: PERSISTED QUERY / APQ ABUSE
+    # ═══════════════════════════════════════════════════════════════
+
+    async def _test_apq_abuse(
+        self, url: str, session: aiohttp.ClientSession,
+    ) -> Optional[GraphQLResult]:
+        """Test Automatic Persisted Queries (APQ) for cache poisoning / query smuggling.
+        
+        APQ allows clients to register queries by hash. If the server
+        supports APQ without allowlisting, attackers can register arbitrary
+        queries and invoke them by hash.
+        """
+        import hashlib as _hl
+
+        # Step 1: Check if APQ is supported by sending a hash-only request
+        test_query = "{ __typename }"
+        query_hash = _hl.sha256(test_query.encode()).hexdigest()
+
+        # APQ probe: send hash without query
+        apq_probe = {
+            "extensions": {
+                "persistedQuery": {
+                    "version": 1,
+                    "sha256Hash": query_hash,
+                }
+            }
+        }
+        resp = await self._send_gql(url, session, apq_probe)
+        if not resp:
+            return None
+
+        errors = resp.get("errors", [])
+        # If server responds with "PersistedQueryNotFound", APQ is supported
+        apq_supported = any(
+            "PersistedQueryNotFound" in (e.get("message", "") + e.get("extensions", {}).get("code", ""))
+            for e in errors
+        )
+
+        if not apq_supported:
+            # Also check if query was already cached and returned data
+            if resp.get("data"):
+                apq_supported = True
+
+        if not apq_supported:
+            return None
+
+        # Step 2: Register the query (send hash + query)
+        register = {
+            "query": test_query,
+            "extensions": {
+                "persistedQuery": {
+                    "version": 1,
+                    "sha256Hash": query_hash,
+                }
+            }
+        }
+        resp2 = await self._send_gql(url, session, register)
+        if resp2 and resp2.get("data"):
+            # Step 3: Verify the hash works alone now
+            resp3 = await self._send_gql(url, session, apq_probe)
+            if resp3 and resp3.get("data"):
+                return GraphQLResult(
+                    url=url, vulnerable=True,
+                    technique="GraphQL APQ abuse (no allowlist)",
+                    confidence=0.75,
+                    details="Automatic Persisted Queries accepted without allowlist — "
+                            "attackers can register and cache arbitrary queries",
+                )
+
+        # Even if registration failed, APQ support is info-worthy
+        return GraphQLResult(
+            url=url, vulnerable=True,
+            technique="GraphQL APQ supported",
+            confidence=0.40,
+            details="APQ is enabled — check if query allowlisting is enforced",
+        )
+
+    # ═══════════════════════════════════════════════════════════════
+    #   v5.0 ENHANCED: DIRECTIVE INJECTION
+    # ═══════════════════════════════════════════════════════════════
+
+    async def _test_directive_injection(
+        self, url: str, session: aiohttp.ClientSession,
+    ) -> Optional[GraphQLResult]:
+        """Test for directive injection / directive overloading.
+        
+        Some GraphQL implementations allow custom directives that can
+        be abused: @skip, @include for authorization bypass, @deprecated
+        for info leak, or custom directives for SSRF/code execution.
+        """
+        directive_queries = [
+            # Authorization bypass via @skip/@include
+            {
+                "query": '{ __typename @skip(if: false) }',
+                "desc": "@skip directive",
+            },
+            # Try to override auth directives
+            {
+                "query": '{ user(id: 1) @include(if: true) { id email role } }',
+                "desc": "@include auth bypass",
+            },
+            # Fetch deprecated fields (info leak)
+            {
+                "query": """
+                { __type(name: "User") { 
+                    fields(includeDeprecated: true) { 
+                        name isDeprecated deprecationReason 
+                    } 
+                } }
+                """,
+                "desc": "deprecated field enumeration",
+            },
+            # Custom directive probe
+            {
+                "query": '{ __typename @rest(url: "http://127.0.0.1/admin") }',
+                "desc": "@rest SSRF directive",
+            },
+        ]
+
+        for dq in directive_queries:
+            resp = await self._send_gql(url, session, {"query": dq["query"]})
+            if not resp:
+                continue
+
+            has_data = resp.get("data") is not None
+            errors = resp.get("errors", [])
+
+            # Deprecated field enumeration success
+            if "deprecated" in dq["desc"] and has_data:
+                type_data = (resp.get("data") or {}).get("__type", {})
+                fields = type_data.get("fields", [])
+                deprecated = [f for f in fields if f.get("isDeprecated")]
+                if deprecated:
+                    names = [f["name"] for f in deprecated[:5]]
+                    return GraphQLResult(
+                        url=url, vulnerable=True,
+                        technique="GraphQL deprecated field enumeration",
+                        confidence=0.60,
+                        details=f"Deprecated fields found: {', '.join(names)}",
+                    )
+
+            # Custom directive accepted (no unknown directive error)
+            if "@rest" in dq["desc"] and has_data:
+                if not any("unknown directive" in e.get("message", "").lower() for e in errors):
+                    return GraphQLResult(
+                        url=url, vulnerable=True,
+                        technique="GraphQL custom directive injection",
+                        confidence=0.70,
+                        details=f"Custom {dq['desc']} was processed by the server",
+                    )
+
+        return None
+
+    # ═══════════════════════════════════════════════════════════════
+    #   v5.0 ENHANCED: FIELD-BY-FIELD INTROSPECTION
+    # ═══════════════════════════════════════════════════════════════
+
+    async def _test_partial_introspection(
+        self, url: str, session: aiohttp.ClientSession,
+    ) -> Optional[GraphQLResult]:
+        """Field-by-field introspection when full introspection is disabled.
+        
+        Even when __schema query is blocked, individual __type queries
+        may still work, leaking type info one at a time.
+        """
+        common_types = [
+            "Query", "Mutation", "User", "Admin", "Account",
+            "Payment", "Order", "Product", "Token", "Session",
+        ]
+
+        leaked_types = []
+        for type_name in common_types:
+            query = {
+                "query": f'{{ __type(name: "{type_name}") {{ name kind fields {{ name type {{ name }} }} }} }}'
+            }
+            resp = await self._send_gql(url, session, query)
+            if resp and resp.get("data", {}).get("__type"):
+                type_info = resp["data"]["__type"]
+                fields = [f.get("name") for f in (type_info.get("fields") or [])]
+                leaked_types.append(f"{type_name}: {', '.join(fields[:5])}")
+
+        if leaked_types:
+            return GraphQLResult(
+                url=url, vulnerable=True,
+                technique="GraphQL partial introspection (per-type)",
+                confidence=0.70,
+                details=f"__type queries succeed despite introspection block: {'; '.join(leaked_types[:5])}",
+                sensitive_types=[t.split(":")[0] for t in leaked_types],
+            )
 
         return None

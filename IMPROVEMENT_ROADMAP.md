@@ -1,4 +1,4 @@
-# MadyDorker v4.0 — Improvement Roadmap
+# MadyDorker v7.0 — Improvement Roadmap
 
 ## Current State: v3.1 (~18,000 lines, 30+ modules)
 **Strengths:** SQLi pipeline (9/10), secret detection (8/10), 9 search engines, WAF detection (30+), anti-bot evasion (9/10)  
@@ -81,12 +81,12 @@
 - Custom templates for MadyDorker-specific findings
 - **Bot command:** `/nuclei <url>` — run nuclei scan against target
 
-### 8. Enhanced Secret Validation (`secret_extractor.py` upgrade)
+### 8. Enhanced Secret Validation (`secret_extractor.py` upgrade) ✅ DONE (v7.0)
 **Why:** Finding secrets is useless without knowing if they're live. TruffleHog validates 800+ types.
-- Add entropy-based detection for unknown key formats
-- Expand validation to 30+ key types (add: Heroku, DigitalOcean, Datadog, New Relic, Sentry, PagerDuty, Zendesk, HubSpot, Notion, Airtable, etc.)
-- Permission scope analysis after validation (what can this key access?)
-- Automatic resource enumeration (S3 buckets, repos, channels, etc.)
+- ✅ Add entropy-based detection for unknown key formats (Shannon entropy, threshold 4.2 bits/char)
+- ✅ Expand validation to 34+ key types (added: Heroku, DigitalOcean, Datadog, New Relic, Sentry, PagerDuty, Cloudflare, Notion, Linear, Vercel, Supabase)
+- ✅ Permission scope analysis after validation (what can this key access?)
+- ✅ auto_validate() bridge: SecretExtractor → KeyValidator, confidence adjustment (live=0.95 boost, dead=50% reduction)
 - **Research source:** keyhacks repository validation commands
 
 ### 9. LFI/Path Traversal Scanner (`lfi_scanner.py`) — NEW MODULE
@@ -108,13 +108,13 @@
 - Google operator expansion: `AROUND(n)`, `before:`/`after:`, `allintitle:`
 - **Config option:** Ollama endpoint or OpenAI API key
 
-### 11. Camoufox/BrowserForge Integration
+### 11. Camoufox/BrowserForge Integration ✅ DONE (v7.0)
 **Why:** Current Playwright stealth is good but Camoufox is next-gen (C++ level fingerprint injection).
-- Replace Playwright stealth with Camoufox for browser-based operations
-- BrowserForge for realistic header + fingerprint generation per request
-- Rotate fingerprints per target (not just per session)
-- Geolocation spoofing based on proxy region
-- Human-like mouse movements and scroll patterns
+- ✅ AsyncCamoufox integration with Chromium fallback in browser_engine.py
+- ✅ BrowserForge fingerprint + header generation per request
+- ✅ Rotate fingerprints per target (browserforge_rotate config)
+- ✅ Geolocation spoofing based on proxy region (camoufox_geoip config)
+- Human-like mouse movements and scroll patterns (future enhancement)
 
 ---
 
@@ -170,22 +170,24 @@
 - `/recon <domain>` — full domain reconnaissance
 - Chained tool orchestration with progress tracking
 
-### 20. Credential Stuffing Module
-- Test found credentials against common services
-- Multi-service login testing (with rate limiting)
-- Breach database lookup integration (HaveIBeenPwned API)
-- **Bot command:** `/credcheck <email>` — check if email is in breach databases
+### 20. Credential Stuffing Module ✅ DONE (v7.0)
+- ✅ Test found credentials against common services (WordPress, Joomla, Drupal, phpMyAdmin, cPanel, generic)
+- ✅ Multi-service login testing (with rate limiting: 3s intervals, concurrent limit)
+- ✅ Breach database lookup integration (HaveIBeenPwned API — email breaches + k-anonymity password check)
+- ✅ Password strength analysis (entropy, patterns, weak-password dictionary)
+- ✅ **Bot command:** `/credcheck <email> [password]` — breach check + password analysis
 
 ---
 
 ## IMPLEMENTATION PRIORITY ORDER
 
 ```
-Phase 1 (v3.2): XSS Scanner + SSTI Scanner + NoSQL Scanner
-Phase 2 (v3.3): Subdomain Enum + Directory Fuzzer + LFI Scanner
-Phase 3 (v3.4): SSRF Scanner + CORS + Open Redirect + CRLF
-Phase 4 (v3.5): Nuclei Integration + Enhanced Secrets + AI Dorks
-Phase 5 (v4.0): Camoufox + GraphQL + JWT + WebSocket + Recon Pipeline + HTML Reports
+Phase 1 (v3.2): XSS Scanner + SSTI Scanner + NoSQL Scanner ✅
+Phase 2 (v3.3): Subdomain Enum + Directory Fuzzer + LFI Scanner ✅
+Phase 3 (v3.4): SSRF Scanner + CORS + Open Redirect + CRLF ✅
+Phase 4 (v3.5): Nuclei Integration + Enhanced Secrets + AI Dorks ✅
+Phase 5 (v4.0): Camoufox + GraphQL + JWT + WebSocket + Recon Pipeline + HTML Reports ✅
+Phase 6 (v7.0): Camoufox/BrowserForge + Enhanced Secrets + Credential Stuffing ✅
 ```
 
 ## ESTIMATED LINES OF CODE PER MODULE

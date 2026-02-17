@@ -1,13 +1,15 @@
 """
-Open Redirect Scanner v1.0
+Open Redirect Scanner v2.0
 
 Detects:
 1. Parameter-based redirects (url=, redirect=, next=, etc.)
-2. Header injection redirects
-3. JavaScript-based redirects
-4. Protocol-relative redirects (//evil.com)
-5. Data URI redirects
-6. Encoding bypass (double encode, unicode, etc.)
+2. Header injection redirects (Host, X-Forwarded-Host)
+3. JavaScript-based redirects (window.location, document.location, location.replace/assign)
+4. Meta refresh redirects
+5. Protocol-relative redirects (//evil.com)
+6. Data URI redirects
+7. Encoding bypass (double, unicode, IP obfuscation, null byte)
+8. Fragment-based redirects
 
 Integrates with: main_v3 pipeline
 """
@@ -17,7 +19,7 @@ import asyncio
 import aiohttp
 from typing import Dict, List, Optional
 from dataclasses import dataclass
-from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
+from urllib.parse import urlparse, parse_qs, urlunparse, quote
 from loguru import logger
 
 
@@ -26,58 +28,92 @@ class RedirectResult:
     url: str
     parameter: str
     vulnerable: bool = False
-    redirect_type: str = ""       # param_redirect, meta_redirect, js_redirect
+    redirect_type: str = ""       # param_redirect, meta_redirect, js_redirect, header_redirect
     payload_used: str = ""
     final_url: str = ""           # Where it actually redirects
     confidence: float = 0.0
     severity: str = "medium"
 
 
-# Redirect payloads
+# Canary domain for redirect detection
+_REDIR_DOMAIN = "redirect-test.madydork.invalid"
+
+# Redirect payloads — use the canary domain instead of evil.com
+# to enable precise detection without substring false-positives
 REDIRECT_PAYLOADS = [
-    # Direct external URL
-    ("https://evil.com/", "direct"),
-    ("http://evil.com/", "direct"),
-    # Protocol-relative
-    ("//evil.com/", "protocol_relative"),
-    # Backslash trick
-    ("\\\\evil.com/", "backslash"),
-    ("/\\evil.com/", "backslash"),
-    # URL encoding bypass
-    ("https:%2F%2Fevil.com/", "encoded"),
-    ("https://evil%2Ecom/", "encoded"),
-    ("%2F%2Fevil.com/", "double_encoded"),
-    # JavaScript redirect
+    # ── Direct external URL ──────────────────────
+    (f"https://{_REDIR_DOMAIN}/", "direct"),
+    (f"http://{_REDIR_DOMAIN}/", "direct"),
+
+    # ── Protocol-relative ────────────────────────
+    (f"//{_REDIR_DOMAIN}/", "protocol_relative"),
+
+    # ── Backslash tricks ─────────────────────────
+    (f"\\\\{_REDIR_DOMAIN}/", "backslash"),
+    (f"/\\{_REDIR_DOMAIN}/", "backslash"),
+    (f"\\/{_REDIR_DOMAIN}/", "backslash_rev"),
+
+    # ── URL encoding bypass ──────────────────────
+    (f"https:%2F%2F{_REDIR_DOMAIN}/", "encoded_slashes"),
+    (f"//%2F{_REDIR_DOMAIN}/", "encoded_slash"),
+    (f"%2F%2F{_REDIR_DOMAIN}/", "double_encoded_slashes"),
+
+    # ── Null byte injection ──────────────────────
+    (f"https://{_REDIR_DOMAIN}/%00/", "null_byte"),
+    (f"/%00//{_REDIR_DOMAIN}/", "null_byte_proto"),
+
+    # ── Tab/newline injection ────────────────────
+    (f"https://{_REDIR_DOMAIN}/%09/", "whitespace_tab"),
+    (f"https://{_REDIR_DOMAIN}/%0d%0a/", "crlf_redirect"),
+
+    # ── Domain confusion ─────────────────────────
+    (f"https://{_REDIR_DOMAIN}@target.com/", "at_sign"),
+    (f"https://{_REDIR_DOMAIN}%23@target.com/", "at_sign_encoded"),
+
+    # ── JavaScript redirect ──────────────────────
     ("javascript:alert(document.domain)//", "javascript"),
-    # Domain confusion 
-    ("https://evil.com@target.com/", "at_sign"),
-    ("https://evil.com%23@target.com/", "at_sign_encoded"),
-    # Null byte
-    ("https://evil.com/%00/", "null_byte"),
-    # Tab/newline injection
-    ("https://evil.com/%09/", "whitespace"),
-    ("https://evil.com/%0d%0a/", "crlf_redirect"),
-    # Data URI
+    ("javascript%3Aalert(document.domain)//", "javascript_encoded"),
+    ("JaVaScRiPt:alert(document.domain)//", "javascript_case"),
+    ("\x01javascript:alert(document.domain)", "javascript_ctrl"),
+
+    # ── Data URI ─────────────────────────────────
     ("data:text/html,<script>alert(1)</script>", "data_uri"),
+    ("data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==", "data_uri_b64"),
+
+    # ── IP obfuscation for redirects ─────────────
+    ("http://0x7f000001/", "ip_hex"),
+    ("http://2130706433/", "ip_decimal"),
+    ("http://0177.0.0.1/", "ip_octal"),
+    ("http://[::1]/", "ip_ipv6_loopback"),
+    ("http://①②⑦.⓪.⓪.①/", "ip_unicode"),
+
+    # ── Fragment-based ───────────────────────────
+    (f"#{_REDIR_DOMAIN}", "fragment"),
+    (f"https://target.com#{_REDIR_DOMAIN}", "fragment_full"),
 ]
 
 
 class OpenRedirectScanner:
-    """Open Redirect detection engine."""
+    """Open Redirect detection engine v2.0."""
 
     def __init__(self, config=None):
         self.timeout = 10
         self.max_params = 6
+        self._semaphore = asyncio.Semaphore(8)
+        self._max_body_read = 50_000
 
     async def scan(
         self, url: str, session: aiohttp.ClientSession, waf_name: str = None,
     ) -> List[RedirectResult]:
         """Test URL parameters for open redirect vulnerabilities."""
-        results = []
+        results: List[RedirectResult] = []
         parsed = urlparse(url)
         params = parse_qs(parsed.query, keep_blank_values=True)
 
         if not params:
+            # Even without query params, test header-based redirects
+            hdr_results = await self._test_header_redirect(url, session)
+            results.extend(hdr_results)
             return results
 
         param_names = self._prioritize_params(list(params.keys()))[:self.max_params]
@@ -89,6 +125,10 @@ class OpenRedirectScanner:
                 if result:
                     results.append(result)
                     break  # Found vuln for this param, move on
+
+        # Header-based redirect tests
+        hdr_results = await self._test_header_redirect(url, session)
+        results.extend(hdr_results)
 
         if results:
             logger.info(f"[REDIRECT] Found {len(results)} open redirects on {url[:60]}")
@@ -103,6 +143,8 @@ class OpenRedirectScanner:
             'out', 'link', 'to', 'uri', 'path', 'callback', 'fallback',
             'checkout_url', 'login_url', 'logout', 'image_url', 'redirect_uri',
             'redirect_url', 'success', 'error', 'data', 'reference', 'site',
+            'return_to', 'next_url', 'rurl', 'r', 'u', 'q', 'ref', 'referer',
+            'back', 'backurl', 'back_url', 'origin', 'origin_url', 'jump',
         }
 
         def score(p):
@@ -115,85 +157,176 @@ class OpenRedirectScanner:
         payload: str, ptype: str, session: aiohttp.ClientSession,
     ) -> Optional[RedirectResult]:
         """Test a single redirect payload."""
-        try:
-            test_url = self._inject_param(url, param, params, payload)
-            async with session.get(test_url, ssl=False,
-                                  timeout=aiohttp.ClientTimeout(total=self.timeout),
-                                  allow_redirects=False,
-                                  max_redirects=0) as resp:
-                
-                location = resp.headers.get("Location", "")
-                status = resp.status
+        async with self._semaphore:
+            try:
+                # FIX: Use _inject_param_raw to avoid double-encoding %xx payloads
+                test_url = self._inject_param_raw(url, param, params, payload)
 
-                # 3xx redirect to external domain
-                if status in (301, 302, 303, 307, 308) and location:
-                    loc_parsed = urlparse(location)
-                    orig_parsed = urlparse(url)
+                async with session.get(
+                    test_url, ssl=False,
+                    timeout=aiohttp.ClientTimeout(total=self.timeout),
+                    allow_redirects=False,
+                    max_redirects=0,
+                ) as resp:
+                    location = resp.headers.get("Location", "")
+                    status = resp.status
 
-                    if loc_parsed.netloc and loc_parsed.netloc != orig_parsed.netloc:
-                        if "evil.com" in location or loc_parsed.netloc != orig_parsed.netloc:
+                    # 3xx redirect to external domain
+                    if status in (301, 302, 303, 307, 308) and location:
+                        if self._is_external_redirect(url, location):
                             return RedirectResult(
-                                url=url,
-                                parameter=param,
-                                vulnerable=True,
+                                url=url, parameter=param, vulnerable=True,
                                 redirect_type=f"param_{ptype}",
                                 payload_used=payload,
                                 final_url=location,
-                                confidence=0.95,
+                                confidence=0.95 if _REDIR_DOMAIN in location else 0.85,
                                 severity="medium",
                             )
 
-                # Check for meta refresh or JS redirect in body
-                if status == 200:
-                    body = await resp.text(errors='replace')
-                    
-                    # Meta refresh
-                    meta_match = re.search(
-                        r'<meta[^>]+http-equiv=["\']refresh["\'][^>]+content=["\'].*?url=([^"\']+)',
-                        body, re.I
-                    )
-                    if meta_match and "evil.com" in meta_match.group(1):
-                        return RedirectResult(
-                            url=url,
-                            parameter=param,
-                            vulnerable=True,
-                            redirect_type="meta_redirect",
-                            payload_used=payload,
-                            final_url=meta_match.group(1),
-                            confidence=0.85,
-                            severity="medium",
+                    # Check for meta refresh or JS redirect in body
+                    if status == 200:
+                        body = await self._safe_read_body(resp)
+                        body_result = self._check_body_redirect(
+                            url, param, payload, ptype, body,
                         )
+                        if body_result:
+                            return body_result
 
-                    # JS redirect
-                    js_redirect = re.search(
-                        r'(?:window\.location|document\.location|location\.href)\s*=\s*["\']([^"\']+evil\.com[^"\']*)',
-                        body, re.I,
+            except Exception as e:
+                logger.debug(f"[REDIRECT] Test error: {e}")
+        return None
+
+    async def _test_header_redirect(
+        self, url: str, session: aiohttp.ClientSession,
+    ) -> List[RedirectResult]:
+        """Test header-based redirects (Host, X-Forwarded-Host)."""
+        results: List[RedirectResult] = []
+
+        header_payloads = [
+            ({"Host": _REDIR_DOMAIN}, "host_header"),
+            ({"X-Forwarded-Host": _REDIR_DOMAIN}, "x_forwarded_host"),
+            ({"X-Forwarded-For": _REDIR_DOMAIN}, "x_forwarded_for"),
+            ({"X-Original-URL": f"https://{_REDIR_DOMAIN}/"}, "x_original_url"),
+        ]
+
+        for inject_headers, htype in header_payloads:
+            async with self._semaphore:
+                try:
+                    async with session.get(
+                        url, headers=inject_headers, ssl=False,
+                        timeout=aiohttp.ClientTimeout(total=self.timeout),
+                        allow_redirects=False,
+                    ) as resp:
+                        location = resp.headers.get("Location", "")
+                        if resp.status in (301, 302, 303, 307, 308) and location:
+                            if _REDIR_DOMAIN in location:
+                                results.append(RedirectResult(
+                                    url=url,
+                                    parameter=f"[{htype}]",
+                                    vulnerable=True,
+                                    redirect_type="header_redirect",
+                                    payload_used=str(inject_headers),
+                                    final_url=location,
+                                    confidence=0.90,
+                                    severity="high",
+                                ))
+                                break
+                except Exception:
+                    continue
+
+        return results
+
+    def _check_body_redirect(
+        self, url: str, param: str, payload: str, ptype: str, body: str,
+    ) -> Optional[RedirectResult]:
+        """Check response body for redirect patterns (meta refresh, JS)."""
+        if not body:
+            return None
+
+        # Meta refresh
+        meta_match = re.search(
+            r'<meta[^>]+http-equiv=["\']?refresh["\']?[^>]+content=["\'].*?url=([^"\'>\s]+)',
+            body, re.I,
+        )
+        if meta_match:
+            redirect_url = meta_match.group(1)
+            if self._is_external_redirect_str(url, redirect_url):
+                return RedirectResult(
+                    url=url, parameter=param, vulnerable=True,
+                    redirect_type="meta_redirect",
+                    payload_used=payload,
+                    final_url=redirect_url,
+                    confidence=0.85, severity="medium",
+                )
+
+        # JS redirect — comprehensive pattern
+        # Matches: window.location = "...", location.href = "...",
+        # location.assign("..."), location.replace("...")
+        js_patterns = [
+            r'(?:window\.location|document\.location|location\.href)\s*=\s*["\']([^"\']+)',
+            r'(?:location\.(?:assign|replace))\s*\(\s*["\']([^"\']+)',
+            r'window\.open\s*\(\s*["\']([^"\']+)',
+            r'(?:window\.location|document\.location|location\.href)\s*=\s*(?:decodeURIComponent|unescape)\s*\(\s*["\']([^"\']+)',
+        ]
+        for pattern in js_patterns:
+            js_match = re.search(pattern, body, re.I)
+            if js_match:
+                redirect_url = js_match.group(1)
+                if self._is_external_redirect_str(url, redirect_url):
+                    return RedirectResult(
+                        url=url, parameter=param, vulnerable=True,
+                        redirect_type="js_redirect",
+                        payload_used=payload,
+                        final_url=redirect_url,
+                        confidence=0.80, severity="medium",
                     )
-                    if js_redirect:
-                        return RedirectResult(
-                            url=url,
-                            parameter=param,
-                            vulnerable=True,
-                            redirect_type="js_redirect",
-                            payload_used=payload,
-                            final_url=js_redirect.group(1),
-                            confidence=0.80,
-                            severity="medium",
-                        )
-
-        except Exception as e:
-            logger.debug(f"[REDIRECT] Test error: {e}")
 
         return None
 
-    def _inject_param(self, url: str, param: str, params: Dict, value: str) -> str:
+    def _is_external_redirect(self, original_url: str, location: str) -> bool:
+        """Check if a Location header points to an external domain."""
+        try:
+            loc_parsed = urlparse(location)
+            orig_parsed = urlparse(original_url)
+            if not loc_parsed.netloc:
+                return False
+            orig_domain = orig_parsed.netloc.split(':')[0].lower()
+            loc_domain = loc_parsed.netloc.split(':')[0].lower()
+            # External = different domain (not same or subdomain)
+            return loc_domain != orig_domain and not loc_domain.endswith(f".{orig_domain}")
+        except Exception:
+            return False
+
+    def _is_external_redirect_str(self, original_url: str, redirect_url: str) -> bool:
+        """Check if a redirect URL string points externally."""
+        if _REDIR_DOMAIN in redirect_url:
+            return True
+        # Also catch protocol-relative
+        if redirect_url.startswith("//"):
+            redirect_url = "https:" + redirect_url
+        return self._is_external_redirect(original_url, redirect_url)
+
+    def _inject_param_raw(self, url: str, param: str, params: Dict, value: str) -> str:
+        """Build URL with injected parameter — does NOT re-encode the payload value."""
         parsed = urlparse(url)
-        new_params = {}
+        parts = []
         for k, v in params.items():
             if k == param:
-                new_params[k] = value
+                # Payload is already encoded as needed — pass through raw
+                parts.append(f"{quote(k, safe='')}={value}")
             else:
-                new_params[k] = v[0] if isinstance(v, list) else v
-        new_query = urlencode(new_params, doseq=False)
-        return urlunparse((parsed.scheme, parsed.netloc, parsed.path,
-                          parsed.params, new_query, parsed.fragment))
+                val = v[0] if isinstance(v, list) else v
+                parts.append(f"{quote(k, safe='')}={quote(str(val), safe='')}")
+        new_query = '&'.join(parts)
+        return urlunparse((
+            parsed.scheme, parsed.netloc, parsed.path,
+            parsed.params, new_query, parsed.fragment,
+        ))
+
+    async def _safe_read_body(self, resp: aiohttp.ClientResponse) -> str:
+        """Read body with size limit."""
+        try:
+            raw = await resp.content.read(self._max_body_read)
+            return raw.decode("utf-8", errors="replace")
+        except Exception:
+            return ""

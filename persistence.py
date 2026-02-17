@@ -17,7 +17,7 @@ from loguru import logger
 
 
 class DorkerDB:
-    """SQLite persistence for MadyDorker v3.0."""
+    """SQLite persistence for MadyDorker v7.0."""
 
     def __init__(self, db_path: str = None):
         if db_path is None:
@@ -341,7 +341,7 @@ class DorkerDB:
                 updated_at REAL
             );
         """)
-        conn.commit()
+            conn.commit()
         logger.info(f"Database initialized at {self.db_path}")
 
     def close(self):
@@ -1413,33 +1413,33 @@ class DorkerDB:
         with self._lock:
             conn = self._get_conn()
             rows = conn.execute("""
-            SELECT * FROM cookies 
-            WHERE cookie_type IN ('session', 'auth') 
-            ORDER BY found_at DESC
-        """).fetchall()
-        return [dict(r) for r in rows]
+                SELECT * FROM cookies 
+                WHERE cookie_type IN ('session', 'auth') 
+                ORDER BY found_at DESC
+            """).fetchall()
+            return [dict(r) for r in rows]
 
     def get_gateway_cookies(self) -> List[Dict]:
         """Get cookies identified as payment gateway cookies."""
         with self._lock:
             conn = self._get_conn()
             rows = conn.execute("""
-            SELECT * FROM cookies 
-            WHERE cookie_type LIKE 'gateway:%' 
-            ORDER BY found_at DESC
-        """).fetchall()
-        return [dict(r) for r in rows]
+                SELECT * FROM cookies 
+                WHERE cookie_type LIKE 'gateway:%' 
+                ORDER BY found_at DESC
+            """).fetchall()
+            return [dict(r) for r in rows]
 
     def get_commerce_cookies(self) -> List[Dict]:
         """Get cookies identified as commerce/checkout cookies."""
         with self._lock:
             conn = self._get_conn()
             rows = conn.execute("""
-            SELECT * FROM cookies 
-            WHERE cookie_type = 'commerce' 
-            ORDER BY found_at DESC
-        """).fetchall()
-        return [dict(r) for r in rows]
+                SELECT * FROM cookies 
+                WHERE cookie_type = 'commerce' 
+                ORDER BY found_at DESC
+            """).fetchall()
+            return [dict(r) for r in rows]
 
     def get_cookie_count(self) -> int:
         with self._lock:

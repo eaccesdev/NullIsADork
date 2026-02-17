@@ -380,6 +380,7 @@ class SearchEngine:
     def __init__(self, proxy: Optional[str] = None, session: aiohttp.ClientSession = None):
         self.proxy = proxy
         self._session = session
+        self._session_lock = asyncio.Lock()
         # Residential/CONNECT proxies need ssl=None (not False) for proper TLS tunneling
         self._ssl = self._detect_ssl_mode(proxy)
         self.headers = {
@@ -424,11 +425,21 @@ class SearchEngine:
     async def _get_session(self) -> aiohttp.ClientSession:
         if self._session and not self._session.closed:
             return self._session
-        self._session = aiohttp.ClientSession(
-            timeout=aiohttp.ClientTimeout(total=20),
-            connector=aiohttp.TCPConnector(ssl=False, limit=50),
-        )
-        return self._session
+        async with self._session_lock:
+            # Double-check after acquiring lock
+            if self._session and not self._session.closed:
+                return self._session
+            # Close old session if it exists but is broken
+            if self._session:
+                try:
+                    await self._session.close()
+                except Exception:
+                    pass
+            self._session = aiohttp.ClientSession(
+                timeout=aiohttp.ClientTimeout(total=20),
+                connector=aiohttp.TCPConnector(ssl=False, limit=50),
+            )
+            return self._session
 
     async def close(self):
         """Close the underlying HTTP session to prevent resource leaks."""

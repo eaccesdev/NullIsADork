@@ -11,11 +11,14 @@ Scans HTML source code for exposed:
 """
 
 import re
+import math
 import asyncio
 import aiohttp
 from typing import Dict, List, Optional, Set, Tuple
+from collections import OrderedDict, Counter
 from dataclasses import dataclass, field
 from datetime import datetime
+from urllib.parse import urlparse
 from loguru import logger
 
 
@@ -313,7 +316,7 @@ class SecretExtractor:
         ("Paystack Secret Key", "gateway", "paystack_sk",
          re.compile(r'sk_live_[a-f0-9]{40}'), 0.90),
         ("Mollie API Key", "gateway", "mollie_key",
-         re.compile(r'(?:live|test)_[A-Za-z0-9]{30,50}'), 0.75),
+         re.compile(r'(?:mollie)[._\-]?(?:api[._\-]?)?(?:key|token)["\'\s:=]+["\']?((?:live|test)_[A-Za-z0-9]{30,50})', re.I), 0.85),
         ("Recurly API Key", "gateway", "recurly_key",
          re.compile(r'(?:recurly)[._-]?(?:api[._-]?)?key["\s:=]+["\']?([A-Za-z0-9]{20,80})', re.I), 0.80),
         
@@ -338,6 +341,350 @@ class SecretExtractor:
          re.compile(r'(?:vercel)[._-]?(?:token|api[._-]?token)["\s:=]+["\']?([A-Za-z0-9]{24,100})', re.I), 0.80),
         ("Netlify Token", "api", "netlify_token",
          re.compile(r'(?:netlify)[._-]?(?:token|auth[._-]?token)["\s:=]+["\']?([A-Za-z0-9_-]{40,100})', re.I), 0.80),
+
+        # ── Firebase / Google Cloud ──────────────────────────────────────
+        ("Firebase API Key", "cloud", "firebase_api_key",
+         re.compile(r'AIza[0-9A-Za-z_-]{35}'), 0.90),
+        ("Firebase Database URL", "cloud", "firebase_db_url",
+         re.compile(r'https?://[a-z0-9-]+\.firebaseio\.com', re.I), 0.85),
+        ("Firebase Storage Bucket", "cloud", "firebase_storage",
+         re.compile(r'[a-z0-9-]+\.appspot\.com', re.I), 0.60),
+        ("GCP Service Account", "cloud", "gcp_service_account",
+         re.compile(r'"type"\s*:\s*"service_account"'), 0.95),
+        ("GCP OAuth Client ID", "cloud", "gcp_oauth_client",
+         re.compile(r'[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com'), 0.80),
+
+        # ── Supabase ────────────────────────────────────────────────────
+        ("Supabase Anon Key", "cloud", "supabase_anon_key",
+         re.compile(r'(?:supabase|SUPABASE)[._-]?(?:ANON|anon)[._-]?(?:KEY|key)["\s:=]+["\']?(eyJ[A-Za-z0-9_-]{100,500})', re.I), 0.90),
+        ("Supabase Service Role", "cloud", "supabase_service_role",
+         re.compile(r'(?:supabase|SUPABASE)[._-]?(?:SERVICE|service)[._-]?(?:ROLE|role)[._-]?(?:KEY|key)["\s:=]+["\']?(eyJ[A-Za-z0-9_-]{100,500})', re.I), 0.95),
+        ("Supabase URL", "cloud", "supabase_url",
+         re.compile(r'https://[a-z0-9]+\.supabase\.co', re.I), 0.70),
+
+        # ── HashiCorp Vault ─────────────────────────────────────────────
+        ("HashiCorp Vault Token", "cloud", "vault_token",
+         re.compile(r'(?:hvs|hvb|hvr)\.[A-Za-z0-9_-]{24,}'), 0.95),
+        ("Vault Addr", "config", "vault_addr",
+         re.compile(r'VAULT_ADDR["\s:=]+["\']?(https?://[^\s"\']+)', re.I), 0.70),
+
+        # ── Datadog ─────────────────────────────────────────────────────
+        ("Datadog API Key", "api", "datadog_api_key",
+         re.compile(r'(?:datadog|DD)[._-]?API[._-]?KEY["\s:=]+["\']?([a-f0-9]{32})', re.I), 0.90),
+        ("Datadog App Key", "api", "datadog_app_key",
+         re.compile(r'(?:datadog|DD)[._-]?APP(?:LICATION)?[._-]?KEY["\s:=]+["\']?([a-f0-9]{40})', re.I), 0.90),
+
+        # ── PagerDuty ───────────────────────────────────────────────────
+        ("PagerDuty API Token", "api", "pagerduty_token",
+         re.compile(r'(?:pagerduty|PD)[._-]?(?:API[._-]?)?(?:TOKEN|KEY)["\s:=]+["\']?([A-Za-z0-9_+-]{20,})', re.I), 0.80),
+
+        # ── Sentry ──────────────────────────────────────────────────────
+        ("Sentry DSN", "api", "sentry_dsn",
+         re.compile(r'https://[a-f0-9]{32}@(?:o\d+\.)?(?:sentry\.io|[^/]+)/\d+'), 0.95),
+        ("Sentry Auth Token", "api", "sentry_auth_token",
+         re.compile(r'sntrys_[A-Za-z0-9_]{40,}'), 0.95),
+
+        # ── LaunchDarkly ────────────────────────────────────────────────
+        ("LaunchDarkly SDK Key", "api", "launchdarkly_sdk",
+         re.compile(r'sdk-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'), 0.90),
+        ("LaunchDarkly API Key", "api", "launchdarkly_api",
+         re.compile(r'api-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'), 0.90),
+
+        # ── Algolia ─────────────────────────────────────────────────────
+        ("Algolia API Key", "api", "algolia_api_key",
+         re.compile(r'(?:algolia)[._-]?(?:API[._-]?)?KEY["\s:=]+["\']?([a-f0-9]{32})', re.I), 0.85),
+        ("Algolia App ID", "api", "algolia_app_id",
+         re.compile(r'(?:algolia)[._-]?(?:APP(?:LICATION)?[._-]?)?ID["\s:=]+["\']?([A-Z0-9]{10})', re.I), 0.70),
+
+        # ── Mapbox ──────────────────────────────────────────────────────
+        ("Mapbox Access Token", "api", "mapbox_token",
+         re.compile(r'(?:pk|sk|tk)\.eyJ[A-Za-z0-9_-]{50,300}\.[\w-]+'), 0.90),
+
+        # ── Twitch ──────────────────────────────────────────────────────
+        ("Twitch Client ID", "api", "twitch_client_id",
+         re.compile(r'(?:twitch)[._-]?CLIENT[._-]?ID["\s:=]+["\']?([a-z0-9]{30})', re.I), 0.80),
+        ("Twitch Client Secret", "api", "twitch_client_secret",
+         re.compile(r'(?:twitch)[._-]?CLIENT[._-]?SECRET["\s:=]+["\']?([a-z0-9]{30})', re.I), 0.90),
+        ("Twitch OAuth Token", "api", "twitch_oauth",
+         re.compile(r'oauth:[a-z0-9]{30}'), 0.85),
+
+        # ── Discord ─────────────────────────────────────────────────────
+        ("Discord Bot Token", "api", "discord_bot_token",
+         re.compile(r'[MN][A-Za-z0-9]{23,}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,}'), 0.90),
+        ("Discord Webhook", "api", "discord_webhook",
+         re.compile(r'https://(?:ptb\.|canary\.)?discord(?:app)?\.com/api/webhooks/\d+/[A-Za-z0-9_-]+'), 0.95),
+        ("Discord Client Secret", "api", "discord_client_secret",
+         re.compile(r'(?:discord)[._-]?CLIENT[._-]?SECRET["\s:=]+["\']?([A-Za-z0-9_-]{32})', re.I), 0.85),
+
+        # ── Telegram ────────────────────────────────────────────────────
+        ("Telegram Bot Token", "api", "telegram_bot_token",
+         re.compile(r'\d{8,10}:AA[A-Za-z0-9_-]{33}'), 0.95),
+
+        # ── Heroku ──────────────────────────────────────────────────────
+        ("Heroku API Key", "cloud", "heroku_api_key",
+         re.compile(r'(?:heroku)[._-]?API[._-]?KEY["\s:=]+["\']?([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})', re.I), 0.90),
+        ("Heroku API Key (bare)", "cloud", "heroku_api_key_bare",
+         re.compile(r'[hH]eroku.*[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}'), 0.75),
+
+        # ── Shopify ─────────────────────────────────────────────────────
+        ("Shopify Access Token", "api", "shopify_access_token",
+         re.compile(r'shpat_[a-fA-F0-9]{32}'), 0.95),
+        ("Shopify Shared Secret", "api", "shopify_shared_secret",
+         re.compile(r'shpss_[a-fA-F0-9]{32}'), 0.95),
+        ("Shopify Custom App Token", "api", "shopify_custom_token",
+         re.compile(r'shpca_[a-fA-F0-9]{32}'), 0.95),
+        ("Shopify Private API Password", "api", "shopify_private_pw",
+         re.compile(r'shppa_[a-fA-F0-9]{32}'), 0.95),
+
+        # ── Linear ──────────────────────────────────────────────────────
+        ("Linear API Key", "api", "linear_api_key",
+         re.compile(r'lin_api_[A-Za-z0-9]{40}'), 0.95),
+
+        # ── Notion ──────────────────────────────────────────────────────
+        ("Notion Integration Token", "api", "notion_token",
+         re.compile(r'(?:ntn_|secret_)[A-Za-z0-9]{40,50}'), 0.85),
+
+        # ── Airtable ────────────────────────────────────────────────────
+        ("Airtable API Key", "api", "airtable_key",
+         re.compile(r'(?:airtable)[._-]?(?:API[._-]?)?KEY["\s:=]+["\']?(key[A-Za-z0-9]{14})', re.I), 0.85),
+        ("Airtable PAT", "api", "airtable_pat",
+         re.compile(r'pat[A-Za-z0-9]{14}\.[a-f0-9]{64}'), 0.95),
+
+        # ── Contentful ──────────────────────────────────────────────────
+        ("Contentful Delivery Token", "api", "contentful_delivery",
+         re.compile(r'(?:contentful)[._-]?(?:DELIVERY|CDA)[._-]?(?:TOKEN|KEY)["\s:=]+["\']?([A-Za-z0-9_-]{40,60})', re.I), 0.85),
+        ("Contentful Management Token", "api", "contentful_mgmt",
+         re.compile(r'CFPAT-[A-Za-z0-9_-]{40,}'), 0.95),
+
+        # ── Sanity ──────────────────────────────────────────────────────
+        ("Sanity API Token", "api", "sanity_token",
+         re.compile(r'sk[A-Za-z0-9]{40,80}'), 0.55),  # lower confidence — short prefix collides
+
+        # ── PlanetScale / Neon / Turso ──────────────────────────────────
+        ("PlanetScale DB Password", "database", "planetscale_pw",
+         re.compile(r'pscale_pw_[A-Za-z0-9_-]{40,}'), 0.95),
+        ("PlanetScale OAuth Token", "database", "planetscale_oauth",
+         re.compile(r'pscale_tkn_[A-Za-z0-9_-]{40,}'), 0.95),
+        ("Neon DB Connection String", "database", "neon_conn",
+         re.compile(r'postgres(?:ql)?://[^:]+:[^@]+@[a-z0-9-]+\.neon\.tech/\w+', re.I), 0.90),
+        ("Turso DB Token", "database", "turso_token",
+         re.compile(r'(?:turso|TURSO)[._-]?(?:AUTH[._-]?)?TOKEN["\s:=]+["\']?([A-Za-z0-9._-]{100,})', re.I), 0.85),
+
+        # ── Confluent / Kafka ───────────────────────────────────────────
+        ("Confluent Cloud API Key", "api", "confluent_api_key",
+         re.compile(r'(?:confluent|CONFLUENT)[._-]?(?:API[._-]?)?KEY["\s:=]+["\']?([A-Za-z0-9]{16})', re.I), 0.80),
+        ("Confluent Cloud API Secret", "api", "confluent_api_secret",
+         re.compile(r'(?:confluent|CONFLUENT)[._-]?(?:API[._-]?)?SECRET["\s:=]+["\']?([A-Za-z0-9+/]{60,80}=*)', re.I), 0.90),
+
+        # ── Okta ────────────────────────────────────────────────────────
+        ("Okta API Token", "api", "okta_api_token",
+         re.compile(r'00[A-Za-z0-9_-]{40}\.[A-Za-z0-9_-]+'), 0.85),
+        ("Okta Domain", "config", "okta_domain",
+         re.compile(r'(?:okta)[._-]?(?:DOMAIN|ORG[._-]?URL)["\s:=]+["\']?(https://[a-z0-9-]+\.okta(?:preview)?\.com)', re.I), 0.70),
+
+        # ── Auth0 ───────────────────────────────────────────────────────
+        ("Auth0 Client Secret", "api", "auth0_client_secret",
+         re.compile(r'(?:auth0)[._-]?CLIENT[._-]?SECRET["\s:=]+["\']?([A-Za-z0-9_-]{40,80})', re.I), 0.90),
+        ("Auth0 Management Token", "api", "auth0_mgmt_token",
+         re.compile(r'(?:auth0)[._-]?(?:MGMT|MANAGEMENT)[._-]?TOKEN["\s:=]+["\']?(eyJ[A-Za-z0-9_-]{50,})', re.I), 0.90),
+
+        # ── Git Platform PATs ───────────────────────────────────────────
+        ("GitHub PAT (classic)", "api", "github_pat_classic",
+         re.compile(r'ghp_[A-Za-z0-9]{36}'), 0.95),
+        ("GitHub OAuth Token", "api", "github_oauth",
+         re.compile(r'gho_[A-Za-z0-9]{36}'), 0.95),
+        ("GitHub App Token", "api", "github_app_token",
+         re.compile(r'(?:ghu|ghs)_[A-Za-z0-9]{36}'), 0.95),
+        ("GitHub Refresh Token", "api", "github_refresh",
+         re.compile(r'ghr_[A-Za-z0-9]{36,}'), 0.95),
+        ("GitHub Fine-grained PAT", "api", "github_fine_pat",
+         re.compile(r'github_pat_[A-Za-z0-9]{22}_[A-Za-z0-9]{59}'), 0.98),
+        ("GitLab PAT", "api", "gitlab_pat",
+         re.compile(r'glpat-[A-Za-z0-9_-]{20}'), 0.95),
+        ("GitLab Pipeline Trigger", "api", "gitlab_trigger",
+         re.compile(r'glptt-[a-f0-9]{40}'), 0.95),
+        ("Bitbucket App Password", "api", "bitbucket_app_pw",
+         re.compile(r'(?:bitbucket)[._-]?(?:APP[._-]?)?(?:PASSWORD|PW)["\s:=]+["\']?([A-Za-z0-9]{18,24})', re.I), 0.80),
+
+        # ── Package Registry Tokens ─────────────────────────────────────
+        ("npm Token", "api", "npm_token",
+         re.compile(r'npm_[A-Za-z0-9]{36}'), 0.95),
+        ("PyPI API Token", "api", "pypi_token",
+         re.compile(r'pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{50,}'), 0.98),
+        ("NuGet API Key", "api", "nuget_key",
+         re.compile(r'oy2[a-z0-9]{43}', re.I), 0.85),
+        ("RubyGems API Key", "api", "rubygems_key",
+         re.compile(r'rubygems_[a-f0-9]{48}'), 0.95),
+        ("Docker Hub PAT", "api", "dockerhub_pat",
+         re.compile(r'dckr_pat_[A-Za-z0-9_-]{27}'), 0.95),
+
+        # ── Slack ───────────────────────────────────────────────────────
+        ("Slack Bot Token", "api", "slack_bot_token",
+         re.compile(r'xoxb-[0-9]{10,13}-[0-9]{10,13}-[A-Za-z0-9]{24}'), 0.95),
+        ("Slack User Token", "api", "slack_user_token",
+         re.compile(r'xoxp-[0-9]{10,13}-[0-9]{10,13}-[0-9]{10,13}-[a-f0-9]{32}'), 0.95),
+        ("Slack App Token", "api", "slack_app_token",
+         re.compile(r'xapp-[0-9]+-[A-Z0-9]+-[0-9]+-[a-z0-9]+'), 0.90),
+        ("Slack Webhook", "api", "slack_webhook",
+         re.compile(r'https://hooks\.slack\.com/services/T[A-Z0-9]+/B[A-Z0-9]+/[A-Za-z0-9]+'), 0.95),
+        ("Slack Config Token", "api", "slack_config_token",
+         re.compile(r'xoxe\.xoxp-[0-9]+-[0-9]+-[0-9]+-[a-f0-9]+'), 0.90),
+
+        # ── Email Service Providers ─────────────────────────────────────
+        ("SendGrid API Key", "api", "sendgrid_key",
+         re.compile(r'SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}'), 0.98),
+        ("Mailgun API Key", "api", "mailgun_key",
+         re.compile(r'key-[a-f0-9]{32}'), 0.80),
+        ("Mailgun Domain Key", "api", "mailgun_domain_key",
+         re.compile(r'(?:mailgun)[._-]?(?:API[._-]?)?KEY["\s:=]+["\']?([a-f0-9-]{36})', re.I), 0.80),
+        ("Postmark Server Token", "api", "postmark_server",
+         re.compile(r'(?:postmark)[._-]?(?:SERVER[._-]?)?TOKEN["\s:=]+["\']?([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})', re.I), 0.85),
+        ("Mailchimp API Key", "api", "mailchimp_key",
+         re.compile(r'[a-f0-9]{32}-us\d{1,2}'), 0.90),
+        ("Resend API Key", "api", "resend_key",
+         re.compile(r're_[A-Za-z0-9]{20,40}'), 0.75),
+        ("Customer.io API Key", "api", "customerio_key",
+         re.compile(r'(?:customerio|CUSTOMERIO)[._-]?API[._-]?KEY["\s:=]+["\']?([A-Za-z0-9]{20,})', re.I), 0.80),
+
+        # ── CI/CD Platforms ─────────────────────────────────────────────
+        ("CircleCI Token", "api", "circleci_token",
+         re.compile(r'(?:circle|CIRCLE)[._-]?(?:CI[._-]?)?TOKEN["\s:=]+["\']?([a-f0-9]{40})', re.I), 0.85),
+        ("Travis CI Token", "api", "travis_token",
+         re.compile(r'(?:travis)[._-]?(?:CI[._-]?)?(?:TOKEN|API[._-]?TOKEN)["\s:=]+["\']?([A-Za-z0-9]{20,})', re.I), 0.80),
+        ("Codecov Token", "api", "codecov_token",
+         re.compile(r'(?:codecov)[._-]?TOKEN["\s:=]+["\']?([a-f0-9-]{36})', re.I), 0.85),
+        ("Jenkins Token", "api", "jenkins_token",
+         re.compile(r'(?:jenkins)[._-]?(?:API[._-]?)?TOKEN["\s:=]+["\']?([A-Fa-f0-9]{32,})', re.I), 0.80),
+        ("Buildkite Token", "api", "buildkite_token",
+         re.compile(r'bkua_[a-f0-9]{40}'), 0.95),
+
+        # ── Monitoring / APM ────────────────────────────────────────────
+        ("New Relic API Key", "api", "newrelic_api_key",
+         re.compile(r'NRAK-[A-Z0-9]{27}'), 0.95),
+        ("New Relic Ingest Key", "api", "newrelic_ingest",
+         re.compile(r'(?:NRII|NRIQ)-[A-Za-z0-9_-]{32}'), 0.95),
+        ("Grafana API Key", "api", "grafana_key",
+         re.compile(r'(?:eyJr|glc_)[A-Za-z0-9_=-]{30,}'), 0.75),
+        ("Grafana Service Account", "api", "grafana_sa",
+         re.compile(r'glsa_[A-Za-z0-9]{32}_[a-f0-9]{8}'), 0.95),
+        ("Dynatrace API Token", "api", "dynatrace_token",
+         re.compile(r'dt0c01\.[A-Z0-9]{24}\.[A-Z0-9]{64}'), 0.95),
+        ("Elastic APM Secret", "api", "elastic_apm",
+         re.compile(r'(?:elastic|ELASTIC)[._-]?APM[._-]?SECRET[._-]?TOKEN["\s:=]+["\']?([A-Za-z0-9_-]{20,})', re.I), 0.85),
+
+        # ── CDN / Edge ──────────────────────────────────────────────────
+        ("Cloudflare API Token", "cloud", "cloudflare_api_token",
+         re.compile(r'(?:cloudflare|CF)[._-]?API[._-]?TOKEN["\s:=]+["\']?([A-Za-z0-9_-]{40})', re.I), 0.90),
+        ("Cloudflare Global API Key", "cloud", "cloudflare_global_key",
+         re.compile(r'(?:cloudflare|CF)[._-]?(?:GLOBAL[._-]?)?API[._-]?KEY["\s:=]+["\']?([a-f0-9]{37})', re.I), 0.90),
+        ("Fastly API Token", "api", "fastly_token",
+         re.compile(r'(?:fastly)[._-]?(?:API[._-]?)?(?:TOKEN|KEY)["\s:=]+["\']?([A-Za-z0-9_-]{32})', re.I), 0.85),
+
+        # ── CMS / Headless CMS ──────────────────────────────────────────
+        ("Strapi API Token", "api", "strapi_token",
+         re.compile(r'(?:strapi)[._-]?(?:API[._-]?)?TOKEN["\s:=]+["\']?([A-Za-z0-9_-]{80,})', re.I), 0.80),
+        ("Prismic Token", "api", "prismic_token",
+         re.compile(r'(?:prismic)[._-]?(?:ACCESS[._-]?)?TOKEN["\s:=]+["\']?([A-Za-z0-9._-]{40,})', re.I), 0.80),
+        ("WP Engine API Key", "api", "wpengine_key",
+         re.compile(r'(?:wpengine|WPE)[._-]?API[._-]?KEY["\s:=]+["\']?([A-Za-z0-9]{20,})', re.I), 0.80),
+
+        # ── Payment (additional) ────────────────────────────────────────
+        ("Square Access Token", "gateway", "square_access_token",
+         re.compile(r'sq0atp-[A-Za-z0-9_-]{22}'), 0.90),
+        ("Square OAuth Secret", "gateway", "square_oauth_secret",
+         re.compile(r'sq0csp-[A-Za-z0-9_-]{43}'), 0.95),
+        ("Braintree Access Token", "gateway", "braintree_access",
+         re.compile(r'access_token\$(?:production|sandbox)\$[a-z0-9]+\$[a-f0-9]+'), 0.90),
+        ("Adyen API Key", "gateway", "adyen_key",
+         re.compile(r'(?:adyen)[._-]?API[._-]?KEY["\s:=]+["\']?([A-Za-z0-9]{24,})', re.I), 0.85),
+        ("Klarna API Key", "gateway", "klarna_key",
+         re.compile(r'(?:klarna)[._-]?API[._-]?(?:KEY|TOKEN)["\s:=]+["\']?([A-Za-z0-9_-]{20,})', re.I), 0.80),
+
+        # ── Infrastructure / Secrets ────────────────────────────────────
+        ("Doppler Service Token", "cloud", "doppler_service",
+         re.compile(r'dp\.st\.[a-z0-9_-]+\.[A-Za-z0-9]{40,}'), 0.95),
+        ("Infisical Token", "cloud", "infisical_token",
+         re.compile(r'st\.[a-f0-9]{8}\.[a-f0-9]{32}\.[a-f0-9]{16}'), 0.90),
+        ("Age Encryption Key", "credential", "age_secret_key",
+         re.compile(r'AGE-SECRET-KEY-1[A-Z0-9]{58}'), 0.95),
+
+        # ── Messaging / Realtime ────────────────────────────────────────
+        ("Pusher App Secret", "api", "pusher_secret",
+         re.compile(r'(?:pusher)[._-]?(?:APP[._-]?)?SECRET["\s:=]+["\']?([a-f0-9]{20})', re.I), 0.80),
+        ("Ably API Key", "api", "ably_key",
+         re.compile(r'[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}:[A-Za-z0-9_+/]{20,}'), 0.70),
+        ("PubNub Subscribe Key", "api", "pubnub_sub",
+         re.compile(r'sub-c-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'), 0.85),
+        ("PubNub Publish Key", "api", "pubnub_pub",
+         re.compile(r'pub-c-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'), 0.85),
+
+        # ── Search / Analytics ──────────────────────────────────────────
+        ("Mixpanel Token", "api", "mixpanel_token",
+         re.compile(r'(?:mixpanel)[._-]?TOKEN["\s:=]+["\']?([a-f0-9]{32})', re.I), 0.80),
+        ("Amplitude API Key", "api", "amplitude_key",
+         re.compile(r'(?:amplitude)[._-]?API[._-]?KEY["\s:=]+["\']?([a-f0-9]{32})', re.I), 0.80),
+        ("Segment Write Key", "api", "segment_write_key",
+         re.compile(r'(?:segment)[._-]?WRITE[._-]?KEY["\s:=]+["\']?([A-Za-z0-9]{20,})', re.I), 0.80),
+        ("Meilisearch API Key", "api", "meilisearch_key",
+         re.compile(r'(?:meilisearch|MEILI)[._-]?(?:MASTER[._-]?)?KEY["\s:=]+["\']?([A-Za-z0-9_-]{20,})', re.I), 0.75),
+        ("Typesense API Key", "api", "typesense_key",
+         re.compile(r'(?:typesense)[._-]?API[._-]?KEY["\s:=]+["\']?([A-Za-z0-9]{20,})', re.I), 0.75),
+
+        # ── Feature Flags / Config ──────────────────────────────────────
+        ("Split.io SDK Key", "api", "splitio_key",
+         re.compile(r'(?:split|SPLIT)[._-]?(?:IO[._-]?)?(?:SDK[._-]?)?KEY["\s:=]+["\']?([A-Za-z0-9]{30,})', re.I), 0.75),
+        ("Flagsmith Key", "api", "flagsmith_key",
+         re.compile(r'(?:flagsmith|FLAGSMITH)[._-]?(?:ENVIRONMENT[._-]?)?KEY["\s:=]+["\']?([A-Za-z0-9]{32,})', re.I), 0.75),
+        ("Unleash API Token", "api", "unleash_token",
+         re.compile(r'(?:unleash)[._-]?(?:API[._-]?)?TOKEN["\s:=]+["\']?([A-Za-z0-9:._-]{40,})', re.I), 0.80),
+
+        # ── Misc Cloud / SaaS ───────────────────────────────────────────
+        ("Pinecone API Key", "api", "pinecone_key",
+         re.compile(r'(?:pinecone)[._-]?API[._-]?KEY["\s:=]+["\']?([a-f0-9-]{36})', re.I), 0.85),
+        ("OpenSearch / Elasticsearch", "config", "es_connection",
+         re.compile(r'https?://[^:]+:[^@]+@[^/]+(?::9[02]\d{2})', re.I), 0.75),
+        ("Jira API Token", "api", "jira_token",
+         re.compile(r'(?:jira|JIRA)[._-]?(?:API[._-]?)?TOKEN["\s:=]+["\']?([A-Za-z0-9_-]{24,})', re.I), 0.80),
+        ("Confluence API Token", "api", "confluence_token",
+         re.compile(r'(?:confluence)[._-]?(?:API[._-]?)?TOKEN["\s:=]+["\']?([A-Za-z0-9_-]{24,})', re.I), 0.80),
+        ("Figma PAT", "api", "figma_pat",
+         re.compile(r'figd_[A-Za-z0-9_-]{40,}'), 0.95),
+        ("Vercel OIDC Token", "api", "vercel_oidc",
+         re.compile(r'(?:VERCEL_OIDC_TOKEN)["\s:=]+["\']?(eyJ[A-Za-z0-9_-]{50,})', re.I), 0.85),
+        ("Render API Key", "cloud", "render_key",
+         re.compile(r'rnd_[A-Za-z0-9]{32,}'), 0.90),
+        ("Fly.io Token", "cloud", "fly_token",
+         re.compile(r'FlyV1\s+fm[12]_[A-Za-z0-9_-]{40,}'), 0.95),
+        ("Railway Token", "cloud", "railway_token",
+         re.compile(r'(?:railway|RAILWAY)[._-]?TOKEN["\s:=]+["\']?([a-f0-9-]{36})', re.I), 0.85),
+        ("Planetscale Branch Password", "database", "planetscale_branch",
+         re.compile(r'pscale_pw_[A-Za-z0-9_-]{43}'), 0.95),
+
+        # ── Generic High-value Patterns ─────────────────────────────────
+        ("Bearer Token in Code", "credential", "bearer_inline",
+         re.compile(r'(?:Authorization|Bearer)["\s:=]+["\']?Bearer\s+(eyJ[A-Za-z0-9_-]{20,})', re.I), 0.70),
+        ("Basic Auth Credentials", "credential", "basic_auth_inline",
+         re.compile(r'(?:Authorization)["\s:=]+["\']?Basic\s+([A-Za-z0-9+/]{20,}={0,2})', re.I), 0.65),
+        ("Private Key Block", "credential", "private_key_block",
+         re.compile(r'-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----'), 0.98),
+        ("PKCS8 Private Key", "credential", "pkcs8_key",
+         re.compile(r'-----BEGIN ENCRYPTED PRIVATE KEY-----'), 0.95),
+        ("PGP Private Key Block", "credential", "pgp_private_key",
+         re.compile(r'-----BEGIN PGP PRIVATE KEY BLOCK-----'), 0.98),
+        ("SSH Private Key", "credential", "ssh_private_key_content",
+         re.compile(r'-----BEGIN OPENSSH PRIVATE KEY-----'), 0.98),
+        ("Connection String (generic)", "database", "generic_conn_string",
+         re.compile(r'(?:mongodb|mysql|postgres(?:ql)?|redis|amqp)://[^:]+:[^@\s]+@[^\s"\']+', re.I), 0.85),
+        ("JDBC Connection String", "database", "jdbc_conn_string",
+         re.compile(r'jdbc:[a-z]+://[^:]+:[^@]+@[^\s"\']+', re.I), 0.80),
+        ("S3 Presigned URL", "cloud", "s3_presigned",
+         re.compile(r'https://[a-z0-9.-]+\.s3[a-z0-9.-]*\.amazonaws\.com/.*[?&](?:X-Amz-Credential|AWSAccessKeyId)=', re.I), 0.85),
+        ("Google Maps API Key", "api", "google_maps_key",
+         re.compile(r'AIzaSy[A-Za-z0-9_-]{33}'), 0.85),
+        ("Password in URL", "credential", "password_in_url",
+         re.compile(r'://[A-Za-z0-9._%+-]+:([^@\s]{8,})@[^\s"\']+'), 0.70),
+        ("Environment Variable Leak", "config", "env_var_leak",
+         re.compile(r'(?:SECRET|PASSWORD|TOKEN|API_KEY|APIKEY|ACCESS_KEY|PRIVATE_KEY|AUTH)\s*[=:]\s*["\']?([A-Za-z0-9/+=_-]{16,})', re.I), 0.55),
     ]
     
     # False positive filters (skip matches containing these)
@@ -400,11 +747,14 @@ class SecretExtractor:
         "jcb_pan", "unionpay_pan", "diners_pan",
     })
 
+    # Maximum deduplicated values to track before evicting oldest entries
+    _SEEN_VALUES_MAX = 50_000
+
     def __init__(self, timeout: int = 10, max_concurrent: int = 20):
         self.timeout = timeout
         self.max_concurrent = max_concurrent
         self.semaphore = asyncio.Semaphore(max_concurrent)
-        self.seen_values: Set[str] = set()  # Dedup
+        self._seen_values: OrderedDict = OrderedDict()  # LRU-bounded dedup
 
     @staticmethod
     def _luhn_check(number: str) -> bool:
@@ -494,6 +844,148 @@ class SecretExtractor:
 
         return False
 
+    # ── Shannon Entropy Detection (v7.0) ──
+
+    @staticmethod
+    def _shannon_entropy(data: str) -> float:
+        """Calculate Shannon entropy of a string (bits per character).
+        
+        High-entropy strings (>4.0 bits) are likely secrets/keys.
+        English text averages ~3.5-4.0, random base64 averages ~5.0-6.0.
+        """
+        if not data:
+            return 0.0
+        freq = Counter(data)
+        length = len(data)
+        return -sum(
+            (count / length) * math.log2(count / length)
+            for count in freq.values()
+        )
+
+    # Regex for generic high-entropy tokens (base64, hex, mixed alphanumeric)
+    _HIGH_ENTROPY_RE = re.compile(
+        r'(?:'
+        r'(?:key|token|secret|password|api[_-]?key|access[_-]?token|auth[_-]?token|private[_-]?key|client[_-]?secret)'
+        r'[\s]*[\"\']?\s*[:=]\s*[\"\']?'
+        r')([A-Za-z0-9+/=_-]{20,256})',
+        re.IGNORECASE,
+    )
+
+    # Standalone high-entropy string patterns (hex, base64url)
+    _HEX_TOKEN_RE = re.compile(r'\b[a-f0-9]{32,128}\b')
+    _BASE64URL_TOKEN_RE = re.compile(r'\b[A-Za-z0-9_-]{40,256}={0,3}\b')
+
+    _ENTROPY_THRESHOLD = 4.2  # bits — above this is likely a secret
+    _ENTROPY_MIN_LENGTH = 20
+
+    # Words that commonly appear as high-entropy false positives
+    _ENTROPY_FP_WORDS = frozenset({
+        'abcdefghijklmnop', 'aaaaaaaaaaaaaaaa', 'function', 'undefined',
+        'constructor', 'prototype', 'classname', 'stylesheet',
+        'application', 'javascript', 'text/html', 'text/css',
+        'multipart', 'urlencoded', 'chunked', 'deflate',
+    })
+
+    def extract_high_entropy(self, text: str, url: str = "") -> List[ExtractedSecret]:
+        """Extract high-entropy strings that may be unknown secret types.
+        
+        This catches generic API keys, tokens, and secrets that don't match
+        any specific pattern. Uses Shannon entropy to filter noise.
+        
+        Returns:
+            List of ExtractedSecret with category='entropy' and lower confidence.
+        """
+        secrets = []
+        seen_in_call = set()
+
+        # Pattern 1: key=value assignments with high entropy values
+        for match in self._HIGH_ENTROPY_RE.finditer(text):
+            value = match.group(1)
+            if len(value) < self._ENTROPY_MIN_LENGTH:
+                continue
+            if value.lower() in self._ENTROPY_FP_WORDS:
+                continue
+            entropy = self._shannon_entropy(value)
+            if entropy < self._ENTROPY_THRESHOLD:
+                continue
+            if value in self._seen_values or value in seen_in_call:
+                continue
+            seen_in_call.add(value)
+
+            # Get context
+            start = max(0, match.start() - 80)
+            end = min(len(text), match.end() + 80)
+            context = text[start:end].replace("\n", " ").strip()
+
+            # Try to identify the key name from context
+            key_ctx = text[max(0, match.start() - 40):match.start()].lower()
+            key_name = "Unknown High-Entropy Token"
+            for label in ('api_key', 'api-key', 'apikey', 'secret', 'token',
+                          'password', 'access_token', 'auth_token', 'private_key',
+                          'client_secret', 'app_secret', 'app_key'):
+                if label in key_ctx:
+                    key_name = f"High-Entropy {label.replace('_', ' ').title()}"
+                    break
+
+            # Confidence scales with entropy (4.2→0.5, 6.0→0.85)
+            confidence = min(0.85, 0.5 + (entropy - self._ENTROPY_THRESHOLD) * 0.2)
+
+            secrets.append(ExtractedSecret(
+                url=url,
+                type="entropy_token",
+                category="entropy",
+                key_name=key_name,
+                value=value,
+                context=context,
+                confidence=round(confidence, 2),
+            ))
+
+        # Pattern 2: Standalone hex strings (32+ chars, e.g. API keys)
+        for match in self._HEX_TOKEN_RE.finditer(text):
+            value = match.group(0)
+            if len(value) < 32 or value in self._seen_values or value in seen_in_call:
+                continue
+            # Skip common hex false positives (CSS colors, hashes in URLs)
+            if len(value) == 32:  # Could be MD5 — require higher entropy
+                entropy = self._shannon_entropy(value)
+                if entropy < 3.8:
+                    continue
+            else:
+                entropy = self._shannon_entropy(value)
+                if entropy < self._ENTROPY_THRESHOLD:
+                    continue
+            # Check context for secret-like assignments
+            ctx_start = max(0, match.start() - 60)
+            ctx_text = text[ctx_start:match.start()].lower()
+            secret_indicators = ('key', 'token', 'secret', 'password', 'hash',
+                                 'auth', 'api', 'credential', 'private')
+            if not any(ind in ctx_text for ind in secret_indicators):
+                continue  # Skip hex strings without secret context
+            seen_in_call.add(value)
+
+            start = max(0, match.start() - 80)
+            end = min(len(text), match.end() + 80)
+            context = text[start:end].replace("\n", " ").strip()
+            confidence = min(0.75, 0.4 + (entropy - 3.5) * 0.15)
+
+            secrets.append(ExtractedSecret(
+                url=url,
+                type="entropy_hex",
+                category="entropy",
+                key_name="High-Entropy Hex Token",
+                value=value,
+                context=context,
+                confidence=round(confidence, 2),
+            ))
+
+        # Update seen values with new finds
+        for s in secrets:
+            self._seen_values[s.value] = True
+            if len(self._seen_values) > self._SEEN_VALUES_MAX:
+                self._seen_values.popitem(last=False)
+
+        return secrets
+
     def extract_from_text(self, text: str, url: str = "") -> List[ExtractedSecret]:
         """Extract secrets from text content.
         
@@ -539,10 +1031,13 @@ class SecretExtractor:
                     if not any(w in context_window for w in _card_context_words):
                         continue
                 
-                # Dedup
-                if value in self.seen_values:
+                # Dedup (LRU-bounded to _SEEN_VALUES_MAX)
+                if value in self._seen_values:
+                    self._seen_values.move_to_end(value)
                     continue
-                self.seen_values.add(value)
+                self._seen_values[value] = True
+                if len(self._seen_values) > self._SEEN_VALUES_MAX:
+                    self._seen_values.popitem(last=False)
                 
                 # Get surrounding context (100 chars before and after)
                 start = max(0, match.start() - 100)
@@ -565,6 +1060,14 @@ class SecretExtractor:
                     logger.debug(f"Found {name}: {value[:30]} from {url[:60]}")
                 else:
                     logger.info(f"Found {name}: {value[:50]} from {url[:80]}")
+        
+        # v7.0: Entropy-based detection for unknown secret types
+        known_values = {s.value for s in secrets}
+        entropy_secrets = self.extract_high_entropy(text, url)
+        for es in entropy_secrets:
+            if es.value not in known_values:
+                secrets.append(es)
+                logger.debug(f"Found entropy secret: {es.value[:30]}... (entropy) from {url[:60]}")
         
         return secrets
 
@@ -631,6 +1134,57 @@ class SecretExtractor:
         
         return all_secrets
 
+    async def auto_validate(
+        self,
+        secrets: List[ExtractedSecret],
+        key_validator=None,
+    ) -> List[ExtractedSecret]:
+        """Auto-validate extracted secrets against live services.
+        
+        Integrates with KeyValidator to check if extracted keys are live.
+        Updates confidence scores based on validation results:
+        - Live key: confidence boosted to max(current, 0.95)
+        - Dead key: confidence reduced by 50%
+        - Unvalidatable: unchanged
+        
+        Args:
+            secrets: List of extracted secrets to validate
+            key_validator: Optional KeyValidator instance. If None, returns secrets unchanged.
+
+        Returns:
+            Updated list of secrets with validation results appended to context.
+        """
+        if key_validator is None:
+            return secrets
+
+        for secret in secrets:
+            key_type = secret.type
+            # Skip entropy-detected and non-validatable types
+            if key_type.startswith("entropy_"):
+                continue
+            try:
+                result = await key_validator.validate_key(
+                    key_type=key_type,
+                    key_value=secret.value,
+                    source_url=secret.url,
+                )
+                if result.is_live is True:
+                    secret.confidence = max(secret.confidence, 0.95)
+                    perms = ", ".join(result.permissions[:5]) if result.permissions else "unknown"
+                    secret.context += f" [LIVE — perms: {perms}]"
+                    logger.info(
+                        f"[AutoValidate] LIVE {secret.type}: {secret.value[:30]}... "
+                        f"perms={perms}"
+                    )
+                elif result.is_live is False:
+                    secret.confidence *= 0.5
+                    secret.context += " [DEAD — validation failed]"
+                # If is_live is None, validator didn't support this type — skip
+            except Exception as e:
+                logger.debug(f"[AutoValidate] Error validating {key_type}: {e}")
+
+        return secrets
+
     def get_gateway_secrets(self, secrets: List[ExtractedSecret]) -> List[ExtractedSecret]:
         """Filter secrets to only gateway/payment related."""
         return [s for s in secrets if s.category == "gateway"]
@@ -692,7 +1246,7 @@ class SecretExtractor:
             own_session = True
         
         all_secrets = []
-        parsed = __import__('urllib.parse', fromlist=['urlparse']).urlparse(url)
+        parsed = urlparse(url)
         base = f"{parsed.scheme}://{parsed.netloc}"
         platform_info = None
         endpoints_info = {}

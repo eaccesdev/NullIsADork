@@ -1,5 +1,5 @@
 """
-MadyDorker v4.0.0 — Main Pipeline & Telegram Bot
+MadyDorker v7.0 — Main Pipeline & Telegram Bot
 
 Unified pipeline: Dorker → Scanner → Exploiter → Dumper → Reporter
 
@@ -48,7 +48,7 @@ Commands:
     /deepscan <url> — Deep scan a URL (crawl + extract + SQLi)
 """
 
-VERSION = "4.0.0"
+VERSION = "7.0.0"
 
 import os
 import sys
@@ -171,6 +171,7 @@ from proxy_manager import ProxyManager
 from browser_engine import (
     BrowserManager,
     _HAS_PLAYWRIGHT,
+    _HAS_CAMOUFOX,
     flaresolverr_crawl,
     spa_extract,
     spa_extract_with_flaresolverr,
@@ -418,6 +419,37 @@ try:
 except ImportError:
     HAS_PAYMENT_DISCOVERY = False
 
+# v7.0 Nuclei CVE scanner integration
+try:
+    from nuclei_runner import NucleiRunner, NucleiScanResult, is_nuclei_available
+    HAS_NUCLEI = True
+except ImportError:
+    HAS_NUCLEI = False
+
+# v7.0 AI-powered dork generation
+try:
+    from ai_dorker import AIDorkGenerator, AIDorkConfig, generate_ai_dorks, is_ai_dork_configured
+    HAS_AI_DORKER = True
+except ImportError:
+    HAS_AI_DORKER = False
+
+# v7.0 Recon pipeline orchestrator
+try:
+    from recon_pipeline import ReconPipeline, ReconConfig, DomainReconResult, quick_recon
+    HAS_RECON_PIPELINE = True
+except ImportError:
+    HAS_RECON_PIPELINE = False
+
+# v7.0 Credential tester & breach lookup
+try:
+    from credential_tester import (
+        CredentialTester, BreachResult, CredentialPair,
+        CredentialReport, password_strength,
+    )
+    HAS_CREDENTIAL_TESTER = True
+except ImportError:
+    HAS_CREDENTIAL_TESTER = False
+
 
 # ── v7.0 E.4: Response Caching Layer ──────────────────────────────────────────
 # Caches initial HTTP GET responses so downstream pipeline stages (WAF detection,
@@ -440,6 +472,8 @@ class _CachedResponse:
 class ResponseCache:
     """URL → CachedResponse LRU cache with TTL expiry.
 
+    Uses OrderedDict for O(1) LRU operations instead of O(n) list.remove().
+
     Usage::
         cache = ResponseCache(max_entries=5000, ttl=30)
         cached = cache.get(url)
@@ -452,8 +486,8 @@ class ResponseCache:
     """
 
     def __init__(self, max_entries: int = 5000, ttl: int = 30):
-        self._store: Dict[str, _CachedResponse] = {}
-        self._order: list = []  # LRU order (oldest first)
+        from collections import OrderedDict
+        self._store: OrderedDict[str, _CachedResponse] = OrderedDict()
         self.max_entries = max_entries
         self.ttl = ttl
         self.hits = 0
@@ -467,43 +501,30 @@ class ResponseCache:
             self.misses += 1
             return None
         if _t.monotonic() - entry.ts > self.ttl:
-            # Expired
+            # Expired — O(1) delete
             del self._store[url]
-            try:
-                self._order.remove(url)
-            except ValueError:
-                pass
             self.misses += 1
             return None
         self.hits += 1
-        # Move to end (most recently used)
-        try:
-            self._order.remove(url)
-        except ValueError:
-            pass
-        self._order.append(url)
+        # Move to end (most recently used) — O(1)
+        self._store.move_to_end(url)
         return entry
 
     def put(self, url: str, status: int, headers: dict, body: str):
         """Cache a response. Evicts LRU entries if at capacity."""
         if url in self._store:
-            try:
-                self._order.remove(url)
-            except ValueError:
-                pass
+            # Update existing — move to end
+            del self._store[url]
         elif len(self._store) >= self.max_entries:
-            # Evict oldest
-            while self._order and len(self._store) >= self.max_entries:
-                oldest = self._order.pop(0)
-                self._store.pop(oldest, None)
+            # Evict oldest (first item) — O(1) via popitem(last=False)
+            while self._store and len(self._store) >= self.max_entries:
+                self._store.popitem(last=False)
 
         self._store[url] = _CachedResponse(status, headers, body, url)
-        self._order.append(url)
 
     def clear(self):
         """Clear all cached responses."""
         self._store.clear()
-        self._order.clear()
         self.hits = 0
         self.misses = 0
 
@@ -532,6 +553,53 @@ class MadyDorkerPipeline:
         )
         # v3.2: Dork mutation engine for enhanced dork generation
         self.dork_mutator = DorkMutator() if HAS_DORK_MUTATOR else None
+
+        # v7.0: Nuclei CVE scanner
+        self.nuclei_runner = None
+        if HAS_NUCLEI and getattr(self.config, 'nuclei_enabled', True):
+            try:
+                if is_nuclei_available():
+                    self.nuclei_runner = NucleiRunner()
+                    logger.info("[INIT] Nuclei scanner ready")
+                else:
+                    logger.debug("[INIT] Nuclei binary not found — skipping CVE scan stage")
+            except Exception as e:
+                logger.debug(f"[INIT] Nuclei init failed: {e}")
+
+        # v7.0: AI-powered dork generator
+        self.ai_dorker = None
+        if HAS_AI_DORKER and getattr(self.config, 'ai_dorks_enabled', True):
+            try:
+                self.ai_dorker = AIDorkGenerator()
+                logger.info(f"[INIT] AI dorker ready (provider={self.ai_dorker.config.provider})")
+            except Exception as e:
+                logger.debug(f"[INIT] AI dorker init failed: {e}")
+
+        # v7.0: Recon pipeline
+        self.recon_pipeline = None
+        if HAS_RECON_PIPELINE:
+            try:
+                recon_conf = ReconConfig(
+                    nuclei_scan=self.nuclei_runner is not None,
+                    crawl=False,  # Crawl handled by main pipeline
+                )
+                self.recon_pipeline = ReconPipeline(config=recon_conf)
+                logger.info("[INIT] Recon pipeline ready")
+            except Exception as e:
+                logger.debug(f"[INIT] Recon pipeline init failed: {e}")
+
+        # v7.0: Credential tester & breach lookup
+        self.credential_tester = None
+        if HAS_CREDENTIAL_TESTER:
+            try:
+                self.credential_tester = CredentialTester(
+                    config=self.config,
+                    reporter=self.reporter,
+                    db=self.db,
+                )
+                logger.info("[INIT] Credential tester ready")
+            except Exception as e:
+                logger.debug(f"[INIT] Credential tester init failed: {e}")
 
         # v3.3: Payment site discovery engine
         self.payment_discoverer = None  # Initialized after proxy_manager is set up
@@ -596,43 +664,23 @@ class MadyDorkerPipeline:
 
             self.searcher.proxy_manager = self.proxy_manager
 
-        # v4.2: Quick proxy connectivity check at startup
+        # v4.2: Quick proxy connectivity check at startup (deferred to async _check_proxy_health)
         self._proxy_healthy = True
-        if self.proxy_manager and self.proxy_manager.has_proxies:
-            import subprocess
+        self._proxy_check_needed = bool(self.proxy_manager and self.proxy_manager.has_proxies)
+        self._proxy_test_str = None
+        if self._proxy_check_needed:
             try:
                 _test_proxy = all_inline[0] if all_inline else None
                 if _test_proxy:
-                    # Parse host:port:user:pass format
                     _pp = _test_proxy.split(':')
                     if len(_pp) >= 4:
-                        _proxy_str = f"http://{_pp[2]}:{_pp[3]}@{_pp[0]}:{_pp[1]}"
+                        self._proxy_test_str = f"http://{_pp[2]}:{_pp[3]}@{_pp[0]}:{_pp[1]}"
                     elif len(_pp) >= 2:
-                        _proxy_str = f"http://{_pp[0]}:{_pp[1]}"
+                        self._proxy_test_str = f"http://{_pp[0]}:{_pp[1]}"
                     else:
-                        _proxy_str = _test_proxy
-                    _r = subprocess.run(
-                        ['curl', '-s', '-o', '/dev/null', '-w', '%{http_code}',
-                         '-x', _proxy_str, '--connect-timeout', '5',
-                         'https://www.bing.com/search?q=test'],
-                        capture_output=True, text=True, timeout=10
-                    )
-                    _code = _r.stdout.strip()
-                    if _code == '000' or _code == '':
-                        logger.warning(f"⚠️  PROXY UNREACHABLE (HTTP {_code}) — falling back to direct connections")
-                        self._proxy_healthy = False
-                        # Clear proxies so searcher goes direct
-                        self.searcher.proxies = []
-                        self.searcher.proxy_manager = None
-                        self.proxy_manager = None
-                    else:
-                        logger.info(f"✅ Proxy check passed (HTTP {_code})")
-            except Exception as e:
-                logger.warning(f"⚠️  Proxy health check failed: {e} — falling back to direct")
-                self._proxy_healthy = False
-                self.searcher.proxies = []
-                self.searcher.proxy_manager = None
-                self.proxy_manager = None
+                        self._proxy_test_str = _test_proxy
+            except Exception:
+                pass
 
         # v3.3: Payment discovery engine placeholder (initialized after DB setup)
         self.payment_discoverer = None
@@ -808,21 +856,25 @@ class MadyDorkerPipeline:
                 f"max_pages={self.config.deep_crawl_max_pages}"
             )
 
-        # Browser engine (Phase 3 — v3.7 search resilience)
+        # Browser engine (Phase 3 — v3.7 search resilience, v7.0 Camoufox)
         self.browser_manager = None
-        if self.config.browser_enabled and _HAS_PLAYWRIGHT:
+        if self.config.browser_enabled and (_HAS_PLAYWRIGHT or _HAS_CAMOUFOX):
             self.browser_manager = BrowserManager(
                 headless=self.config.browser_headless,
                 max_concurrent=self.config.browser_max_concurrent,
                 page_timeout=self.config.browser_page_timeout,
+                use_camoufox=getattr(self.config, 'use_camoufox', True),
+                browserforge_rotate=getattr(self.config, 'browserforge_rotate', True),
+                camoufox_geoip=getattr(self.config, 'camoufox_geoip', False),
             )
             self.searcher.browser_manager = self.browser_manager
             self.searcher.browser_fallback_enabled = True
             self.searcher.browser_engines = self.config.browser_engines
-            logger.info("🌐 Headless browser engine enabled (Playwright/Chromium)")
-        elif self.config.browser_enabled and not _HAS_PLAYWRIGHT:
+            engine_name = "Camoufox" if _HAS_CAMOUFOX else "Playwright/Chromium"
+            logger.info(f"🌐 Headless browser engine enabled ({engine_name})")
+        elif self.config.browser_enabled and not (_HAS_PLAYWRIGHT or _HAS_CAMOUFOX):
             logger.warning(
-                "🌐 Browser engine requested but Playwright not installed: pip install playwright && playwright install chromium"
+                "🌐 Browser engine requested but no browser backend installed: pip install camoufox || pip install playwright && playwright install chromium"
             )
 
         # Port Scanner (Phase 4 — v3.10)
@@ -1211,9 +1263,9 @@ class MadyDorkerPipeline:
             parsed = urlparse(url)
             domain = parsed.netloc.lower()
 
-            for skip in self.config.skip_domains:
-                if skip in domain:
-                    return True
+            # O(k) skip check via frozenset suffix matching (k = domain depth)
+            if self.config.should_skip_domain(domain):
+                return True
 
             # ── v6.1: Auto-skip popular/hardened domain patterns ──
             # Catch entire categories without listing every subdomain
@@ -2113,10 +2165,75 @@ class MadyDorkerPipeline:
                         except Exception as e:
                             logger.debug(f"Subdomain enumeration failed: {e}")
 
-                    # Fire both recon stages in parallel
+                    async def _stage_nuclei_scan():
+                        """Step 1d: Nuclei CVE Scan (once per base domain, v7.0)"""
+                        if not (self.nuclei_runner and not _has_query_params):
+                            return
+                        try:
+                            base_domain = domain
+                            cooldown_key = f"_nuclei_{base_domain}"
+                            if self.db.is_domain_on_cooldown(cooldown_key, 24):
+                                return
+                            # Gather tech stack tags from domain_intel if available
+                            tech_tags = []
+                            if result.get("domain_intel") and isinstance(result["domain_intel"], dict):
+                                for tech in result["domain_intel"].get("technologies", []):
+                                    tech_tags.extend(
+                                        self.nuclei_runner.TECH_TO_TAGS.get(tech.lower(), [])
+                                    )
+                            nuclei_result = await asyncio.wait_for(
+                                self.nuclei_runner.scan(
+                                    target=base_domain,
+                                    severity=["critical", "high"],
+                                    tags=list(set(tech_tags)) if tech_tags else None,
+                                    rate_limit=50,
+                                ),
+                                timeout=getattr(self.config, 'stage_timeout_nuclei', 120),
+                            )
+                            if nuclei_result and nuclei_result.findings:
+                                result["nuclei"] = {
+                                    "findings": len(nuclei_result.findings),
+                                    "critical": nuclei_result.critical_count,
+                                    "high": nuclei_result.high_count,
+                                    "cves": [f.cve_id for f in nuclei_result.findings if f.cve_id],
+                                    "details": [
+                                        {
+                                            "template": f.template_id,
+                                            "severity": f.severity,
+                                            "cve": f.cve_id,
+                                            "url": f.matched_url,
+                                        }
+                                        for f in nuclei_result.findings[:20]
+                                    ],
+                                }
+                                # Build Telegram message
+                                cve_list = [f.cve_id for f in nuclei_result.findings if f.cve_id]
+                                msg = (
+                                    f"⚠️ <b>Nuclei CVE Scan</b>\n"
+                                    f"<code>{base_domain}</code>\n"
+                                    f"Findings: {len(nuclei_result.findings)} "
+                                    f"({nuclei_result.critical_count}C / {nuclei_result.high_count}H)\n"
+                                )
+                                if cve_list:
+                                    msg += "CVEs: " + ", ".join(cve_list[:10]) + "\n"
+                                for f in nuclei_result.findings[:5]:
+                                    msg += f"  • <code>{f.template_id}</code> [{f.severity}] {f.matched_url}\n"
+                                await self._report_dedup(url, "nuclei", base_domain, msg)
+                                logger.info(
+                                    f"[Nuclei] {base_domain}: {len(nuclei_result.findings)} findings "
+                                    f"({nuclei_result.critical_count}C/{nuclei_result.high_count}H)"
+                                )
+                            self.db.add_seen_domain(cooldown_key)
+                        except asyncio.TimeoutError:
+                            logger.debug(f"Nuclei scan timed out for {domain}")
+                        except Exception as e:
+                            logger.debug(f"Nuclei scan failed: {e}")
+
+                    # Fire all recon stages in parallel
                     await asyncio.gather(
                         _stage_port_scan(),
                         _stage_subdomain_enum(),
+                        _stage_nuclei_scan(),
                         return_exceptions=True,
                     )
 
@@ -2842,6 +2959,52 @@ class MadyDorkerPipeline:
                             logger.debug(f"[JS] Analysis timed out for {url[:60]}")
                         except Exception as e:
                             logger.warning(f"[JS] Analysis failed for {url[:60]}: {e}")
+
+                    # ─── Step 3b½: WebSocket Scanner ───────────────────────────
+                    # Scan any WebSocket endpoints discovered by JS analysis
+                    ws_urls_to_scan: list = []
+                    if js_analysis_result and getattr(js_analysis_result, 'websocket_urls', None):
+                        ws_urls_to_scan = js_analysis_result.websocket_urls[:5]
+                    if ws_urls_to_scan:
+                        try:
+                            from websocket_scanner import WebSocketScanner
+                            ws_scanner = WebSocketScanner(timeout=8, concurrency=3)
+                            ws_results = await asyncio.wait_for(
+                                ws_scanner.scan_batch(ws_urls_to_scan, session),
+                                timeout=getattr(self.config, 'stage_timeout_ws', 30),
+                            )
+                            ws_vuln_count = 0
+                            for ws_res in ws_results:
+                                if hasattr(ws_res, 'is_vulnerable') and ws_res.is_vulnerable:
+                                    ws_vuln_count += 1
+                                    for finding in ws_res.findings:
+                                        if not finding.vulnerable:
+                                            continue
+                                        result["vulns"].append({
+                                            "type": f"ws_{finding.vuln_type}",
+                                            "url": finding.url,
+                                            "severity": finding.severity,
+                                            "evidence": finding.evidence[:300],
+                                            "confidence": finding.confidence,
+                                        })
+                                        await self.reporter._send_message(
+                                            f"🔌 <b>WebSocket Vuln: {finding.vuln_type.upper()}</b>\n"
+                                            f"<code>{finding.url[:80]}</code>\n"
+                                            f"Severity: {finding.severity} | Confidence: {finding.confidence:.0%}\n"
+                                            f"Payload: <code>{html_module.escape(finding.payload_used[:100])}</code>\n"
+                                            f"Evidence: {html_module.escape(finding.evidence[:200])}\n"
+                                            f"#websocket #{finding.vuln_type}"
+                                        )
+                            if ws_vuln_count:
+                                logger.info(f"[WS] {url[:50]} → {ws_vuln_count} vulnerable WS endpoints")
+                            result["ws_scanned"] = len(ws_urls_to_scan)
+                            result["ws_vulns"] = ws_vuln_count
+                        except asyncio.TimeoutError:
+                            logger.debug(f"[WS] Scanner timed out for {url[:60]}")
+                        except ImportError:
+                            logger.debug("[WS] websocket_scanner not available")
+                        except Exception as e:
+                            logger.debug(f"[WS] Scanner error for {url[:60]}: {e}")
 
                     # ─── Step 3c: API Endpoint Bruteforce ──────────────────────
                     # Probe common REST/GraphQL paths, OpenAPI specs, admin panels
@@ -4798,6 +4961,35 @@ class MadyDorkerPipeline:
             except Exception as e:
                 logger.debug(f"[DorkMutator] Mutation failed: {e}")
 
+        # v7.0: AI-powered dork generation (async, fire-and-forget on first cycle only)
+        if self.ai_dorker and getattr(self.config, 'ai_dorks_enabled', True):
+            if not getattr(self, '_ai_dorks_generated', False):
+                try:
+                    ai_count_before = len(dorks)
+                    # Pick categories based on what scanner focuses on
+                    categories = ["sqli", "secrets", "gateways", "admin"]
+                    ai_new_dorks: List[str] = []
+                    for cat in categories:
+                        try:
+                            cat_dorks = await asyncio.wait_for(
+                                self.ai_dorker.generate(category=cat, count=15),
+                                timeout=30.0,
+                            )
+                            ai_new_dorks.extend(cat_dorks)
+                        except (asyncio.TimeoutError, Exception) as ai_err:
+                            logger.debug(f"[AIDorker] {cat} generation failed: {ai_err}")
+                    if ai_new_dorks:
+                        existing_set = set(dorks)
+                        unique_ai = [d for d in ai_new_dorks if d not in existing_set]
+                        dorks.extend(unique_ai)
+                        random.shuffle(dorks)
+                        logger.info(f"[AIDorker] Generated {len(ai_new_dorks)} AI dorks, "
+                                   f"{len(unique_ai)} unique added ({ai_count_before} → {len(dorks)})")
+                    self._ai_dorks_generated = True
+                except Exception as e:
+                    logger.debug(f"[AIDorker] AI dork generation failed: {e}")
+                    self._ai_dorks_generated = True  # Don't retry on every cycle
+
         # --- Per-cycle dork batching: only process a slice of dorks per cycle ---
         _dorks_per_cycle = getattr(self.config, "dorks_per_cycle", 500)
         if _dorks_per_cycle > 0 and len(dorks) > _dorks_per_cycle:
@@ -5315,6 +5507,44 @@ class MadyDorkerPipeline:
             f"{self._cycle_errors} errors ==="
         )
 
+    async def _check_proxy_health(self):
+        """Async proxy connectivity check — called once at start()."""
+        if not self._proxy_check_needed or not self._proxy_test_str:
+            return
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                'curl', '-s', '-o', '/dev/null', '-w', '%{http_code}',
+                '-x', self._proxy_test_str, '--connect-timeout', '5',
+                'https://www.bing.com/search?q=test',
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            try:
+                _stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=10)
+                _code = _stdout.decode().strip()
+            except asyncio.TimeoutError:
+                try:
+                    proc.kill()
+                except ProcessLookupError:
+                    pass
+                _code = '000'
+            if _code == '000' or _code == '':
+                logger.warning(f"⚠️  PROXY UNREACHABLE (HTTP {_code}) — falling back to direct connections")
+                self._proxy_healthy = False
+                self.searcher.proxies = []
+                self.searcher.proxy_manager = None
+                self.proxy_manager = None
+            else:
+                logger.info(f"✅ Proxy check passed (HTTP {_code})")
+        except Exception as e:
+            logger.warning(f"⚠️  Proxy health check failed: {e} — falling back to direct")
+            self._proxy_healthy = False
+            self.searcher.proxies = []
+            self.searcher.proxy_manager = None
+            self.proxy_manager = None
+        finally:
+            self._proxy_check_needed = False
+
     async def start(self):
         """Start the full pipeline in continuous mode."""
         if self.running:
@@ -5324,6 +5554,9 @@ class MadyDorkerPipeline:
         self.start_time = datetime.now()
 
         logger.info(f"🚀 MadyDorker v{VERSION} Starting...")
+
+        # v4.2: Async proxy health check (moved from __init__)
+        await self._check_proxy_health()
 
         # Start proxy manager (load files, health check, background tasks)
         if self.proxy_manager:
@@ -6234,6 +6467,7 @@ _SECTION_SCANNING = (
     "\n"
     "/scan <code>&lt;url&gt;</code>  ·  Quick scan\n"
     "/deepscan <code>&lt;url&gt;</code>  ·  Full audit\n"
+    "/recon <code>&lt;domain&gt;</code>  ·  Full recon pipeline\n"
     "/mass <code>url1 url2 …</code>  ·  Batch up to 25\n"
     "/authscan <code>&lt;url&gt; cookies</code>  ·  Behind login\n"
     "/target <code>&lt;category&gt;</code>  ·  Focused scan\n"
@@ -7154,9 +7388,9 @@ async def _do_scan(update: Update, url: str):
         except Exception as e:
             logger.error(f"JS analysis error: {e}")
 
-        # Step B: Playwright SPA Extraction — render page and intercept API calls
+        # Step B: Browser SPA Extraction — render page and intercept API calls
         try:
-            if _HAS_PLAYWRIGHT:
+            if _HAS_PLAYWRIGHT or _HAS_CAMOUFOX:
                 spa_result = await spa_extract(
                     url, wait_seconds=4.0, scroll=True, intercept_api=True
                 )
@@ -8215,6 +8449,166 @@ async def cmd_deepscan(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await cmd_scan(update, context)
 
 
+async def cmd_recon(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /recon <domain> — full recon pipeline: subdomains + intel + ports + nuclei."""
+    if not await require_auth(update): return
+    if not context.args:
+        await update.message.reply_text("Usage: /recon <domain>\nExample: /recon example.com")
+        return
+
+    if not HAS_RECON_PIPELINE:
+        await update.message.reply_text("❌ Recon pipeline module not available.")
+        return
+
+    chat_id = update.effective_chat.id
+    existing = scan_tasks.get(chat_id)
+    if existing and not existing.done():
+        await update.message.reply_text(
+            "⚠️ A scan is already running. Use /stopscan to cancel it first."
+        )
+        return
+
+    domain = context.args[0].strip().lower()
+    # Strip protocol if provided
+    if domain.startswith("http://"):
+        domain = domain[7:]
+    elif domain.startswith("https://"):
+        domain = domain[8:]
+    domain = domain.rstrip("/").split("/")[0]
+
+    # SSRF protection
+    if _is_internal_url(f"https://{domain}"):
+        await update.message.reply_text("⛔ Scanning internal/private IPs is not allowed.")
+        return
+
+    await update.message.reply_text(
+        f"🔍 <b>Recon Pipeline Starting</b>\n"
+        f"<code>{domain}</code>\n\n"
+        f"Stage 1: Subdomain Enum + Domain Intel + WAF Detection\n"
+        f"Stage 2: Port Scan\n"
+        f"Stage 3: Nuclei CVE Scan\n\n"
+        f"Use /stopscan to cancel.",
+        parse_mode="HTML",
+    )
+
+    async def _run_recon():
+        try:
+            p = get_pipeline()
+            proxy = ""
+            if p.proxy_manager:
+                proxy = p.proxy_manager.get_proxy() or ""
+
+            use_nuclei = p.nuclei_runner is not None
+            config = ReconConfig(
+                nuclei_scan=use_nuclei,
+                crawl=False,
+            )
+            pipeline = ReconPipeline(config=config, proxy=proxy, db=p.db)
+
+            async def _progress_cb(d: str, stage: str, pct: float):
+                try:
+                    await update.message.reply_text(
+                        f"🔄 <b>{stage}</b> for <code>{d}</code>… {pct:.0%}",
+                        parse_mode="HTML",
+                    )
+                except Exception:
+                    pass
+
+            pipeline.progress_callback = _progress_cb
+
+            result = await pipeline.run(domain)
+
+            # Send summary
+            summary = result.telegram_summary()
+            await update.message.reply_text(summary, parse_mode="HTML")
+
+            # If there are nuclei findings, send details
+            if result.nuclei_findings and result.stages.get("nuclei") and result.stages["nuclei"].data:
+                nuclei_data = result.stages["nuclei"].data
+                findings = nuclei_data.get("findings_detail", [])
+                if findings:
+                    detail_lines = ["<b>Nuclei Details:</b>"]
+                    for f in findings[:15]:
+                        sev = f.get("severity", "?")
+                        tmpl = f.get("template_id", "?")
+                        cve = f.get("cve_id", "")
+                        murl = f.get("matched_url", "")
+                        cve_tag = f" ({cve})" if cve else ""
+                        detail_lines.append(f"  • [{sev}] <code>{tmpl}</code>{cve_tag}\n    {murl}")
+                    try:
+                        await update.message.reply_text("\n".join(detail_lines), parse_mode="HTML")
+                    except Exception:
+                        pass
+
+        except asyncio.CancelledError:
+            await update.message.reply_text("🛑 Recon cancelled.")
+        except Exception as e:
+            logger.error(f"Recon task error: {e}")
+            await update.message.reply_text(f"❌ Recon error: {str(e)[:200]}")
+        finally:
+            scan_tasks.pop(chat_id, None)
+
+    task = asyncio.create_task(_run_recon())
+    scan_tasks[chat_id] = task
+
+
+async def cmd_credcheck(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /credcheck <email> — check email against breach databases.
+    
+    Usage:
+        /credcheck user@example.com
+        /credcheck user@example.com password123
+    """
+    if not await require_auth(update):
+        return
+    if not context.args:
+        await update.message.reply_text(
+            "Usage: /credcheck <email> [password]\n"
+            "Example: /credcheck user@example.com\n"
+            "Example: /credcheck user@example.com mypassword\n\n"
+            "Checks HaveIBeenPwned for breach data.\n"
+            "Password check uses k-anonymity (safe — only SHA-1 prefix is sent)."
+        )
+        return
+
+    if not HAS_CREDENTIAL_TESTER:
+        await update.message.reply_text("❌ Credential tester module not available.")
+        return
+
+    p = get_pipeline()
+    if not p.credential_tester:
+        await update.message.reply_text(
+            "❌ Credential tester not initialized.\n"
+            "Set credential_testing_enabled=True in config."
+        )
+        return
+
+    email = context.args[0]
+    password = context.args[1] if len(context.args) > 1 else None
+
+    # Validate email format
+    if "@" not in email or "." not in email:
+        await update.message.reply_text("❌ Invalid email format.")
+        return
+
+    await update.message.reply_text(f"🔍 Checking <code>{email}</code> against breach databases...", parse_mode="HTML")
+
+    try:
+        result = await p.credential_tester.full_credential_check(email, password)
+        text = p.credential_tester.format_breach_for_telegram(result)
+        
+        # Add password strength if provided
+        if password:
+            strength, score = password_strength(password)
+            strength_emoji = {"weak": "🔴", "medium": "🟡", "strong": "🟢"}.get(strength, "⚪")
+            text += f"\n\n{strength_emoji} Password strength: {strength} ({score:.0%})"
+        
+        await update.message.reply_text(text, parse_mode="HTML")
+    except Exception as e:
+        await update.message.reply_text(f"❌ Error: {str(e)[:200]}")
+        logger.error(f"[/credcheck] Error: {e}")
+
+
 async def cmd_inject(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handle /inject — manual SQL injection against a specific URL.
 
@@ -8562,14 +8956,14 @@ async def _do_authscan(update: Update, url: str, cookies: Dict[str, str]):
     all_api_calls = []
     detected_framework = ""
 
-    # ═══ Phase 1: Playwright SPA Rendering with cookies ═══
+    # ═══ Phase 1: Browser SPA Rendering with cookies ═══
     await update.message.reply_text(
-        "⏳ Phase 1: Rendering authenticated page with Playwright...", parse_mode="HTML"
+        "⏳ Phase 1: Rendering authenticated page with headless browser...", parse_mode="HTML"
     )
 
     spa_result = None
     try:
-        if _HAS_PLAYWRIGHT:
+        if _HAS_PLAYWRIGHT or _HAS_CAMOUFOX:
             spa_result = await spa_extract(
                 url,
                 cookies=cookies,
@@ -9138,23 +9532,30 @@ async def cmd_browser(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if not p.browser_manager:
         pw_status = "✅ Installed" if _HAS_PLAYWRIGHT else "❌ Not installed"
+        cfx_status = "✅ Installed" if _HAS_CAMOUFOX else "❌ Not installed"
         await update.message.reply_text(
             f"🌐 <b>Headless Browser Engine</b>\n"
             f"━━━━━━━━━━━━━━━━━━━━\n"
             f"Status: ❌ Disabled\n"
+            f"Camoufox: {cfx_status}\n"
             f"Playwright: {pw_status}\n\n"
             f"Set browser_enabled=True in config.\n"
-            f"Install: <code>pip install playwright && playwright install chromium</code>",
+            f"Install: <code>pip install camoufox</code> or <code>pip install playwright && playwright install chromium</code>",
             parse_mode="HTML",
         )
         return
 
     stats = p.browser_manager.get_stats()
+    engine = stats.get('engine', 'unknown')
+    cfx_avail = '✅' if stats.get('camoufox') else '❌'
+    bf_avail = '✅' if stats.get('browserforge') else '❌'
 
     text = (
         f"🌐 <b>Headless Browser Engine</b>\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
         f"Status: {'✅ Running' if stats['running'] else '⏳ Idle (starts on demand)'}\n"
+        f"Engine: {engine}\n"
+        f"Camoufox: {cfx_avail}  BrowserForge: {bf_avail}\n"
         f"Playwright: {'✅ Available' if stats['available'] else '❌ Missing'}\n"
         f"Headless: {p.config.browser_headless}\n"
         f"Max concurrent tabs: {p.config.browser_max_concurrent}\n"
@@ -10224,6 +10625,8 @@ def main(config: DorkerConfig = None):
     app.add_handler(CommandHandler("target", cmd_target, filters=chat_filter))
     app.add_handler(CommandHandler("scan", cmd_scan, filters=chat_filter))
     app.add_handler(CommandHandler("deepscan", cmd_deepscan, filters=chat_filter))
+    app.add_handler(CommandHandler("recon", cmd_recon, filters=chat_filter))
+    app.add_handler(CommandHandler("credcheck", cmd_credcheck, filters=chat_filter))
     app.add_handler(CommandHandler("inject", cmd_inject, filters=chat_filter))
     app.add_handler(CommandHandler("mass", cmd_mass, filters=chat_filter))
     app.add_handler(CommandHandler("authscan", cmd_authscan, filters=chat_filter))

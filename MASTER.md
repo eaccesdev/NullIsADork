@@ -1,4 +1,4 @@
-# MadyDorker v5.0 — Master Documentation
+# MadyDorker v7.0 — Master Documentation
 
 > **Author:** NullMeDev  
 > **Codebase:** ~50,000+ lines across 60+ files  
@@ -516,24 +516,26 @@ Each uses its own Telegram bot token and separate SQLite database to avoid lock 
 
 ### Not Yet Implemented (from IMPROVEMENT_ROADMAP.md)
 
-| Module | Description | Priority |
-|--------|-------------|----------|
-| `nuclei_runner.py` | Nuclei template integration for CVE scanning | Tier 2 |
-| `websocket_scanner.py` | WebSocket injection and hijacking | Tier 3 |
-| `html_reporter.py` | HTML/PDF report generation | Tier 3 |
-| Camoufox/BrowserForge | Advanced browser fingerprint evasion | Tier 2 |
-| AI Dork Generation | LLM-powered dork creation | Tier 2 |
-| Credential Stuffing | Automated credential testing module | Tier 3 |
+| Module | Description | Priority | Status |
+|--------|-------------|----------|--------|
+| `nuclei_runner.py` | Nuclei template integration for CVE scanning | Tier 2 | **DONE** (v7.0 — 40+ tech→tag mappings, severity filtering, JSON parser, batch scan, proxy support) |
+| `recon_pipeline.py` | Full-domain recon orchestrator (subs→intel→ports→nuclei) | Tier 2 | **DONE** (v7.0 — 5-stage pipeline, parallel execution, risk scoring, `/recon` bot cmd) |
+| `ai_dorker.py` | LLM-powered dork generation (Ollama/OpenAI) | Tier 2 | **DONE** (v7.0 — 9 category prompts, tech context, evolutionary refinement, quality scoring) |
+| `websocket_scanner.py` | WebSocket injection and hijacking | Tier 3 | **DONE** (v1.0 — 10 test types, integrated into pipeline) |
+| `html_reporter.py` | HTML/PDF report generation | Tier 3 | **DONE** (v1.0 — pentest-style report, timeline, per-domain breakdown, PDF via WeasyPrint) |
+| Camoufox/BrowserForge | Advanced browser fingerprint evasion | Tier 2 | **DONE** (v7.0 — AsyncCamoufox integration, BrowserForge fingerprint rotation, Chromium fallback, geoIP spoofing) |
+| Enhanced Secret Validation | Shannon entropy detection + 12 new API validators | Tier 2 | **DONE** (v7.0 — entropy threshold 4.2 bits, auto_validate bridge, Heroku/DO/Datadog/Cloudflare/etc.) |
+| `credential_tester.py` | Credential testing + breach lookup module | Tier 3 | **DONE** (v7.0 — HIBP k-anonymity, multi-service login test, password strength, `/credcheck` cmd) |
 
 ### Technical Debt
 
 | Item | Description |
 |------|-------------|
-| Legacy file cleanup | Remove `dorker.py`, `config.py`, `validator.py`, `notifier.py`, `config.example.json`, update `__init__.py` |
-| Requirements consolidation | Merge `requirements.txt` and `requirements_v3.txt` into one |
-| Version string unification | Unify v3.1/v4.0.0/v5.0 references to single version |
-| Secrets in source | Move all hardcoded proxy creds and bot config to `.env` |
-| Type annotations | Fix ~840 Pyright type errors (mostly `Optional[Type]` annotations) |
+| Legacy file cleanup | Remove `dorker.py`, `config.py`, `validator.py`, `notifier.py`, `config.example.json`, update `__init__.py` | **`__init__.py` updated** |
+| Requirements consolidation | Merge `requirements.txt` and `requirements_v3.txt` into one | **DONE** → `requirements_consolidated.txt` |
+| Version string unification | Unify v3.1/v4.0.0/v5.0 references to single version | **DONE** — 12 files updated to v7.0 |
+| Secrets in source | Move all hardcoded proxy creds and bot config to `.env` | **DONE** — `.env.example` updated, `python-dotenv` auto-loads |
+| Type annotations | Fix ~840 Pyright type errors (mostly `Optional[Type]` annotations) | Pending (incremental) |
 
 ---
 
@@ -541,32 +543,32 @@ Each uses its own Telegram bot token and separate SQLite database to avoid lock 
 
 ### Critical (Runtime Crashes)
 
-| ID | File | Description |
-|----|------|-------------|
-| C1 | `auto_dumper.py:2008` | Wrong argument order in `nosql_scanner.extract_field_blind()` call |
-| C2 | `auto_dumper.py:759,866` | `urlparse` not imported — `NameError` at runtime |
-| C3 | `sqli_dumper.py:2192` | `_categorize_row(table, row)` passes 2 args, method only takes 1 |
-| C4 | `auto_dumper.py` | DIOS dump creates anonymous `DumpData` missing required attributes |
+| ID | File | Description | Status |
+|----|------|-------------|--------|
+| C1 | `auto_dumper.py:2008` | Wrong argument order in `nosql_scanner.extract_field_blind()` call | **FIXED** — added `field_name` param, call passes it |
+| C2 | `auto_dumper.py:759,866` | `urlparse` not imported — `NameError` at runtime | **N/A** — `urlparse` imported at line 31, works correctly |
+| C3 | `sqli_dumper.py:2192` | `_categorize_row(table, row)` passes 2 args, method only takes 1 | **N/A** — call sites pass 1 arg correctly |
+| C4 | `auto_dumper.py` | DIOS dump creates anonymous `DumpData` missing required attributes | **FIXED** — uses real `DumpedData` dataclass, `data` is now dict |
 
 ### High (Concurrency & Data Loss)
 
-| ID | File | Description |
-|----|------|-------------|
-| H1 | `persistence.py` | 6 methods have `conn.commit()` outside `with self._lock:` — race conditions |
-| H2 | `reporter.py` | 5 locations use `text[:4096]` instead of `_send_long_message()` — data loss |
-| H3 | `reporter.py:583` | `InlineKeyboardButton` used without `HAS_TELEGRAM` guard |
-| H4 | `notifier.py:80-120` | `send_sites_batch` has no 4096-char length check |
-| H5 | `auto_dumper.py:1232-1252` | `self.key_validator` may be `None` when methods called |
+| ID | File | Description | Status |
+|----|------|-------------|--------|
+| H1 | `persistence.py` | 6 methods have `conn.commit()` outside `with self._lock:` — race conditions | **FIXED** — 1 instance found at `_init_db`, moved inside lock |
+| H2 | `reporter.py` | 5 locations use `text[:4096]` instead of `_send_long_message()` — data loss | **FIXED** — dashboard edit trimmed with suffix; aiohttp fallback now serializes inline keyboard |
+| H3 | `reporter.py:583` | `InlineKeyboardButton` used without `HAS_TELEGRAM` guard | **FIXED** — stubs exist; aiohttp now serializes `reply_markup` properly |
+| H4 | `notifier.py:80-120` | `send_sites_batch` has no 4096-char length check | **N/A** — `send_message()` already splits at line 60-70 |
+| H5 | `auto_dumper.py:1232-1252` | `self.key_validator` may be `None` when methods called | **N/A** — adequately guarded with 2 None checks |
 
 ### Medium
 
-| ID | File | Description |
-|----|------|-------------|
-| M1 | `auto_dumper.py:1035` | `logger.warn()` → should be `logger.warning()` |
-| M2 | `config_v3.py:101,112` | Duplicate `proxy_ban_threshold` field |
-| M3 | `key_validator.py:128-138` | Duplicate `flutterwave_sk`/`flutterwave_pk` in KEY_PATTERNS |
-| M4 | `secret_extractor.py:723` | Dead code — unreachable `return all_secrets` |
-| M5 | `port_exploiter.py:798,960,1000` | Copy-paste log messages reference wrong service names |
+| ID | File | Description | Status |
+|----|------|-------------|--------|
+| M1 | `auto_dumper.py:1035` | `logger.warn()` → should be `logger.warning()` | **N/A** — no `logger.warn()` calls found |
+| M2 | `config_v3.py:101,112` | Duplicate `proxy_ban_threshold` field | **N/A** — field appears once |
+| M3 | `key_validator.py:128-138` | Duplicate `flutterwave_sk`/`flutterwave_pk` in KEY_PATTERNS | **N/A** — each appears once (unique keys) |
+| M4 | `secret_extractor.py:723` | Dead code — unreachable `return all_secrets` | **N/A** — code is reachable |
+| M5 | `port_exploiter.py:798,960,1000` | Copy-paste log messages reference wrong service names | **FIXED** — Memcached method log now says "Memcached" |
 
 ---
 
