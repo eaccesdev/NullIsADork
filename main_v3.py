@@ -308,8 +308,24 @@ class MemoryMonitor:
         return self.rss_mb / self.max_rss_mb if self.max_rss_mb > 0 else 0.0
     
     def check(self) -> str:
-        """Check memory and return status: 'ok', 'warn', or 'critical'."""
+        """Check memory and return status: 'ok', 'warn', or 'critical'.
+        
+        Now also checks SYSTEM-wide memory (not just this process) to 
+        account for child Chromium processes that eat RAM separately.
+        """
         pct = self.pct
+        # Also check system-wide available memory
+        try:
+            sys_mem = psutil.virtual_memory()
+            sys_avail_mb = sys_mem.available / (1024 * 1024)
+            # Critical if system has less than 400MB free (OOM imminent)
+            if sys_avail_mb < 400:
+                return "critical"
+            # Warn if system has less than 800MB free 
+            if sys_avail_mb < 800:
+                return "warn"
+        except Exception:
+            pass
         if pct >= 1.0:
             return "critical"
         if pct >= self.warn_pct:
@@ -349,15 +365,42 @@ class MemoryMonitor:
         self._gc_count += 1
         logger.info(f"[MEM] GC #{self._gc_count}: collected {collected} objects, now {self.rss_mb:.0f}MB")
         
+        # If critical, also kill orphan chrome-headless processes to reclaim system RAM
+        if status == "critical":
+            self._kill_orphan_browsers()
+        
         return True
     
+    def _kill_orphan_browsers(self):
+        """Kill chrome-headless child processes to free system memory in emergencies."""
+        try:
+            current = psutil.Process()
+            killed = 0
+            for child in current.children(recursive=True):
+                try:
+                    if "chrome" in child.name().lower() or "chromium" in child.name().lower():
+                        child.kill()
+                        killed += 1
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    pass
+            if killed:
+                logger.warning(f"[MEM] Emergency: killed {killed} orphan browser processes to prevent OOM")
+        except Exception as e:
+            logger.debug(f"[MEM] Browser cleanup error: {e}")
+    
     def get_stats(self) -> dict:
+        try:
+            sys_mem = psutil.virtual_memory()
+            sys_avail_mb = round(sys_mem.available / (1024 * 1024), 1)
+        except Exception:
+            sys_avail_mb = -1
         return {
             "rss_mb": round(self.rss_mb, 1),
             "max_rss_mb": self.max_rss_mb,
             "pct": round(self.pct, 3),
             "status": self.check(),
             "gc_count": self._gc_count,
+            "sys_avail_mb": sys_avail_mb,
         }
 
 

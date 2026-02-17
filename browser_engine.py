@@ -321,6 +321,12 @@ class BrowserManager:
                 self._playwright = await async_playwright().start()
                 
                 stealth_args = list(STEALTH_ARGS)
+                # Memory-limiting args to prevent OOM on constrained servers
+                stealth_args.extend([
+                    "--js-flags=--max-old-space-size=128",
+                    "--disable-gpu",
+                    "--renderer-process-limit=2",
+                ])
                 # Use new headless mode which is undetectable
                 if self.headless:
                     stealth_args.append("--headless=new")

@@ -4055,6 +4055,9 @@ class GoogleStealthSearch(SearchEngine):
                     "--no-sandbox",
                     "--disable-blink-features=AutomationControlled",
                     "--disable-dev-shm-usage",
+                    "--js-flags=--max-old-space-size=128",
+                    "--disable-gpu",
+                    "--renderer-process-limit=2",
                 ],
             }
             if self.proxy:
@@ -4069,6 +4072,9 @@ class GoogleStealthSearch(SearchEngine):
             self._browser = await self._playwright.chromium.launch(**launch_args)
         except ImportError:
             logger.error("[GoogleStealth] playwright not installed: pip install playwright && playwright install chromium")
+            return
+        except Exception as e:
+            logger.error(f"[GoogleStealth] Browser launch error: {e}")
             raise
         except Exception as e:
             logger.error(f"[GoogleStealth] Browser launch error: {e}")
