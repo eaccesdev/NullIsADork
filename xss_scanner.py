@@ -268,7 +268,7 @@ class XSSScanner:
 
         # Prioritize interesting params
         param_names = self._prioritize_params(list(params.keys()))[:self.max_params]
-        logger.info(f"[XSS] Testing {len(param_names)} params on {url[:60]}")
+        logger.debug(f"[XSS] Testing {len(param_names)} params on {url[:60]}")
 
         # Phase 1: Reflection pre-check (fast)
         reflections: Dict[str, ReflectionResult] = {}

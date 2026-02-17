@@ -203,7 +203,7 @@ class SSRFScanner:
             return results
 
         param_names = self._prioritize_params(list(params.keys()))[:self.max_params]
-        logger.info(f"[SSRF] Testing {len(param_names)} params on {url[:60]}")
+        logger.debug(f"[SSRF] Testing {len(param_names)} params on {url[:60]}")
 
         for pname in param_names:
             async with self._semaphore:

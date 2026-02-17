@@ -327,7 +327,7 @@ class APIBruteforcer:
                 unique_paths.append(p)
         paths = unique_paths
 
-        logger.info(f"[APIBrute] Probing {len(paths)} endpoints on {parsed.netloc} (framework: {framework or 'unknown'})")
+        logger.debug(f"[APIBrute] Probing {len(paths)} endpoints on {parsed.netloc} (framework: {framework or 'unknown'})")
 
         headers = {
             "User-Agent": self.user_agent,

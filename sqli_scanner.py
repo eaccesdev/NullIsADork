@@ -979,7 +979,7 @@ class SQLiScanner:
             logger.debug(f"Cookie extraction error for {url}: {e}")
         
         if jar.cookies:
-            logger.info(f"Extracted {len(jar.cookies)} cookies from {url} "
+            logger.debug(f"Extracted {len(jar.cookies)} cookies from {url} "
                         f"(session={len(jar.session_cookies)}, auth={len(jar.auth_cookies)}, "
                         f"b3={len(jar.b3_cookies)})")
             self.collected_cookies.append(jar)
@@ -1215,7 +1215,7 @@ class SQLiScanner:
                     forms.append(form_data)
             
             if forms:
-                logger.info(f"Discovered {len(forms)} forms with POST params at {url}")
+                logger.debug(f"Discovered {len(forms)} forms with POST params at {url}")
         
         except Exception as e:
             logger.debug(f"POST discovery error for {url}: {e}")
@@ -2773,7 +2773,7 @@ class SQLiScanner:
                 best_result = None  # Track best result found so far
                 
                 for param_name in ordered_params:
-                    logger.info(f"Testing parameter '{param_name}' in {url}")
+                    logger.debug(f"Testing parameter '{param_name}' in {url}")
                     
                     # Heuristic check — test only this specific parameter
                     injectable, dbms, _ = await self.test_heuristic(url, session, target_param=param_name)

@@ -200,10 +200,15 @@ class DirectoryFuzzer:
             if own_session:
                 await session.close()
         
-        logger.info(
-            f"[DirFuzz] {base_url}: {result.total_found}/{result.total_probed} hits "
-            f"({len(result.sensitive_files)} sensitive, {len(result.backup_files)} backups)"
-        )
+        if result.sensitive_files or result.backup_files:
+            logger.info(
+                f"[DirFuzz] {base_url}: {result.total_found}/{result.total_probed} hits "
+                f"({len(result.sensitive_files)} sensitive, {len(result.backup_files)} backups)"
+            )
+        else:
+            logger.debug(
+                f"[DirFuzz] {base_url}: {result.total_found}/{result.total_probed} hits (nothing sensitive)"
+            )
         return result
     
     async def _get_404_fingerprint(self, base_url: str, session: Optional[aiohttp.ClientSession]) -> int:

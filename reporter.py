@@ -292,6 +292,11 @@ class TelegramReporter:
                                 logger.debug(f"Telegram 429 — sleeping {retry_after}s (attempt {attempt+1}/3)")
                                 await asyncio.sleep(retry_after)
                                 continue
+                            if resp.status >= 500:
+                                # Transient server error (502 Bad Gateway, etc.) — retry
+                                logger.debug(f"Telegram {resp.status} — retrying in {2*(attempt+1)}s (attempt {attempt+1}/3)")
+                                await asyncio.sleep(2 * (attempt + 1))
+                                continue
                             if resp.status != 200:
                                 error = await resp.text()
                                 logger.error(f"Telegram API error: {error}")
@@ -299,7 +304,7 @@ class TelegramReporter:
                 
                 self._last_send = asyncio.get_running_loop().time()
                 self.stats.messages_sent += 1
-                logger.info(f"Telegram message sent (#{self.stats.messages_sent})")
+                logger.debug(f"Telegram message sent (#{self.stats.messages_sent})")
                 # v7.0 F.4: mirror to Discord/Slack webhooks
                 if self._webhooks.enabled:
                     try:
@@ -401,6 +406,10 @@ class TelegramReporter:
                                 retry_after = body.get("parameters", {}).get("retry_after", 30)
                                 await asyncio.sleep(retry_after)
                                 continue
+                            if resp.status >= 500:
+                                logger.debug(f"Telegram {resp.status} (buttons) — retrying in {2*(attempt+1)}s")
+                                await asyncio.sleep(2 * (attempt + 1))
+                                continue
                             if resp.status != 200:
                                 error = await resp.text()
                                 logger.error(f"Telegram API error (buttons): {error}")
@@ -408,7 +417,7 @@ class TelegramReporter:
 
                 self._last_send = asyncio.get_running_loop().time()
                 self.stats.messages_sent += 1
-                logger.info(f"Telegram message sent (#{self.stats.messages_sent})")
+                logger.debug(f"Telegram message sent (#{self.stats.messages_sent})")
                 return msg
 
             except RetryAfter as e:
@@ -499,6 +508,10 @@ class TelegramReporter:
                                 logger.debug(f"Telegram 429 — sleeping {retry_after}s (attempt {attempt+1}/3)")
                                 await asyncio.sleep(retry_after)
                                 continue
+                            if resp.status >= 500:
+                                logger.debug(f"Telegram {resp.status} (document) — retrying in {2*(attempt+1)}s")
+                                await asyncio.sleep(2 * (attempt + 1))
+                                continue
                             if resp.status != 200:
                                 error = await resp.text()
                                 logger.error(f"Telegram sendDocument error: {error}")
@@ -506,7 +519,7 @@ class TelegramReporter:
 
                 self._last_send = asyncio.get_running_loop().time()
                 self.stats.messages_sent += 1
-                logger.info(f"Telegram document sent (#{self.stats.messages_sent})")
+                logger.debug(f"Telegram document sent (#{self.stats.messages_sent})")
                 return msg
 
             except RetryAfter as e:

@@ -95,11 +95,13 @@ class EngineHealth:
             # Extended cooldown after 5 consecutive failures
             self._cooldown_until[engine] = time.time() + self.cooldown * 2
             self._status[engine] = EngineStatus.BLOCKED
-            logger.warning(f"Engine {engine} BLOCKED — {self.cooldown * 2:.0f}s cooldown")
+            if self._consecutive_fail[engine] == 5:  # Log only once on transition
+                logger.warning(f"Engine {engine} BLOCKED — {self.cooldown * 2:.0f}s cooldown")
         elif self._consecutive_fail[engine] >= 3:
             self._cooldown_until[engine] = time.time() + self.cooldown
             self._status[engine] = EngineStatus.COOLDOWN
-            logger.warning(f"Engine {engine} cooled down for {self.cooldown}s")
+            if self._consecutive_fail[engine] == 3:  # Log only once
+                logger.warning(f"Engine {engine} cooled down for {self.cooldown}s")
 
     def record_blocked(self, engine: str):
         """Mark engine as blocked (captcha / 403 / hard ban).
@@ -1085,7 +1087,7 @@ class SearXNGSearch(SearchEngine):
                 logger.debug(f"[SearXNG] Instance {base} failed: {e}")
                 continue
 
-        logger.error("[SearXNG] All instances failed")
+        logger.debug("[SearXNG] All instances failed")
         return []
 
 

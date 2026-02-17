@@ -329,13 +329,14 @@ class JSBundleAnalyzer:
             if html_content is None:
                 html_content = await self._fetch_page(session, url)
                 if not html_content:
-                    logger.warning(f"[JSAnalyzer] Failed to fetch {url}")
+                    logger.debug(f"[JSAnalyzer] Failed to fetch {url}")
                     return result
 
             # Step 2: Extract script URLs from HTML
             script_urls = self._extract_script_urls(html_content, base_url, url)
             result.script_urls = script_urls
-            logger.info(f"[JSAnalyzer] Found {len(script_urls)} JS files on {parsed.netloc}")
+            if script_urls:
+                logger.debug(f"[JSAnalyzer] Found {len(script_urls)} JS files on {parsed.netloc}")
 
             # Also check for inline __NEXT_DATA__ JSON
             self._parse_next_data(html_content, result)
@@ -357,10 +358,11 @@ class JSBundleAnalyzer:
                 result.js_files_analyzed += 1
                 result.total_js_bytes += len(resp)
 
-            logger.info(
-                f"[JSAnalyzer] Downloaded {result.js_files_analyzed} JS files "
-                f"({result.total_js_bytes / 1024:.0f} KB) from {parsed.netloc}"
-            )
+            if result.js_files_analyzed:
+                logger.debug(
+                    f"[JSAnalyzer] Downloaded {result.js_files_analyzed} JS files "
+                    f"({result.total_js_bytes / 1024:.0f} KB) from {parsed.netloc}"
+                )
 
             # Step 4: Analyze each JS file
             for js_url, js_code in js_contents:
@@ -369,15 +371,20 @@ class JSBundleAnalyzer:
             # Deduplicate
             self._deduplicate(result)
 
-        logger.info(
-            f"[JSAnalyzer] Analysis complete for {parsed.netloc}: "
-            f"{len(result.api_endpoints)} API endpoints, "
-            f"{len(result.secrets)} secrets, "
-            f"{len(result.page_routes)} routes, "
-            f"{len(result.graphql_endpoints)} GraphQL, "
-            f"{len(result.websocket_urls)} WebSocket, "
-            f"{len(result.env_vars)} env vars"
-        )
+        total_findings = (len(result.api_endpoints) + len(result.secrets) +
+                         len(result.page_routes) + len(result.graphql_endpoints) +
+                         len(result.websocket_urls) + len(result.env_vars))
+        if total_findings > 0:
+            logger.info(
+                f"[JSAnalyzer] {parsed.netloc}: "
+                f"{len(result.api_endpoints)} endpoints, "
+                f"{len(result.secrets)} secrets, "
+                f"{len(result.page_routes)} routes"
+            )
+        else:
+            logger.debug(
+                f"[JSAnalyzer] Analysis complete for {parsed.netloc}: nothing found"
+            )
         return result
 
     # ── HTTP helpers ──────────────────────────────────────────────────────

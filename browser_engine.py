@@ -483,7 +483,7 @@ class BrowserManager:
                 captcha_detected = self._check_captcha(html, engine_cfg)
                 if captcha_detected:
                     self.captchas_hit += 1
-                    logger.warning(f"[Browser] Captcha on {engine_name}")
+                    logger.debug(f"[Browser] Captcha on {engine_name}")
                     
                     # Try to solve if solver available
                     if captcha_solver and _HAS_CAPTCHA:
@@ -1133,7 +1133,7 @@ async def flaresolverr_crawl(
     ]
 
     start_time = time.time()
-    logger.info(f"[FlareCrawl] Starting: {seed_url} (max_pages={max_pages}, max_depth={max_depth})")
+    logger.debug(f"[FlareCrawl] Starting: {seed_url} (max_pages={max_pages}, max_depth={max_depth})")
 
     # Reuse a single FlareSolverr session for cookie persistence
     session_id = None
@@ -1147,7 +1147,7 @@ async def flaresolverr_crawl(
                 create_data = await create_resp.json()
                 if create_data.get("status") == "ok":
                     session_id = create_data.get("session")
-                    logger.info(f"[FlareCrawl] Created FlareSolverr session: {session_id}")
+                    logger.debug(f"[FlareCrawl] Created FlareSolverr session: {session_id}")
         except Exception as e:
             logger.debug(f"[FlareCrawl] Session create failed: {e}")
 
@@ -1269,7 +1269,7 @@ async def flaresolverr_crawl(
 
     result.elapsed = time.time() - start_time
 
-    logger.info(
+    logger.debug(
         f"[FlareCrawl] Done: {base_domain} | "
         f"pages={result.total_fetched} | depth={result.max_depth_reached} | "
         f"urls={len(result.all_urls)} | params={len(result.param_urls)} | "

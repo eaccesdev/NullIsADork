@@ -559,7 +559,12 @@ class SecretExtractor:
                     confidence=confidence,
                 )
                 secrets.append(secret)
-                logger.info(f"Found {name}: {value} from {url}")
+                # Only log high-value findings at INFO; demote low-value noise to DEBUG
+                _low_value = {"wp_nonce", "wc_ajax_url", "gcp_key", "google_analytics"}
+                if secret_type in _low_value:
+                    logger.debug(f"Found {name}: {value[:30]} from {url[:60]}")
+                else:
+                    logger.info(f"Found {name}: {value[:50]} from {url[:80]}")
         
         return secrets
 

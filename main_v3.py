@@ -2284,7 +2284,7 @@ class MadyDorkerPipeline:
 
                         # ── FlareSolverr fallback: if aiohttp got very few pages ──
                         if self.config.secret_extraction_enabled and getattr(self.config, 'flaresolverr_fallback', True) and crawl_result and crawl_result.total_fetched <= 2:
-                            logger.info(
+                            logger.debug(
                                 f"[FlareFallback] aiohttp only got {crawl_result.total_fetched} pages "
                                 f"for {url}, trying FlareSolverr crawl..."
                             )
@@ -2317,11 +2317,11 @@ class MadyDorkerPipeline:
                                                 secrets.extend(page_secrets)
                                     crawl_result = flare_result
                                 else:
-                                    logger.info(
+                                    logger.debug(
                                         "[FlareFallback] No improvement, keeping aiohttp result"
                                     )
                             except Exception as e:
-                                logger.warning(
+                                logger.debug(
                                     f"[FlareFallback] FlareSolverr crawl failed: {e}"
                                 )
 
@@ -10239,8 +10239,13 @@ def main(config: DorkerConfig = None):
 
         app.post_init = post_init
 
-    # Global error handler — logs unhandled exceptions
+    # Global error handler — logs unhandled exceptions but keeps running
     async def _error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+        err_msg = str(context.error) if context.error else "unknown"
+        # Suppress transient Telegram API errors (502, 504, network hiccups)
+        if any(s in err_msg.lower() for s in ("bad gateway", "gateway timeout", "timed out", "connection reset")):
+            logger.warning(f"Transient Telegram error (suppressed): {err_msg}")
+            return
         logger.error(f"Unhandled exception: {context.error}", exc_info=context.error)
     app.add_error_handler(_error_handler)
 

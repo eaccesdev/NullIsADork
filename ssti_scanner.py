@@ -247,7 +247,7 @@ class SSTIScanner:
             return results
 
         param_names = self._prioritize_params(list(params.keys()))[:self.max_params]
-        logger.info(f"[SSTI] Testing {len(param_names)} params on {url[:60]}")
+        logger.debug(f"[SSTI] Testing {len(param_names)} params on {url[:60]}")
 
         for pname in param_names:
             try:

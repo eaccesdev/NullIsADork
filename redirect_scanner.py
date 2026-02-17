@@ -81,7 +81,7 @@ class OpenRedirectScanner:
             return results
 
         param_names = self._prioritize_params(list(params.keys()))[:self.max_params]
-        logger.info(f"[REDIRECT] Testing {len(param_names)} params on {url[:60]}")
+        logger.debug(f"[REDIRECT] Testing {len(param_names)} params on {url[:60]}")
 
         for pname in param_names:
             for payload, ptype in REDIRECT_PAYLOADS:

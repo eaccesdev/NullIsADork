@@ -80,7 +80,7 @@ class CRLFScanner:
                 results.append(path_result)
             return results
 
-        logger.info(f"[CRLF] Testing {len(params)} params on {url[:60]}")
+        logger.debug(f"[CRLF] Testing {len(params)} params on {url[:60]}")
 
         for pname in list(params.keys())[:self.max_params]:
             for payload, ptype in CRLF_PAYLOADS:
