@@ -413,7 +413,8 @@ class APIBruteforcer:
                                             f"{len(result.openapi_endpoints)} endpoints"
                                         )
                                         break
-                        except Exception:
+                        except Exception as _exc:
+                            logger.debug(f"Suppressed Exception: {_exc}")
                             pass
 
             # Phase 2: GraphQL introspection
@@ -498,7 +499,8 @@ class APIBruteforcer:
                     try:
                         body_text = await resp.text(errors="replace")
                         cl = cl or len(body_text)
-                    except Exception:
+                    except Exception as _exc:
+                        logger.debug(f"Suppressed Exception: {_exc}")
                         pass
 
                     # Build headers dict
@@ -696,7 +698,8 @@ class APIBruteforcer:
                             if "json" in ct or "yaml" in ct or path.endswith(".json"):
                                 spec_url = probe_url
                                 break
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     continue
 
         if not spec_url:
@@ -769,7 +772,8 @@ class APIBruteforcer:
                             interesting=True,
                             reason="🎯 GraphQL introspection OPEN — full schema exposed",
                         )
-        except Exception:
+        except Exception as _exc:
+            logger.debug(f"Suppressed Exception: {_exc}")
             pass
         return None
 
@@ -903,7 +907,8 @@ class APIBruteforcer:
                         )
                         found.append(probe)
                         
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 continue
             
             await asyncio.sleep(random.uniform(0.05, 0.15))

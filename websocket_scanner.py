@@ -764,7 +764,8 @@ class WebSocketScanner:
                 # Drain any welcome message first
                 try:
                     welcome = await asyncio.wait_for(ws.receive(), timeout=1)
-                except asyncio.TimeoutError:
+                except asyncio.TimeoutError as _exc:
+                    logger.trace(f"Suppressed asyncio.TimeoutError: {_exc}")
                     pass
 
                 await ws.send_str(message)

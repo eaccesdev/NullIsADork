@@ -748,7 +748,8 @@ class LFIScanner:
                             severity="critical",  # Log poisoning → RCE
                         )
 
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 continue
 
         return None

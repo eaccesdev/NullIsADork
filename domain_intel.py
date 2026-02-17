@@ -590,7 +590,8 @@ class DomainIntel:
                             if canonical and cpat.search(canonical):
                                 logger.debug(f"[DomainIntel] CDN detected via CNAME ({canonical}): {name}")
                                 return name
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     pass
         return ""
 
@@ -688,7 +689,8 @@ class DomainIntel:
                 records = await self._resolve_record(domain, rtype)
                 if records:
                     logger.debug(f"[DomainIntel] {rtype} for {domain}: {records}")
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 pass
 
     async def _resolve_record(self, domain: str, rtype: str) -> List[str]:
@@ -722,9 +724,11 @@ class DomainIntel:
                     for line in stdout.decode(errors="replace").splitlines():
                         if "=" in line:
                             results.append(line.split("=")[-1].strip().rstrip("."))
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 pass
-        except Exception:
+        except Exception as _exc:
+            logger.debug(f"Suppressed Exception: {_exc}")
             pass
         return results
 
@@ -776,7 +780,8 @@ class DomainIntel:
                     try:
                         expiry_dt = datetime.strptime(not_after, "%b %d %H:%M:%S %Y %Z").replace(tzinfo=timezone.utc)
                         expired = expiry_dt < datetime.now(timezone.utc)
-                    except ValueError:
+                    except ValueError as _exc:
+                        logger.debug(f"Suppressed ValueError: {_exc}")
                         pass
 
                 info = {
@@ -842,7 +847,8 @@ class DomainIntel:
                 for provider, pat in _HOSTING_HINTS:
                     if pat.search(rdns):
                         return provider
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 continue
         # CDN as fallback hosting hint
         if profile.cdn_provider:

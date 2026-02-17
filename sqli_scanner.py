@@ -2046,7 +2046,8 @@ class SQLiScanner:
             if _qs:
                 url_derived = {k: (v[0] if v else "1") for k, v in _qs.items()}
                 probe_bodies.append(url_derived)
-        except Exception:
+        except Exception as _exc:
+            logger.debug(f"Suppressed Exception: {_exc}")
             pass
         
         # Standard guesses
@@ -2091,7 +2092,8 @@ class SQLiScanner:
                                 baseline_body = json_body
                                 baseline_method = method
                                 break
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     continue
             if baseline_body:
                 break
@@ -3078,7 +3080,8 @@ class SQLiScanner:
                             hashlib.md5(body.encode(errors="ignore")).hexdigest(),
                             elapsed,
                         )
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     continue
 
             if not retrieve_baselines:
@@ -3131,7 +3134,8 @@ class SQLiScanner:
                             if store_status in (403, 429, 503):
                                 continue
 
-                        except asyncio.TimeoutError:
+                        except asyncio.TimeoutError as _exc:
+                            logger.trace(f"Suppressed asyncio.TimeoutError: {_exc}")
                             continue
                         except Exception as e:
                             logger.debug(f"Second-order store inject error: {e}")

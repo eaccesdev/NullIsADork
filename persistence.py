@@ -1001,7 +1001,8 @@ class DorkerDB:
                                      ("last_hit", 0)]:
                     try:
                         conn.execute(f"ALTER TABLE dork_scores ADD COLUMN {col} INTEGER DEFAULT {default}")
-                    except Exception:
+                    except Exception as _exc:
+                        logger.debug(f"Suppressed Exception: {_exc}")
                         pass
                 conn.commit()
             now = time.time()

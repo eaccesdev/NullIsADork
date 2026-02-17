@@ -801,7 +801,8 @@ class MadyFeeder:
                 try:
                     msg = self._build_batch_message(url, batch_new)
                     self._send_telegram_sync(msg)
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     pass
         
         return fed_count

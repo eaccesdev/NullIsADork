@@ -596,7 +596,8 @@ class NoSQLScanner:
                         confidence=0.65, injection_point="json_body", severity="critical",
                     ))
                     break
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 continue
 
         # Test CouchDB Mango injection (if CouchDB detected or /_find endpoint exists)
@@ -775,7 +776,8 @@ class NoSQLScanner:
                             severity="critical",
                         ))
                         return results  # One confirmation is enough
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     continue
         return results
 

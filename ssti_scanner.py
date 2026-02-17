@@ -419,7 +419,8 @@ class SSTIScanner:
                     if engine == "twig" and payload == "{{7*'7'}}" and "49" in body:
                         return "twig"
 
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     continue
 
         return hint.split('_')[0]  # Return base hint
@@ -576,7 +577,8 @@ class SSTIScanner:
             except asyncio.TimeoutError:
                 # Timeout could indicate sleep worked
                 logger.debug(f"[SSTI] Timeout on blind test — possible {engine}")
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 continue
 
         return None
@@ -618,7 +620,8 @@ class SSTIScanner:
                         ))
                         break
 
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     continue
 
         return results

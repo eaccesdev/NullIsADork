@@ -260,7 +260,8 @@ class RequestSmugglingScanner:
                 try:
                     writer.close()
                     await writer.wait_closed()
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     pass
 
     def _build_normal_request(self, host: str, path: str) -> bytes:
@@ -295,7 +296,8 @@ class RequestSmugglingScanner:
                 )
                 if data:
                     times.append(elapsed)
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 pass
 
         if not times:
@@ -580,7 +582,8 @@ class RequestSmugglingScanner:
                     host, port, use_tls, raw,
                     read_timeout=max(self.timeout, SMUGGLE_DELAY_HEADER),
                 )
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 continue
 
             if self._is_timing_anomaly(elapsed, baseline):
@@ -770,7 +773,8 @@ class RequestSmugglingScanner:
                         logger.debug(
                             f"[Smuggling] {host} supports h2c cleartext upgrade"
                         )
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 pass
 
         if not h2_supported:

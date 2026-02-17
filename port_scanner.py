@@ -551,7 +551,8 @@ class PortScanner:
                 )
                 if data:
                     banner = data.decode("utf-8", errors="replace").strip()
-            except asyncio.TimeoutError:
+            except asyncio.TimeoutError as _exc:
+                logger.trace(f"Suppressed asyncio.TimeoutError: {_exc}")
                 pass
 
             # If no banner, try sending probes

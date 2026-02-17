@@ -200,7 +200,8 @@ class XXEScanner:
                                     confidence=0.95,
                                     injection_point="body",
                                 )
-                    except Exception:
+                    except Exception as _exc:
+                        logger.debug(f"Suppressed Exception: {_exc}")
                         pass
 
             # Check for XML parse errors (indicates XML processing even if no file read)
@@ -222,7 +223,8 @@ class XXEScanner:
                         injection_point="body",
                     )
 
-        except asyncio.TimeoutError:
+        except asyncio.TimeoutError as _exc:
+            logger.trace(f"Suppressed asyncio.TimeoutError: {_exc}")
             pass
         except Exception as e:
             logger.debug(f"XXE test error: {e}")
@@ -264,7 +266,8 @@ class XXEScanner:
                             confidence=0.90,
                             injection_point="content-type",
                         )
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 continue
 
         return None
@@ -314,7 +317,8 @@ class XXEScanner:
                         confidence=0.90,
                         injection_point="upload",
                     )
-        except Exception:
+        except Exception as _exc:
+            logger.debug(f"Suppressed Exception: {_exc}")
             pass
 
         return None

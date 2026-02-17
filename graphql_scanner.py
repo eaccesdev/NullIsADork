@@ -200,7 +200,8 @@ class GraphQLScanner:
                             if '"data"' in body or '"errors"' in body:
                                 logger.info(f"[GraphQL] Found endpoint (POST): {probe_url}")
                                 return probe_url
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 pass
 
             try:
@@ -219,7 +220,8 @@ class GraphQLScanner:
                             if '"data"' in body or '"errors"' in body:
                                 logger.info(f"[GraphQL] Found endpoint (GET): {probe_url}")
                                 return probe_url
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 continue
 
         return None
@@ -352,7 +354,8 @@ class GraphQLScanner:
                                 details=f"Server accepts batch of {len(body)} queries — "
                                         f"brute-force and DoS vector",
                             )
-        except Exception:
+        except Exception as _exc:
+            logger.debug(f"Suppressed Exception: {_exc}")
             pass
 
         return None

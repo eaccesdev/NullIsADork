@@ -231,7 +231,8 @@ class OpenRedirectScanner:
                                     severity="high",
                                 ))
                                 break
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     continue
 
         return results

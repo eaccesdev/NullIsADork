@@ -804,7 +804,8 @@ class JSBundleAnalyzer:
             raw = m.group(1)
             try:
                 decoded = base64.b64decode(raw, validate=True).decode('utf-8', errors='ignore')
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 continue
             if len(decoded) < 8:
                 continue

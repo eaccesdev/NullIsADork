@@ -281,6 +281,18 @@ try:
 except ImportError:
     HAS_DOMAIN_INTEL = False
 
+try:
+    from ratelimit_bypass import RateLimitBypass
+    HAS_RATELIMIT = True
+except ImportError:
+    HAS_RATELIMIT = False
+
+try:
+    from api_fuzzer import APIFuzzer
+    HAS_API_FUZZER = True
+except ImportError:
+    HAS_API_FUZZER = False
+
 
 # ═══════════════ MEMORY BOUNDS (v5.0) ═══════════════
 import psutil
@@ -325,7 +337,8 @@ class MemoryMonitor:
             # Warn if system has less than 2000MB free 
             if sys_avail_mb < 2000:
                 return "warn"
-        except Exception:
+        except Exception as _exc:
+            logger.debug(f"Suppressed Exception: {_exc}")
             pass
         if pct >= 1.0:
             return "critical"
@@ -679,7 +692,8 @@ class MadyDorkerPipeline:
                         self._proxy_test_str = f"http://{_pp[0]}:{_pp[1]}"
                     else:
                         self._proxy_test_str = _test_proxy
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 pass
 
         # v3.3: Payment discovery engine placeholder (initialized after DB setup)
@@ -985,6 +999,24 @@ class MadyDorkerPipeline:
         self.checkout_analyzer = CheckoutAnalyzer(config=self.config) if HAS_CHECKOUT and getattr(self.config, 'checkout_enabled', True) else None
         self.wayback_miner = WaybackMiner(timeout=getattr(self.config, 'timeout', 20)) if HAS_WAYBACK and getattr(self.config, 'wayback_enabled', True) else None
         self.domain_intel = DomainIntel(config=self.config) if HAS_DOMAIN_INTEL and getattr(self.config, 'domain_intel_enabled', True) else None
+
+        # Rate Limit Bypass Engine (v7.0)
+        self.ratelimit_bypass = None
+        if HAS_RATELIMIT and getattr(self.config, 'ratelimit_bypass_enabled', True):
+            self.ratelimit_bypass = RateLimitBypass(
+                proxy_manager=self.proxy_manager,
+                config=self.config,
+            )
+            logger.info("🚀 Rate limit bypass engine enabled")
+
+        # API Fuzzer (v7.0)
+        self.api_fuzzer = None
+        if HAS_API_FUZZER and getattr(self.config, 'api_fuzzer_enabled', True):
+            self.api_fuzzer = APIFuzzer(
+                proxy_manager=self.proxy_manager,
+                config=self.config,
+            )
+            logger.info("🔍 API fuzzer enabled (endpoint discovery + auth bypass + IDOR + param fuzz)")
 
         # Memory monitor (v5.0)
         self.memory_monitor = MemoryMonitor(
@@ -1946,7 +1978,8 @@ class MadyDorkerPipeline:
                     _pi = await self.proxy_manager.get_proxy(domain)
                     if _pi:
                         _url_proxy = _pi.url
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     pass
 
             async with self._url_semaphore:
@@ -2160,7 +2193,8 @@ class MadyDorkerPipeline:
                             logger.debug(f"Subdomain enumeration timed out for {domain}")
                             try:
                                 self.db.add_seen_domain(f"_subenum_{domain}")
-                            except Exception:
+                            except Exception as _exc:
+                                logger.debug(f"Suppressed Exception: {_exc}")
                                 pass
                         except Exception as e:
                             logger.debug(f"Subdomain enumeration failed: {e}")
@@ -3183,7 +3217,8 @@ class MadyDorkerPipeline:
                                                 logger.info(f"[Cache] Found {len(extracted)} URLs "
                                                            f"from cache for {domain}")
                                             break
-                                except Exception:
+                                except Exception as _exc:
+                                    logger.debug(f"Suppressed Exception: {_exc}")
                                     continue
                         except Exception as e:
                             logger.debug(f"[Cache] Cache bypass failed: {e}")
@@ -3221,7 +3256,8 @@ class MadyDorkerPipeline:
                                         if sqli_results:
                                             logger.info(f"[WAF-Bypass] SQLi found on port {alt_port}!")
                                             break
-                                    except Exception:
+                                    except Exception as _exc:
+                                        logger.debug(f"Suppressed Exception: {_exc}")
                                         continue
 
                             if sqli_results:
@@ -3934,340 +3970,254 @@ class MadyDorkerPipeline:
                         result["secrets"] = filtered_secrets
 
                     # ══════════════════════════════════════════════════════
-                    # Steps 11-18: Extended Vulnerability Scanners (v3.17)
+                    # Steps 11-25: Extended Vulnerability Scanners (v3.17)
+                    # Parallelized in v7.0 for 5-10× per-URL throughput
                     # ══════════════════════════════════════════════════════
 
-                    # Step 11: XSS Testing
-                    if self.xss_scanner:
+                    async def _scan_xss():
+                        if not self.xss_scanner:
+                            return
                         try:
-                            xss_results = await self.xss_scanner.scan(
-                                url, session, waf_name=waf_name
-                            )
+                            xss_results = await self.xss_scanner.scan(url, session, waf_name=waf_name)
                             if xss_results:
                                 result["xss"] = [
-                                    {
-                                        "param": r.parameter,
-                                        "type": r.xss_type,
-                                        "context": r.context,
-                                        "payload": r.payload_used,
-                                        "confidence": r.confidence,
-                                    }
+                                    {"param": r.parameter, "type": r.xss_type, "context": r.context,
+                                     "payload": r.payload_used, "confidence": r.confidence}
                                     for r in xss_results
                                 ]
                                 for xr in xss_results:
                                     await self._report_dedup(
                                         url, "xss", f"{xr.parameter}:{xr.xss_type}",
-                                        f"🎯 <b>XSS Found!</b>\n"
-                                        f"URL: <code>{url}</code>\n"
-                                        f"Param: <code>{xr.parameter}</code>\n"
-                                        f"Type: {xr.xss_type} | Context: {xr.context}\n"
-                                        f"Payload: <code>{xr.payload_used}</code>\n"
-                                        f"Confidence: {xr.confidence:.0%}",
+                                        f"🎯 <b>XSS Found!</b>\nURL: <code>{url}</code>\n"
+                                        f"Param: <code>{xr.parameter}</code>\nType: {xr.xss_type} | Context: {xr.context}\n"
+                                        f"Payload: <code>{xr.payload_used}</code>\nConfidence: {xr.confidence:.0%}",
                                     )
                         except Exception as e:
                             logger.debug(f"XSS scan error: {e}")
 
-                    # Step 12: SSTI Testing
-                    if self.ssti_scanner:
+                    async def _scan_ssti():
+                        if not self.ssti_scanner:
+                            return
                         try:
-                            ssti_results = await self.ssti_scanner.scan(
-                                url, session, waf_name=waf_name
-                            )
+                            ssti_results = await self.ssti_scanner.scan(url, session, waf_name=waf_name)
                             if ssti_results:
                                 result["ssti"] = [
-                                    {
-                                        "param": r.parameter,
-                                        "engine": r.engine,
-                                        "rce": r.rce_confirmed,
-                                        "payload": r.payload_used,
-                                        "confidence": r.confidence,
-                                    }
+                                    {"param": r.parameter, "engine": r.engine, "rce": r.rce_confirmed,
+                                     "payload": r.payload_used, "confidence": r.confidence}
                                     for r in ssti_results
                                 ]
                                 for sr in ssti_results:
                                     await self._report_dedup(
                                         url, "ssti", f"{sr.parameter}:{sr.engine}",
-                                        f"🔥 <b>SSTI Found!</b>\n"
-                                        f"URL: <code>{url}</code>\n"
-                                        f"Param: <code>{sr.parameter}</code>\n"
-                                        f"Engine: {sr.engine} | RCE: {'YES' if sr.rce_confirmed else 'No'}\n"
-                                        f"Payload: <code>{sr.payload_used}</code>\n"
-                                        f"Confidence: {sr.confidence:.0%}",
+                                        f"🔥 <b>SSTI Found!</b>\nURL: <code>{url}</code>\n"
+                                        f"Param: <code>{sr.parameter}</code>\nEngine: {sr.engine} | RCE: {'YES' if sr.rce_confirmed else 'No'}\n"
+                                        f"Payload: <code>{sr.payload_used}</code>\nConfidence: {sr.confidence:.0%}",
                                     )
                         except Exception as e:
                             logger.debug(f"SSTI scan error: {e}")
 
-                    # Step 13: NoSQL Injection Testing
-                    if self.nosql_scanner:
+                    async def _scan_nosql():
+                        if not self.nosql_scanner:
+                            return
                         try:
-                            nosql_results = await self.nosql_scanner.scan(
-                                url, session, waf_name=waf_name
-                            )
+                            nosql_results = await self.nosql_scanner.scan(url, session, waf_name=waf_name)
                             if nosql_results:
                                 result["nosql"] = [
-                                    {
-                                        "param": r.parameter,
-                                        "type": r.nosql_type,
-                                        "db": r.dbms,
-                                        "auth_bypass": getattr(r, "auth_bypass", False),
-                                        "confidence": r.confidence,
-                                    }
+                                    {"param": r.parameter, "type": r.nosql_type, "db": r.dbms,
+                                     "auth_bypass": getattr(r, "auth_bypass", False), "confidence": r.confidence}
                                     for r in nosql_results
                                 ]
                                 for nr in nosql_results:
                                     await self._report_dedup(
                                         url, "nosql", f"{nr.parameter}:{nr.dbms}",
-                                        f"🍃 <b>NoSQL Injection!</b>\n"
-                                        f"URL: <code>{url}</code>\n"
-                                        f"Param: <code>{nr.parameter}</code>\n"
-                                        f"DB: {nr.dbms} | Type: {nr.nosql_type}\n"
+                                        f"🍃 <b>NoSQL Injection!</b>\nURL: <code>{url}</code>\n"
+                                        f"Param: <code>{nr.parameter}</code>\nDB: {nr.dbms} | Type: {nr.nosql_type}\n"
                                         f"Auth Bypass: {'YES' if getattr(nr, 'auth_bypass', False) else 'No'}",
                                     )
+                                # NoSQL dump (auto_dumper blind extraction)
+                                if self.auto_dumper and getattr(self.config, "auto_dump_nosql", True):
+                                    try:
+                                        nosql_parsed = await self.auto_dumper.nosql_dump(url, nosql_results, session)
+                                        if nosql_parsed and nosql_parsed.total_rows > 0:
+                                            result["dumps"].append({
+                                                "source": "nosql_blind", "rows": nosql_parsed.total_rows,
+                                                "creds": len(nosql_parsed.credentials),
+                                                "secrets": len(nosql_parsed.secrets),
+                                                "emails": len(nosql_parsed.emails),
+                                            })
+                                    except Exception as e:
+                                        logger.debug(f"NoSQL dump error: {e}")
                         except Exception as e:
                             logger.debug(f"NoSQL scan error: {e}")
 
-                    # Step 13b: NoSQL Dump (auto_dumper blind extraction after NoSQL injection)
-                    if (
-                        self.auto_dumper
-                        and result.get("nosql")
-                        and getattr(self.config, "auto_dump_nosql", True)
-                    ):
+                    async def _scan_lfi():
+                        if not self.lfi_scanner:
+                            return
                         try:
-                            nosql_parsed = await self.auto_dumper.nosql_dump(
-                                url, nosql_results, session
-                            )
-                            if nosql_parsed and nosql_parsed.total_rows > 0:
-                                result["dumps"].append(
-                                    {
-                                        "source": "nosql_blind",
-                                        "rows": nosql_parsed.total_rows,
-                                        "creds": len(nosql_parsed.credentials),
-                                        "secrets": len(nosql_parsed.secrets),
-                                        "emails": len(nosql_parsed.emails),
-                                    }
-                                )
-                        except Exception as e:
-                            logger.debug(f"NoSQL dump error: {e}")
-
-                    # Step 14: LFI / Path Traversal Testing
-                    if self.lfi_scanner:
-                        try:
-                            lfi_results = await self.lfi_scanner.scan(
-                                url, session, waf_name=waf_name
-                            )
+                            lfi_results = await self.lfi_scanner.scan(url, session, waf_name=waf_name)
                             if lfi_results:
                                 result["lfi"] = [
-                                    {
-                                        "param": r.parameter,
-                                        "type": r.lfi_type,
-                                        "file": r.file_read,
-                                        "os": r.os_detected,
-                                        "confidence": r.confidence,
-                                    }
+                                    {"param": r.parameter, "type": r.lfi_type, "file": r.file_read,
+                                     "os": r.os_detected, "confidence": r.confidence}
                                     for r in lfi_results
                                 ]
                                 for lr in lfi_results:
                                     await self._report_dedup(
                                         url, "lfi", f"{lr.parameter}:{lr.file_read}",
-                                        f"📂 <b>LFI/Path Traversal!</b>\n"
-                                        f"URL: <code>{url}</code>\n"
-                                        f"Param: <code>{lr.parameter}</code>\n"
-                                        f"File: {lr.file_read} | OS: {lr.os_detected}\n"
+                                        f"📂 <b>LFI/Path Traversal!</b>\nURL: <code>{url}</code>\n"
+                                        f"Param: <code>{lr.parameter}</code>\nFile: {lr.file_read} | OS: {lr.os_detected}\n"
                                         f"Type: {lr.lfi_type} | Confidence: {lr.confidence:.0%}",
                                     )
                         except Exception as e:
                             logger.debug(f"LFI scan error: {e}")
 
-                    # Step 15: SSRF Testing
-                    if self.ssrf_scanner:
+                    async def _scan_ssrf():
+                        if not self.ssrf_scanner:
+                            return
                         try:
-                            ssrf_results = await self.ssrf_scanner.scan(
-                                url, session, waf_name=waf_name
-                            )
+                            ssrf_results = await self.ssrf_scanner.scan(url, session, waf_name=waf_name)
                             if ssrf_results:
                                 result["ssrf"] = [
-                                    {
-                                        "param": r.parameter,
-                                        "type": r.ssrf_type,
-                                        "target": r.target_reached,
-                                        "cloud": r.cloud_provider,
-                                        "confidence": r.confidence,
-                                    }
+                                    {"param": r.parameter, "type": r.ssrf_type, "target": r.target_reached,
+                                     "cloud": r.cloud_provider, "confidence": r.confidence}
                                     for r in ssrf_results
                                 ]
                                 for sr in ssrf_results:
                                     await self._report_dedup(
                                         url, "ssrf", f"{sr.parameter}:{sr.target_reached}",
-                                        f"🌐 <b>SSRF Found!</b>\n"
-                                        f"URL: <code>{url}</code>\n"
-                                        f"Param: <code>{sr.parameter}</code>\n"
-                                        f"Target: {sr.target_reached}\n"
+                                        f"🌐 <b>SSRF Found!</b>\nURL: <code>{url}</code>\n"
+                                        f"Param: <code>{sr.parameter}</code>\nTarget: {sr.target_reached}\n"
                                         f"{'Cloud: ' + sr.cloud_provider if sr.cloud_provider else ''}",
                                     )
                         except Exception as e:
                             logger.debug(f"SSRF scan error: {e}")
 
-                    # Step 16: CORS Misconfiguration Testing
-                    if self.cors_scanner:
+                    async def _scan_cors():
+                        if not self.cors_scanner:
+                            return
                         try:
-                            cors_results = await self.cors_scanner.scan(
-                                url, session, waf_name=waf_name
-                            )
+                            cors_results = await self.cors_scanner.scan(url, session, waf_name=waf_name)
                             if cors_results:
                                 result["cors"] = [
-                                    {
-                                        "type": r.cors_type,
-                                        "origin": r.payload_origin,
-                                        "acao": r.acao_header,
-                                        "creds": r.acac_header,
-                                    }
+                                    {"type": r.cors_type, "origin": r.payload_origin,
+                                     "acao": r.acao_header, "creds": r.acac_header}
                                     for r in cors_results
                                 ]
                                 for cr in cors_results:
                                     await self._report_dedup(
                                         url, "cors", cr.cors_type,
-                                        f"🔓 <b>CORS Misconfig!</b>\n"
-                                        f"URL: <code>{url}</code>\n"
-                                        f"Type: {cr.cors_type}\n"
-                                        f"ACAO: {cr.acao_header} | Creds: {cr.acac_header}",
+                                        f"🔓 <b>CORS Misconfig!</b>\nURL: <code>{url}</code>\n"
+                                        f"Type: {cr.cors_type}\nACAO: {cr.acao_header} | Creds: {cr.acac_header}",
                                     )
                         except Exception as e:
                             logger.debug(f"CORS scan error: {e}")
 
-                    # Step 17: Open Redirect Testing
-                    if self.redirect_scanner:
+                    async def _scan_redirect():
+                        if not self.redirect_scanner:
+                            return
                         try:
-                            redir_results = await self.redirect_scanner.scan(
-                                url, session, waf_name=waf_name
-                            )
+                            redir_results = await self.redirect_scanner.scan(url, session, waf_name=waf_name)
                             if redir_results:
                                 result["redirects"] = [
-                                    {
-                                        "param": r.parameter,
-                                        "type": r.redirect_type,
-                                        "final_url": r.final_url,
-                                    }
+                                    {"param": r.parameter, "type": r.redirect_type, "final_url": r.final_url}
                                     for r in redir_results
                                 ]
                                 for rr in redir_results:
                                     await self._report_dedup(
                                         url, "redirect", rr.parameter,
-                                        f"↪️ <b>Open Redirect!</b>\n"
-                                        f"URL: <code>{url}</code>\n"
-                                        f"Param: <code>{rr.parameter}</code>\n"
-                                        f"Redirects to: {rr.final_url}",
+                                        f"↪️ <b>Open Redirect!</b>\nURL: <code>{url}</code>\n"
+                                        f"Param: <code>{rr.parameter}</code>\nRedirects to: {rr.final_url}",
                                     )
                         except Exception as e:
                             logger.debug(f"Redirect scan error: {e}")
 
-                    # Step 18: CRLF Injection Testing
-                    if self.crlf_scanner:
+                    async def _scan_crlf():
+                        if not self.crlf_scanner:
+                            return
                         try:
-                            crlf_results = await self.crlf_scanner.scan(
-                                url, session, waf_name=waf_name
-                            )
+                            crlf_results = await self.crlf_scanner.scan(url, session, waf_name=waf_name)
                             if crlf_results:
                                 result["crlf"] = [
-                                    {
-                                        "param": r.parameter,
-                                        "type": r.crlf_type,
-                                        "header": r.injected_header,
-                                    }
+                                    {"param": r.parameter, "type": r.crlf_type, "header": r.injected_header}
                                     for r in crlf_results
                                 ]
                                 for cr in crlf_results:
                                     await self._report_dedup(
                                         url, "crlf", f"{cr.parameter}:{cr.injected_header}",
-                                        f"💉 <b>CRLF Injection!</b>\n"
-                                        f"URL: <code>{url}</code>\n"
-                                        f"Param: <code>{cr.parameter}</code>\n"
-                                        f"Injected: {cr.injected_header}",
+                                        f"💉 <b>CRLF Injection!</b>\nURL: <code>{url}</code>\n"
+                                        f"Param: <code>{cr.parameter}</code>\nInjected: {cr.injected_header}",
                                     )
                         except Exception as e:
                             logger.debug(f"CRLF scan error: {e}")
 
-                    # Step 19: XXE Injection Testing (v5.0)
-                    if self.xxe_scanner:
+                    async def _scan_xxe():
+                        if not self.xxe_scanner:
+                            return
                         try:
                             xxe_results = await self.xxe_scanner.scan(url, session)
                             if xxe_results:
                                 result["xxe"] = [
-                                    {
-                                        "technique": r.technique,
-                                        "injection_point": r.injection_point,
-                                        "exfiltrated": r.exfiltrated[:200] if r.exfiltrated else "",
-                                        "confidence": r.confidence,
-                                    }
+                                    {"technique": r.technique, "injection_point": r.injection_point,
+                                     "exfiltrated": r.exfiltrated[:200] if r.exfiltrated else "",
+                                     "confidence": r.confidence}
                                     for r in xxe_results
                                 ]
                                 for xr in xxe_results:
                                     await self._report_dedup(
                                         url, "xxe", f"{xr.technique}:{xr.injection_point}",
-                                        f"\U0001f4c4 <b>XXE Injection!</b>\n"
-                                        f"URL: <code>{url}</code>\n"
-                                        f"Technique: {xr.technique}\n"
-                                        f"Point: {xr.injection_point}\n"
+                                        f"\U0001f4c4 <b>XXE Injection!</b>\nURL: <code>{url}</code>\n"
+                                        f"Technique: {xr.technique}\nPoint: {xr.injection_point}\n"
                                         f"Confidence: {xr.confidence:.0%}"
                                         + (f"\nData: <code>{xr.exfiltrated[:100]}</code>" if xr.exfiltrated else ""),
                                     )
                         except Exception as e:
                             logger.debug(f"XXE scan error: {e}")
 
-                    # Step 20: JWT Vulnerability Testing (v5.0)
-                    if self.jwt_scanner:
+                    async def _scan_jwt():
+                        if not self.jwt_scanner:
+                            return
                         try:
                             jwt_results = await self.jwt_scanner.scan(url, session)
                             if jwt_results:
                                 result["jwt"] = [
-                                    {
-                                        "technique": r.technique,
-                                        "details": r.details,
-                                        "confidence": r.confidence,
-                                    }
+                                    {"technique": r.technique, "details": r.details, "confidence": r.confidence}
                                     for r in jwt_results
                                 ]
                                 for jr in jwt_results:
                                     await self._report_dedup(
                                         url, "jwt", jr.technique,
-                                        f"\U0001f511 <b>JWT Vulnerability!</b>\n"
-                                        f"URL: <code>{url}</code>\n"
-                                        f"Technique: {jr.technique}\n"
-                                        f"Confidence: {jr.confidence:.0%}\n"
+                                        f"\U0001f511 <b>JWT Vulnerability!</b>\nURL: <code>{url}</code>\n"
+                                        f"Technique: {jr.technique}\nConfidence: {jr.confidence:.0%}\n"
                                         f"Details: {jr.details[:200]}",
                                     )
                         except Exception as e:
                             logger.debug(f"JWT scan error: {e}")
 
-                    # Step 21: GraphQL Scanning (v5.0)
-                    if self.graphql_scanner:
+                    async def _scan_graphql():
+                        if not self.graphql_scanner:
+                            return
                         try:
                             gql_results = await self.graphql_scanner.scan(url, session)
                             if gql_results:
                                 result["graphql"] = [
-                                    {
-                                        "technique": r.technique,
-                                        "details": r.details,
-                                        "sensitive_types": r.sensitive_types,
-                                        "confidence": r.confidence,
-                                    }
+                                    {"technique": r.technique, "details": r.details,
+                                     "sensitive_types": r.sensitive_types, "confidence": r.confidence}
                                     for r in gql_results
                                 ]
                                 for gr in gql_results:
                                     sens = ", ".join(gr.sensitive_types[:5]) if gr.sensitive_types else "none"
                                     await self._report_dedup(
                                         url, "graphql", gr.technique,
-                                        f"\U0001f52e <b>GraphQL Vulnerability!</b>\n"
-                                        f"URL: <code>{gr.url}</code>\n"
-                                        f"Technique: {gr.technique}\n"
-                                        f"Confidence: {gr.confidence:.0%}\n"
-                                        f"Sensitive types: {sens}\n"
-                                        f"Details: {gr.details[:200]}",
+                                        f"\U0001f52e <b>GraphQL Vulnerability!</b>\nURL: <code>{gr.url}</code>\n"
+                                        f"Technique: {gr.technique}\nConfidence: {gr.confidence:.0%}\n"
+                                        f"Sensitive types: {sens}\nDetails: {gr.details[:200]}",
                                     )
                         except Exception as e:
                             logger.debug(f"GraphQL scan error: {e}")
 
-                    # Step 22: Deserialization Scanning (v5.0)
-                    if self.deser_scanner:
+                    async def _scan_deser():
+                        if not self.deser_scanner:
+                            return
                         try:
                             deser_results = await self.deser_scanner.scan(url, session)
                             if deser_results:
@@ -4278,17 +4228,16 @@ class MadyDorkerPipeline:
                                 for dr in deser_results:
                                     await self._report_dedup(
                                         url, "deser", dr.technique,
-                                        f"\U0001f4a3 <b>Deserialization Vuln!</b>\n"
-                                        f"URL: <code>{dr.url}</code>\n"
-                                        f"Technique: {dr.technique}\n"
-                                        f"Payload: {dr.payload_type}\n"
+                                        f"\U0001f4a3 <b>Deserialization Vuln!</b>\nURL: <code>{dr.url}</code>\n"
+                                        f"Technique: {dr.technique}\nPayload: {dr.payload_type}\n"
                                         f"Confidence: {dr.confidence:.0%}",
                                     )
                         except Exception as e:
                             logger.debug(f"Deser scan error: {e}")
 
-                    # Step 23: Prototype Pollution Scanning (v5.0)
-                    if self.prototype_scanner:
+                    async def _scan_prototype():
+                        if not self.prototype_scanner:
+                            return
                         try:
                             proto_results = await self.prototype_scanner.scan(url, session)
                             if proto_results:
@@ -4299,17 +4248,16 @@ class MadyDorkerPipeline:
                                 for pr in proto_results:
                                     await self._report_dedup(
                                         url, "prototype", pr.technique,
-                                        f"\u2622\ufe0f <b>Prototype Pollution!</b>\n"
-                                        f"URL: <code>{pr.url}</code>\n"
-                                        f"Technique: {pr.technique}\n"
-                                        f"Vector: {pr.vector}\n"
+                                        f"\u2622\ufe0f <b>Prototype Pollution!</b>\nURL: <code>{pr.url}</code>\n"
+                                        f"Technique: {pr.technique}\nVector: {pr.vector}\n"
                                         f"Confidence: {pr.confidence:.0%}",
                                     )
                         except Exception as e:
                             logger.debug(f"Prototype scan error: {e}")
 
-                    # Step 24: HTTP Request Smuggling (v5.0)
-                    if self.smuggling_scanner:
+                    async def _scan_smuggling():
+                        if not self.smuggling_scanner:
+                            return
                         try:
                             smuggle_results = await self.smuggling_scanner.scan(url, session)
                             if smuggle_results:
@@ -4320,17 +4268,16 @@ class MadyDorkerPipeline:
                                 for sr in smuggle_results:
                                     await self._report_dedup(
                                         url, "smuggling", sr.technique,
-                                        f"\U0001f6a8 <b>Request Smuggling!</b>\n"
-                                        f"URL: <code>{sr.url}</code>\n"
-                                        f"Technique: {sr.technique}\n"
-                                        f"Variant: {sr.variant}\n"
+                                        f"\U0001f6a8 <b>Request Smuggling!</b>\nURL: <code>{sr.url}</code>\n"
+                                        f"Technique: {sr.technique}\nVariant: {sr.variant}\n"
                                         f"Confidence: {sr.confidence:.0%}",
                                     )
                         except Exception as e:
                             logger.debug(f"Smuggling scan error: {e}")
 
-                    # Step 25: Checkout/Payment Analysis (v5.0)
-                    if self.checkout_analyzer:
+                    async def _scan_checkout():
+                        if not self.checkout_analyzer:
+                            return
                         try:
                             checkout_result = await self.checkout_analyzer.analyze(url, session)
                             if checkout_result and checkout_result.is_checkout:
@@ -4343,13 +4290,20 @@ class MadyDorkerPipeline:
                                 keys_str = f"\nAPI Keys: {len(checkout_result.api_keys)}" if checkout_result.api_keys else ""
                                 await self._report_dedup(
                                     url, "checkout", gw_str,
-                                    f"\U0001f4b3 <b>Payment Page Found!</b>\n"
-                                    f"URL: <code>{url}</code>\n"
-                                    f"Gateways: {gw_str}\n"
-                                    f"Forms: {len(checkout_result.forms)}{keys_str}",
+                                    f"\U0001f4b3 <b>Payment Page Found!</b>\nURL: <code>{url}</code>\n"
+                                    f"Gateways: {gw_str}\nForms: {len(checkout_result.forms)}{keys_str}",
                                 )
                         except Exception as e:
                             logger.debug(f"Checkout analysis error: {e}")
+
+                    # Launch all 15 scanners in parallel (v7.0 perf optimization)
+                    await asyncio.gather(
+                        _scan_xss(), _scan_ssti(), _scan_nosql(), _scan_lfi(),
+                        _scan_ssrf(), _scan_cors(), _scan_redirect(), _scan_crlf(),
+                        _scan_xxe(), _scan_jwt(), _scan_graphql(), _scan_deser(),
+                        _scan_prototype(), _scan_smuggling(), _scan_checkout(),
+                        return_exceptions=True,
+                    )
 
                     # ══════════════════════════════════════════════════════
                     # Step 26: Exploit Chaining (v7.0 F.1)
@@ -4785,7 +4739,8 @@ class MadyDorkerPipeline:
             try:
                 domain = urlparse(url).netloc
                 self.db.record_url_failure(url, domain, f"conn_{type(e).__name__}")
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 pass
         except Exception as e:
             # Categorize the error
@@ -4807,7 +4762,8 @@ class MadyDorkerPipeline:
             try:
                 domain = urlparse(url).netloc
                 self.db.record_url_failure(url, domain, f"{cat}_{err_type}"[:200])
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 pass
 
     # ──────────────────────────────────────────────────────────
@@ -5200,7 +5156,8 @@ class MadyDorkerPipeline:
                 # v5.0: Update DB dork score with URL count
                 try:
                     self.db.update_dork_score(dork, len(urls))
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     pass
 
                 if not urls:
@@ -5525,7 +5482,8 @@ class MadyDorkerPipeline:
             except asyncio.TimeoutError:
                 try:
                     proc.kill()
-                except ProcessLookupError:
+                except ProcessLookupError as _exc:
+                    logger.trace(f"Suppressed ProcessLookupError: {_exc}")
                     pass
                 _code = '000'
             if _code == '000' or _code == '':
@@ -5727,7 +5685,8 @@ class MadyDorkerPipeline:
             if hasattr(self.reporter, "_webhooks"):
                 try:
                     await self.reporter._webhooks.close()
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     pass
             if hasattr(self, "key_validator") and self.key_validator:
                 try:
@@ -5762,7 +5721,8 @@ class MadyDorkerPipeline:
         if self._shared_session and not self._shared_session.closed:
             try:
                 await self._shared_session.close()
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 pass
         logger.info("Pipeline stop requested")
 
@@ -6513,6 +6473,8 @@ _SECTION_MODULES = (
     "/hotreload  ·  Reload config live\n"
     "/paydiscover  ·  Start payment scan\n"
     "/paystop  ·  Stop payment scan\n"
+    "/ratelimit <code>&lt;url&gt;</code>  ·  Rate limit bypass test\n"
+    "/apifuzz <code>&lt;url&gt;</code>  ·  API endpoint fuzzer\n"
     "/setgroup  ·  Forward findings here\n"
     "/skip <code>&lt;domain&gt;</code>  ·  Blacklist domain\n"
     "/del <code>&lt;domain&gt;</code>  ·  Remove from queue\n"
@@ -8075,7 +8037,8 @@ async def _do_scan(update: Update, url: str):
                             parse_mode="HTML",
                         )
 
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     continue
 
         # Save state
@@ -8523,7 +8486,8 @@ async def cmd_recon(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         f"🔄 <b>{stage}</b> for <code>{d}</code>… {pct:.0%}",
                         parse_mode="HTML",
                     )
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     pass
 
             pipeline.progress_callback = _progress_cb
@@ -8549,7 +8513,8 @@ async def cmd_recon(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         detail_lines.append(f"  • [{sev}] <code>{tmpl}</code>{cve_tag}\n    {murl}")
                     try:
                         await update.message.reply_text("\n".join(detail_lines), parse_mode="HTML")
-                    except Exception:
+                    except Exception as _exc:
+                        logger.debug(f"Suppressed Exception: {_exc}")
                         pass
 
         except asyncio.CancelledError:
@@ -8783,7 +8748,8 @@ async def cmd_inject(update: Update, context: ContextTypes.DEFAULT_TYPE):
                                 f"🛡️ WAF detected: <b>{waf_name}</b> — using bypass payloads",
                                 parse_mode="HTML",
                             )
-                    except Exception:
+                    except Exception as _exc:
+                        logger.debug(f"Suppressed Exception: {_exc}")
                         pass
 
                 # Phase 2: SQLi scanning
@@ -9658,6 +9624,87 @@ async def cmd_unionstats(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     text = p.union_dumper.get_stats_text()
     await update.message.reply_text(text, parse_mode="HTML")
+
+
+async def cmd_ratelimit(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /ratelimit <url> — test rate limit bypass techniques."""
+    if not await require_owner(update): return
+    p = get_pipeline()
+    if not p.ratelimit_bypass:
+        await update.message.reply_text(
+            "❌ Rate limit bypass engine is not available.\n"
+            "Install dependencies and set <code>ratelimit_bypass_enabled=True</code>.",
+            parse_mode="HTML",
+        )
+        return
+
+    args = context.args
+    if not args:
+        await update.message.reply_text(
+            "Usage: /ratelimit <code>&lt;url&gt;</code>\n"
+            "Tests IP spoofing, header mutation, URL normalization, method swapping.",
+            parse_mode="HTML",
+        )
+        return
+
+    url = args[0].strip()
+    if not url.startswith("http"):
+        url = "https://" + url
+
+    await update.message.reply_text(f"🚀 Testing rate limit bypasses on:\n<code>{url[:80]}</code>", parse_mode="HTML")
+
+    try:
+        report = await p.ratelimit_bypass.test_bypass(url, methods=["GET", "POST"])
+        text = p.ratelimit_bypass.format_for_telegram(report)
+        await update.message.reply_text(text, parse_mode="HTML")
+    except Exception as exc:
+        logger.error(f"Rate limit bypass error: {exc}")
+        await update.message.reply_text(f"❌ Error: {str(exc)[:200]}")
+
+
+async def cmd_apifuzz(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /apifuzz <url> — full API endpoint fuzzing."""
+    if not await require_owner(update): return
+    p = get_pipeline()
+    if not p.api_fuzzer:
+        await update.message.reply_text(
+            "❌ API fuzzer is not available.\n"
+            "Install dependencies and set <code>api_fuzzer_enabled=True</code>.",
+            parse_mode="HTML",
+        )
+        return
+
+    args = context.args
+    if not args:
+        await update.message.reply_text(
+            "Usage: /apifuzz <code>&lt;url&gt;</code>\n"
+            "Discovers endpoints, tests auth bypass, IDOR, parameter fuzzing, content-type confusion.",
+            parse_mode="HTML",
+        )
+        return
+
+    url = args[0].strip()
+    if not url.startswith("http"):
+        url = "https://" + url
+
+    await update.message.reply_text(
+        f"🔍 Starting API fuzz on:\n<code>{url[:80]}</code>\n"
+        "This may take a few minutes...",
+        parse_mode="HTML",
+    )
+
+    try:
+        report = await p.api_fuzzer.full_fuzz(url)
+        text = p.api_fuzzer.format_for_telegram(report)
+        # Split if too long
+        if len(text) > 4000:
+            for i in range(0, len(text), 4000):
+                await update.message.reply_text(text[i:i + 4000], parse_mode="HTML")
+        else:
+            await update.message.reply_text(text, parse_mode="HTML")
+    except Exception as exc:
+        logger.error(f"API fuzz error: {exc}")
+        await update.message.reply_text(f"❌ Error: {str(exc)[:200]}")
 
 
 async def cmd_keys(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -10669,6 +10716,10 @@ def main(config: DorkerConfig = None):
     app.add_handler(CommandHandler("paydiscover", cmd_paydiscover, filters=chat_filter))
     app.add_handler(CommandHandler("paystop", cmd_paystop, filters=chat_filter))
     app.add_handler(CommandHandler("paystats", cmd_paystats, filters=chat_filter))
+
+    # v7.0 New module commands
+    app.add_handler(CommandHandler("ratelimit", cmd_ratelimit, filters=chat_filter))
+    app.add_handler(CommandHandler("apifuzz", cmd_apifuzz, filters=chat_filter))
 
     # Registration / auth commands (no chat_filter — allow DMs)
     app.add_handler(CommandHandler("register", cmd_register))

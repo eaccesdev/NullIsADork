@@ -330,7 +330,8 @@ class ReconPipeline:
         if self.progress_callback:
             try:
                 await self.progress_callback(domain, stage, pct)
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 pass
 
     # ────────── Individual Stages ──────────
@@ -641,7 +642,8 @@ class ReconPipeline:
                     result.error = f"on cooldown (scanned within {self.config.cooldown_hours}h)"
                     logger.info(f"[Recon:{domain}] Skipping — on cooldown")
                     return result
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 pass
 
         start = time.monotonic()
@@ -745,7 +747,8 @@ class ReconPipeline:
         if self.db and HAS_DB:
             try:
                 self.db.add_seen_domain(f"_recon_{domain}")
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 pass
 
         await self._notify_progress(domain, "complete", 1.0)

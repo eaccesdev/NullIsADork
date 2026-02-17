@@ -418,7 +418,8 @@ class SearchEngine:
             # a residential/CONNECT proxy that needs proper SSL
             if p.username or (host and not host.replace(".", "").isdigit()):
                 return None  # Allow SSL (don't verify certs)
-        except Exception:
+        except Exception as _exc:
+            logger.debug(f"Suppressed Exception: {_exc}")
             pass
         return False
 
@@ -433,7 +434,8 @@ class SearchEngine:
             if self._session:
                 try:
                     await self._session.close()
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     pass
             self._session = aiohttp.ClientSession(
                 timeout=aiohttp.ClientTimeout(total=20),
@@ -542,7 +544,8 @@ class BingSearch(SearchEngine):
             # Fallback: try 'r' or direct URL params
             if 'r' in qs:
                 return unquote(qs['r'][0])
-        except Exception:
+        except Exception as _exc:
+            logger.debug(f"Suppressed Exception: {_exc}")
             pass
         return href
 
@@ -3865,7 +3868,8 @@ class GooglePSESearch(SearchEngine):
                             # API not enabled on this project — don't cooldown, just skip this key
                             logger.error(f"[GooglePSE] API NOT ENABLED for key ...{key[-8:]}. Enable at: https://console.cloud.google.com/apis/library/customsearch.googleapis.com")
                             return []
-                    except Exception:
+                    except Exception as _exc:
+                        logger.debug(f"Suppressed Exception: {_exc}")
                         pass
                     raise RateLimitError("Google PSE API key invalid or quota exceeded")
                 if resp.status != 200:
@@ -4157,7 +4161,8 @@ class GoogleStealthSearch(SearchEngine):
             if context:
                 try:
                     await context.close()
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     pass
 
     async def close(self):
@@ -4167,7 +4172,8 @@ class GoogleStealthSearch(SearchEngine):
                 await self._browser.close()
             if self._playwright:
                 await self._playwright.stop()
-        except Exception:
+        except Exception as _exc:
+            logger.debug(f"Suppressed Exception: {_exc}")
             pass
         await super().close()
 
@@ -4723,7 +4729,8 @@ class MultiSearch:
                            'yandex.', 'naver.com', 'brave.com')
             if any(se in domain for se in _se_domains):
                 return ''  # Drop unresolvable search engine URLs
-        except Exception:
+        except Exception as _exc:
+            logger.debug(f"Suppressed Exception: {_exc}")
             pass
         return url
 

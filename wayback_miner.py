@@ -290,7 +290,8 @@ class WaybackMiner:
                                     "content_type": r.content_type,
                                 }
                             )
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     pass
 
         await asyncio.gather(*[_probe(r) for r in was_200], return_exceptions=True)
@@ -473,7 +474,8 @@ class WaybackMiner:
                                     content_type=entry.get("mime", ""),
                                 )
                             )
-                    except Exception:
+                    except Exception as _exc:
+                        logger.debug(f"Suppressed Exception: {_exc}")
                         continue
         except asyncio.TimeoutError:
             logger.debug(f"[Wayback] CommonCrawl timeout for {domain}")

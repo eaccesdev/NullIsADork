@@ -292,7 +292,8 @@ class TelegramReporter:
                                     for row in reply_markup.inline_keyboard
                                 ]
                             }
-                        except Exception:
+                        except Exception as _exc:
+                            logger.debug(f"Suppressed Exception: {_exc}")
                             pass
                     async with aiohttp.ClientSession() as session:
                         async with session.post(
@@ -322,7 +323,8 @@ class TelegramReporter:
                 if self._webhooks.enabled:
                     try:
                         await self._webhooks.send(text)
-                    except Exception:
+                    except Exception as _exc:
+                        logger.debug(f"Suppressed Exception: {_exc}")
                         pass
                 return msg
             
@@ -818,7 +820,8 @@ class TelegramReporter:
                 if _btns:
                     rows = [_btns[i:i+2] for i in range(0, min(len(_btns), 20), 2)]
                     port_markup = InlineKeyboardMarkup(rows)
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 pass
         
         await self._send_message(text, reply_markup=port_markup)
@@ -1019,7 +1022,8 @@ class TelegramReporter:
                         f"  Cards found: {dork_stats.get('total_cards', 0)}\n"
                         f"  Secrets found: {dork_stats.get('total_secrets', 0)}\n"
                     )
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 pass
             
             try:
@@ -1028,7 +1032,8 @@ class TelegramReporter:
                     text += f"\n\u2501\u2501\u2501 <b>DEDUP STATS</b> \u2501\u2501\u2501\n"
                     for ftype, counts in list(finding_stats.items())[:8]:
                         text += f"  {ftype}: {counts['unique']} unique ({counts['total']} total)\n"
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 pass
         
         if error_summary:
@@ -1118,7 +1123,8 @@ class TelegramReporter:
                     while len(messages) < self.batch_size:
                         msg = await asyncio.wait_for(self._queue.get(), timeout=5.0)
                         messages.append(msg)
-                except asyncio.TimeoutError:
+                except asyncio.TimeoutError as _exc:
+                    logger.trace(f"Suppressed asyncio.TimeoutError: {_exc}")
                     pass
                 
                 # Send collected messages

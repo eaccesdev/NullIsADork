@@ -1049,7 +1049,8 @@ class WAFDetector:
                         # Same status but very different body — possible bypass
                         result['working_encoders'].append(idx)
                         result['bypass_confirmed'] = True
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     continue
             
             # Step 3: Test technique preferences

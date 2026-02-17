@@ -110,7 +110,7 @@ class PrototypePollutionScanner:
     def __init__(self, config=None):
         self.config = config
         self.timeout = getattr(config, "timeout", 15) if config else 15
-        self.max_concurrent = 5
+        self.max_concurrent = 15  # v7.0: raised from 5 for parallel pipeline
         self._semaphore = asyncio.Semaphore(self.max_concurrent)
 
     async def scan(
@@ -174,7 +174,8 @@ class PrototypePollutionScanner:
                     etag = resp.headers.get("ETag", "")
                     if re.match(r'W/"[0-9a-f]+-[0-9a-zA-Z+/=]+"', etag):
                         return True
-        except Exception:
+        except Exception as _exc:
+            logger.debug(f"Suppressed Exception: {_exc}")
             pass
         return False
 

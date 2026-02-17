@@ -430,7 +430,8 @@ class BrowserManager:
                     browser=("firefox",) if self.use_camoufox else ("chrome",),
                 )
                 return dict(headers) if headers else {}
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 pass
         return {}
 
@@ -1875,7 +1876,8 @@ async def spa_extract(
         if camoufox_ctx:
             try:
                 await camoufox_ctx.__aexit__(None, None, None)
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 pass
         if browser and not camoufox_ctx:
             await browser.close()

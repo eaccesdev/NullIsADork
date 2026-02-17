@@ -645,7 +645,8 @@ class JWTScanner:
                                 ) as resp2:
                                     if resp2.status == 200:
                                         body = await resp2.text(errors="ignore")
-                    except Exception:
+                    except Exception as _exc:
+                        logger.debug(f"Suppressed Exception: {_exc}")
                         continue
 
                 data = json.loads(body)
@@ -659,7 +660,8 @@ class JWTScanner:
                             # Return raw JWK components for HS256 signing
                             # The "public key" for alg confusion is the raw key bytes
                             return json.dumps(key)
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 continue
 
         return None
@@ -693,7 +695,8 @@ class JWTScanner:
             if n_val:
                 n_bytes = _b64url_decode(n_val)
                 key_variants.append(n_bytes.decode("latin-1"))
-        except Exception:
+        except Exception as _exc:
+            logger.debug(f"Suppressed Exception: {_exc}")
             pass
 
         forged_payload = payload.copy()

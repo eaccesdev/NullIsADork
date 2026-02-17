@@ -205,7 +205,8 @@ class CRLFScanner:
                         )
                         if result:
                             return result
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     continue
         return None
 
@@ -242,7 +243,8 @@ class CRLFScanner:
                         if result:
                             results.append(result)
                             break  # One hit per URL
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     continue
 
         return results

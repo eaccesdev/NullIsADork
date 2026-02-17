@@ -972,13 +972,15 @@ class RecursiveCrawler:
                                     fp = urlparse(full)
                                     if fp.netloc == domain and full not in self._seen:
                                         next_queue.append(full)
-                            except Exception:
+                            except Exception as _exc:
+                                logger.debug(f"Suppressed Exception: {_exc}")
                                 pass
                             
                             if page_callback:
                                 try:
                                     await page_callback(url, html)
-                                except Exception:
+                                except Exception as _exc:
+                                    logger.debug(f"Suppressed Exception: {_exc}")
                                     pass
                             
                             result.total_fetched += 1

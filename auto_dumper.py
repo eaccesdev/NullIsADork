@@ -2153,7 +2153,8 @@ class AutoDumper:
                                     "value": match.group(),
                                     "source": "nosql_extraction",
                                 })
-                except Exception:
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
                     continue
             
             if parsed.credentials:

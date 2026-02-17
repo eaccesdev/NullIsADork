@@ -625,7 +625,8 @@ class NucleiRunner:
             try:
                 import shutil as _shutil
                 _shutil.rmtree(tmpdir, ignore_errors=True)
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 pass
 
         return result

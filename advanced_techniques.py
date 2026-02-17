@@ -359,7 +359,8 @@ class SecondOrderSQLi:
                                                f"Store: {action}, Trigger: {trigger_url}")
                                     return findings
 
-                        except Exception:
+                        except Exception as _exc:
+                            logger.debug(f"Suppressed Exception: {_exc}")
                             continue
 
                     await asyncio.sleep(0.3)

@@ -1447,7 +1447,8 @@ class KeyValidator:
                                 apps = await apps_resp.json()
                                 result.account_info["app_count"] = str(len(apps))
                                 result.permissions.append("apps:read")
-                    except Exception:
+                    except Exception as _exc:
+                        logger.debug(f"Suppressed Exception: {_exc}")
                         pass
                 elif resp.status == 401:
                     result.is_live = False
@@ -1487,7 +1488,8 @@ class KeyValidator:
                                 d = await drop_resp.json()
                                 result.account_info["droplet_count"] = str(d.get("meta", {}).get("total", 0))
                                 result.permissions.append("droplets:read")
-                    except Exception:
+                    except Exception as _exc:
+                        logger.debug(f"Suppressed Exception: {_exc}")
                         pass
                 elif resp.status == 401:
                     result.is_live = False
@@ -1659,7 +1661,8 @@ class KeyValidator:
                                         zd.get("result_info", {}).get("total_count", 0)
                                     )
                                     result.permissions.append("zones:read")
-                        except Exception:
+                        except Exception as _exc:
+                            logger.debug(f"Suppressed Exception: {_exc}")
                             pass
                     else:
                         result.is_live = False
@@ -1764,7 +1767,8 @@ class KeyValidator:
                         ) as proj_resp:
                             if proj_resp.status == 200:
                                 result.permissions.append("projects:read")
-                    except Exception:
+                    except Exception as _exc:
+                        logger.debug(f"Suppressed Exception: {_exc}")
                         pass
                 elif resp.status in (401, 403):
                     result.is_live = False
@@ -1790,7 +1794,8 @@ class KeyValidator:
                 iss = payload.get("iss", "")
                 if "supabase" in iss:
                     project_url = iss.replace("/auth/v1", "")
-        except Exception:
+        except Exception as _exc:
+            logger.debug(f"Suppressed Exception: {_exc}")
             pass
 
         if not project_url:

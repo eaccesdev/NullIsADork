@@ -205,7 +205,8 @@ class SubdomainEnumerator:
                                 if resp.status < 500:
                                     live.add(sub)
                                     return
-                    except Exception:
+                    except Exception as _exc:
+                        logger.debug(f"Suppressed Exception: {_exc}")
                         continue
         
         tasks = [_probe(sub) for sub in subdomains]
@@ -322,7 +323,8 @@ class SubdomainEnumerator:
                 )
                 if canonname and canonname != subdomain:
                     return canonname
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 pass
         return None
 
@@ -341,7 +343,8 @@ class SubdomainEnumerator:
                     headers={"User-Agent": "Mozilla/5.0"},
                 ) as resp:
                     return await resp.text()
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 continue
         return None
 

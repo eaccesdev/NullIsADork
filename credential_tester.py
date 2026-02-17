@@ -777,7 +777,8 @@ class CredentialTester:
                         if "password" in text_lower and ("login" in text_lower or "sign in" in text_lower):
                             services.append(service)
                             logger.debug(f"[CredTest] Detected {service} login at {url}")
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 continue
 
         # Always try generic as fallback

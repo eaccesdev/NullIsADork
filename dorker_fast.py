@@ -426,7 +426,8 @@ class ParallelSearcher:
         for engine in self.engines:
             try:
                 await engine.close()
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 pass
     
     async def search(self, query: str, num_results: int = 15) -> Tuple[List[str], Dict]:

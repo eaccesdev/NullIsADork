@@ -211,7 +211,7 @@ class SSRFScanner:
         self.config = config
         self.timeout = 15
         self.max_params = 6
-        self._semaphore = asyncio.Semaphore(2)
+        self._semaphore = asyncio.Semaphore(20)  # v7.0: raised from 2 for parallel pipeline
         self.oob_domain = None  # Set via config for blind SSRF
 
     # ──────────────────────────────────────────────────────────
@@ -410,7 +410,8 @@ class SSRFScanner:
                             severity="critical",
                         )]
 
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 continue
 
             await asyncio.sleep(random.uniform(0.05, 0.1))
@@ -440,7 +441,8 @@ class SSRFScanner:
                         ))
                         return results
 
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 continue
 
         return results
@@ -473,7 +475,8 @@ class SSRFScanner:
                             severity="critical",
                         ))
                         return results
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 continue
         return results
 
@@ -537,7 +540,8 @@ class SSRFScanner:
                             ))
                             return results
 
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 continue
 
             await asyncio.sleep(random.uniform(0.05, 0.1))
@@ -635,7 +639,8 @@ class SSRFScanner:
                     open_ports[port] = body[:50]
                     logger.info(f"[SSRF] Open port {port} on {target_ip}")
 
-            except Exception:
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
                 continue
 
             await asyncio.sleep(0.05)
