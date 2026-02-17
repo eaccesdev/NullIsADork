@@ -1,5 +1,5 @@
 """
-MadyDorker v7.0 — GraphQL Injection Scanner
+MadyDorker v7.1 — GraphQL Injection Scanner
 
 Tests for:
 - Introspection enabled (full schema dump)

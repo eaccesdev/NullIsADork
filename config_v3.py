@@ -1,5 +1,5 @@
 """
-MadyDorker v7.0 — Master Configuration
+MadyDorker v7.1 — Master Configuration
 
 Full-pipeline config: Dorker → Scanner → Exploiter → Dumper → Reporter
 """
@@ -20,7 +20,7 @@ except ImportError:
 
 @dataclass
 class DorkerConfig:
-    """Configuration for MadyDorker v7.0."""
+    """Configuration for MadyDorker v7.1."""
 
     # =============== TELEGRAM ===============
     # SECURITY: All credentials MUST be set via environment variables.
@@ -217,7 +217,7 @@ class DorkerConfig:
     # =============== WAF DETECTION ===============
     waf_detection_enabled: bool = True
     waf_skip_extreme: bool = True  # Skip targets with extreme protection
-    waf_skip_high: bool = False
+    waf_skip_high: bool = True  # v7.1: Skip high-protection WAFs (Cloudflare etc.) — was False
     waf_timeout: int = 10
     waf_max_concurrent: int = 500  # BEAST MODE: 500 concurrent WAF checks
 
@@ -344,9 +344,9 @@ class DorkerConfig:
         0  # BEAST MODE: revisit immediately (0 = never skip)
     )
     url_dedup_enabled: bool = True  # Skip exact-same URLs permanently
-    dedup_ttl_days: int = 3  # v6.2: URL dedup TTL (was 30 — too aggressive, starves pipeline)
-    dedup_cleanup_every_n_cycles: int = 1  # v6.2: Run cleanup every N cycles (was 10)
-    seen_domains_max_age_hours: int = 72  # Auto-prune domains older than this (0 = keep forever)
+    dedup_ttl_days: int = 30  # v7.1: URL dedup TTL (was 3 — too aggressive, caused rescanning)
+    dedup_cleanup_every_n_cycles: int = 50  # v7.1: Run cleanup every N cycles (was 1 — too frequent)
+    seen_domains_max_age_hours: int = 168  # v7.1: 7 days (was 72h — domains forgotten too quickly)
     failed_urls_max_age_hours: int = 48  # Auto-prune stale failure records
     smart_domain_cooldown: bool = True  # v6.2: Scale cooldown by scan result
     domain_cooldown_clean_hours: float = 1.0  # v6.2: Clean domain = longer cooldown

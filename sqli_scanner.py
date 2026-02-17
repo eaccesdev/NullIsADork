@@ -989,7 +989,7 @@ class SQLiScanner:
     # ══════════════════════════ COOKIE INJECTION TESTING ══════════════════════════
 
     async def test_cookie_injection(self, url: str, session: aiohttp.ClientSession,
-                                     waf_name: str = None) -> List[SQLiResult]:
+                                     waf_name: Optional[str] = None) -> List[SQLiResult]:
         """Inject SQLi payloads into cookie values to find vulnerabilities.
         
         Tests each cookie by injecting payloads and checking for DBMS errors.
@@ -1076,7 +1076,7 @@ class SQLiScanner:
     # ══════════════════════════ HEADER INJECTION TESTING ══════════════════════════
 
     async def test_header_injection(self, url: str, session: aiohttp.ClientSession,
-                                     waf_name: str = None) -> List[SQLiResult]:
+                                     waf_name: Optional[str] = None) -> List[SQLiResult]:
         """Inject SQLi payloads into HTTP headers.
         
         Tests X-Forwarded-For, Referer, and other headers that
@@ -1223,7 +1223,7 @@ class SQLiScanner:
         return forms
 
     async def test_post_injection(self, form: Dict, session: aiohttp.ClientSession,
-                                   waf_name: str = None) -> List[SQLiResult]:
+                                   waf_name: Optional[str] = None) -> List[SQLiResult]:
         """Test POST form parameters for SQL injection."""
         results = []
         action_url = form["action"]
@@ -1910,6 +1910,24 @@ class SQLiScanner:
             false_diff = abs(false_len - original_len) / max(original_len, 1)
             
             if true_diff < 0.1 and false_diff > 0.2:
+                # v7.1: Content-similarity FP filter — WAF block pages return nearly
+                # identical content for BOTH true and false payloads (they block both).
+                # If true_body ≈ false_body (by length), it's likely a WAF uniform response.
+                tf_diff = abs(true_len - false_len) / max(true_len, 1)
+                if tf_diff < 0.05:
+                    # true and false responses are nearly identical → WAF/generic error page
+                    logger.debug(f"Boolean FP filter: true≈false ({true_len} vs {false_len}) "
+                                f"for {param_name} — likely WAF block page, skipping")
+                    continue
+                
+                # v7.1: Additional WAF signature check — look for common WAF fingerprints
+                _lower_true = true_body[:2000].lower() if len(true_body) > 2000 else true_body.lower()
+                _waf_sigs = ("cloudflare", "attention required", "access denied",
+                            "403 forbidden", "blocked by", "security check",
+                            "ddos protection", "just a moment", "challenge-platform")
+                if any(sig in _lower_true for sig in _waf_sigs):
+                    logger.debug(f"Boolean FP filter: WAF signature in response for {param_name}, skipping")
+                    continue
                 # v7.0: Detect prefix from the working true_payload
                 _b_prefix = "'"
                 if true_payload.startswith("')))"):
@@ -2014,7 +2032,7 @@ class SQLiScanner:
         return None
 
     async def test_json_body_injection(self, url: str, session: aiohttp.ClientSession,
-                                        waf_name: str = None) -> List[SQLiResult]:
+                                        waf_name: Optional[str] = None) -> List[SQLiResult]:
         """Test JSON body parameter injection.
         
         v7.0 Step 5: Enhanced multi-technique JSON injection engine:
@@ -2334,7 +2352,7 @@ class SQLiScanner:
     # ══════════════════════════ MULTI-BYTE (GBK) INJECTION ══════════════════════════
 
     async def test_multibyte_injection(self, url: str, session: aiohttp.ClientSession,
-                                        waf_name: str = None) -> List[SQLiResult]:
+                                        waf_name: Optional[str] = None) -> List[SQLiResult]:
         """v7.0 B.7: Test multi-byte (GBK/Shift-JIS/Big5) encoding injection.
 
         When MySQL uses SET NAMES gbk / SET CHARACTER SET gbk, the
@@ -2425,7 +2443,7 @@ class SQLiScanner:
     # ══════════════════════════ HPP-ENHANCED SCAN ══════════════════════════
 
     async def test_hpp_injection(self, url: str, session: aiohttp.ClientSession,
-                                  waf_name: str = None) -> List[SQLiResult]:
+                                  waf_name: Optional[str] = None) -> List[SQLiResult]:
         """v7.0 B.3: HTTP Parameter Pollution as primary evasion vector.
 
         Instead of only running HPP as a last-resort step, this method applies
@@ -2537,7 +2555,7 @@ class SQLiScanner:
 
     async def test_chunked_transfer_injection(self, url: str,
                                                session: aiohttp.ClientSession,
-                                               waf_name: str = None) -> List[SQLiResult]:
+                                               waf_name: Optional[str] = None) -> List[SQLiResult]:
         """v7.0 B.6: Enhanced chunked transfer encoding WAF bypass.
 
         Many WAFs don't reassemble chunked HTTP bodies before inspection, or
@@ -2721,7 +2739,7 @@ class SQLiScanner:
         return None
 
     async def scan(self, url: str, session: aiohttp.ClientSession = None,
-                   waf_name: str = None, protection_info=None) -> List[SQLiResult]:
+                   waf_name: Optional[str] = None, protection_info=None) -> List[SQLiResult]:
         """Full SQL injection scan of a URL.
         
         Tests all parameters with smart ordering, then cookie/header/POST injection.
@@ -2937,7 +2955,7 @@ class SQLiScanner:
         
         return results
 
-    async def batch_scan(self, urls: List[str], waf_name: str = None) -> List[SQLiResult]:
+    async def batch_scan(self, urls: List[str], waf_name: Optional[str] = None) -> List[SQLiResult]:
         """Scan multiple URLs for SQL injection with all injection points.
         
         Args:
@@ -3034,7 +3052,7 @@ class SQLiScanner:
     ]
 
     async def test_second_order_injection(self, url: str, session: aiohttp.ClientSession,
-                                           waf_name: str = None, params: dict = None) -> List[SQLiResult]:
+                                           waf_name: Optional[str] = None, params: dict = None) -> List[SQLiResult]:
         """Test for second-order SQL injection.
 
         Injects SQLi payloads into store endpoints (registration, profile update, etc.),
@@ -3262,7 +3280,7 @@ class SQLiScanner:
     ]
 
     async def test_multipart_injection(self, url: str, session: aiohttp.ClientSession,
-                                        waf_name: str = None, params: dict = None) -> List[SQLiResult]:
+                                        waf_name: Optional[str] = None, params: dict = None) -> List[SQLiResult]:
         """Inject SQLi payloads into multipart/form-data fields.
 
         Tests three injection vectors:

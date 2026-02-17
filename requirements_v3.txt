@@ -1,4 +1,4 @@
-# MadyDorker v7.0 Dependencies (see also requirements_consolidated.txt)
+# MadyDorker v7.1 Dependencies (see also requirements_consolidated.txt)
 python-telegram-bot>=20.0
 aiohttp>=3.9.0
 beautifulsoup4>=4.12.0
@@ -11,6 +11,9 @@ firecrawl-py>=1.0.0
 2captcha-python>=2.0.0
 nopecha>=2.0.0
 anticaptchaofficial>=1.0.0
+
+# DNS
+dnspython>=2.4.0
 
 # Headless browser (Phase 3 — search resilience)
 playwright>=1.40.0

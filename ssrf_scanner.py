@@ -222,7 +222,7 @@ class SSRFScanner:
         self,
         url: str,
         session: aiohttp.ClientSession,
-        waf_name: str = None,
+        waf_name: Optional[str] = None,
     ) -> List[SSRFResult]:
         """
         Full SSRF scan.
@@ -290,7 +290,7 @@ class SSRFScanner:
 
     async def _test_param(
         self, url: str, param: str, params: Dict,
-        session: aiohttp.ClientSession, waf_name: str = None,
+        session: aiohttp.ClientSession, waf_name: Optional[str] = None,
     ) -> List[SSRFResult]:
         """Test a single parameter for SSRF."""
         results = []

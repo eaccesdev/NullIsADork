@@ -309,8 +309,8 @@ class LFIScanner:
         self,
         url: str,
         session: aiohttp.ClientSession,
-        waf_name: str = None,
-        os_hint: str = None,
+        waf_name: Optional[str] = None,
+        os_hint: Optional[str] = None,
     ) -> List[LFIResult]:
         """
         Full LFI/path traversal scan.
@@ -398,7 +398,7 @@ class LFIScanner:
     async def _test_param(
         self, url: str, param: str, params: Dict,
         session: aiohttp.ClientSession, baseline: str, baseline_len: int,
-        waf_name: str = None, os_hint: str = None,
+        waf_name: Optional[str] = None, os_hint: Optional[str] = None,
     ) -> List[LFIResult]:
         """Test a single parameter for LFI."""
         results = []

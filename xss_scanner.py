@@ -263,7 +263,7 @@ class XSSScanner:
         self,
         url: str,
         session: aiohttp.ClientSession,
-        waf_name: str = None,
+        waf_name: Optional[str] = None,
         check_dom: bool = True,
         check_stored: bool = False,
         blind_callback: str = None,
@@ -509,7 +509,7 @@ class XSSScanner:
     async def _test_param_xss(
         self, url: str, param: str, params: Dict,
         reflection: ReflectionResult, session: aiohttp.ClientSession,
-        waf_name: str = None,
+        waf_name: Optional[str] = None,
     ) -> List[XSSResult]:
         """Test a single reflecting parameter with context-specific payloads."""
         results = []
@@ -537,7 +537,7 @@ class XSSScanner:
 
         return results
 
-    def _select_payloads(self, context: str, chars: Set[str], waf_name: str = None) -> List[str]:
+    def _select_payloads(self, context: str, chars: Set[str], waf_name: Optional[str] = None) -> List[str]:
         """Select payloads appropriate for the detected context and allowed chars."""
         payloads = []
 
@@ -840,7 +840,7 @@ class XSSScanner:
 
     async def scan_forms(
         self, url: str, html_body: str, session: aiohttp.ClientSession,
-        waf_name: str = None,
+        waf_name: Optional[str] = None,
     ) -> List[XSSResult]:
         """Extract forms from HTML and test form fields for XSS."""
         results = []

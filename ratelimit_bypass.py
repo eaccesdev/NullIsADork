@@ -1,5 +1,5 @@
 """
-MadyDorker v7.0 — Rate Limit Bypass Engine
+MadyDorker v7.1 — Rate Limit Bypass Engine
 
 Techniques:
 1. IP rotation via proxy cycling (X-Forwarded-For, X-Real-IP, X-Originating-IP)

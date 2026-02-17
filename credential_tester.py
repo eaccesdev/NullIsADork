@@ -1,7 +1,7 @@
 """
 Credential Tester — Test found credentials against services & breach databases
 
-v7.0 Module — MadyDorker
+v7.1 Module — MadyDorker
 
 Features:
 1. HaveIBeenPwned breach database lookup (email + password)

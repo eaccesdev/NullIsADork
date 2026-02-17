@@ -103,7 +103,7 @@ class OpenRedirectScanner:
         self._max_body_read = 50_000
 
     async def scan(
-        self, url: str, session: aiohttp.ClientSession, waf_name: str = None,
+        self, url: str, session: aiohttp.ClientSession, waf_name: Optional[str] = None,
     ) -> List[RedirectResult]:
         """Test URL parameters for open redirect vulnerabilities."""
         results: List[RedirectResult] = []

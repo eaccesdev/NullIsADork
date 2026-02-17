@@ -1,4 +1,4 @@
-# MadyDorker v7.0 — Improvement Roadmap
+# MadyDorker v7.1 — Improvement Roadmap
 
 ## Current State: v3.1 (~18,000 lines, 30+ modules)
 **Strengths:** SQLi pipeline (9/10), secret detection (8/10), 9 search engines, WAF detection (30+), anti-bot evasion (9/10)  

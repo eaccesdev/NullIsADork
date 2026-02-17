@@ -1,5 +1,5 @@
 """
-MadyDorker v7.0 — Main Pipeline & Telegram Bot
+MadyDorker v7.1 — Main Pipeline & Telegram Bot
 
 Unified pipeline: Dorker → Scanner → Exploiter → Dumper → Reporter
 
@@ -48,7 +48,7 @@ Commands:
     /deepscan <url> — Deep scan a URL (crawl + extract + SQLi)
 """
 
-VERSION = "7.0.0"
+VERSION = "7.1.0"
 
 import os
 import sys
@@ -1266,6 +1266,28 @@ class MadyDorkerPipeline:
         self.seen_domains = self.db.get_seen_domains()
         self.vulnerable_urls = self.db.get_vulnerable_urls(limit=1000)
         self.found_gateways = self.db.get_gateway_keys(limit=1000)
+        
+        # v7.1: Restore endpoint fingerprints from DB (survive restarts)
+        try:
+            self._endpoint_fps = self.db.load_endpoint_fingerprints(
+                max_age_days=self.config.dedup_ttl_days
+            )
+            logger.info(f"Restored {len(self._endpoint_fps)} endpoint fingerprints from DB")
+        except Exception as e:
+            logger.debug(f"Could not load endpoint fingerprints: {e}")
+            self._endpoint_fps = set()
+        
+        # v7.1: Load user-blocked domains and WAF-banned domains
+        try:
+            self._user_blocked_domains = self.db.get_blocked_domains()
+            self._waf_banned_domains = self.db.get_all_waf_banned_domains()
+            logger.info(f"Loaded {len(self._user_blocked_domains)} blocked domains, "
+                       f"{len(self._waf_banned_domains)} WAF-banned domains")
+        except Exception as e:
+            logger.debug(f"Could not load blocked/banned domains: {e}")
+            self._user_blocked_domains = set()
+            self._waf_banned_domains = set()
+        
         logger.info(
             f"Loaded state: {len(self.seen_domains)} domains, "
             f"{len(self.vulnerable_urls)} vulns, {len(self.found_gateways)} gateways"
@@ -1273,6 +1295,14 @@ class MadyDorkerPipeline:
 
     def _save_state(self):
         """Save current state — mostly handled by DB now, but keep JSON backcompat."""
+        try:
+            # v7.1: Persist endpoint fingerprints to DB
+            if self._endpoint_fps:
+                self.db.save_endpoint_fingerprints(self._endpoint_fps)
+                logger.info(f"Persisted {len(self._endpoint_fps)} endpoint fingerprints to DB")
+        except Exception as e:
+            logger.debug(f"Failed to save endpoint fingerprints: {e}")
+        
         try:
             # Also write JSON files for backward compatibility
             with open(self.config.seen_domains_file, "w") as f:
@@ -1297,6 +1327,13 @@ class MadyDorkerPipeline:
 
             # O(k) skip check via frozenset suffix matching (k = domain depth)
             if self.config.should_skip_domain(domain):
+                return True
+
+            # v7.1: Check user-blocked and WAF-banned domains (in-memory sets)
+            _bare_domain = domain.split(":")[0]
+            if hasattr(self, '_user_blocked_domains') and _bare_domain in self._user_blocked_domains:
+                return True
+            if hasattr(self, '_waf_banned_domains') and _bare_domain in self._waf_banned_domains:
                 return True
 
             # ── v6.1: Auto-skip popular/hardened domain patterns ──
@@ -2092,6 +2129,22 @@ class MadyDorkerPipeline:
                                 logger.info(
                                     f"Skipping {url} — {waf_info.risk_level} protection ({waf_info.waf or waf_info.bot_protection})"
                                 )
+                                # v7.1: Record WAF skip for permanent auto-ban tracking
+                                try:
+                                    _skip_domain = urlparse(url).netloc.lower().split(":")[0]
+                                    self.db.record_waf_skip(_skip_domain, waf_name or "")
+                                    # v7.1: Trip circuit breaker with 24h block for WAF domains
+                                    self.db.record_domain_failure(
+                                        _skip_domain,
+                                        block_seconds=86400,   # 24 hours
+                                        failure_threshold=2,   # Block after just 2 WAF hits
+                                    )
+                                    # Check if this domain should now be permanently banned
+                                    if self.db.is_domain_waf_banned(_skip_domain):
+                                        self._waf_banned_domains.add(_skip_domain)
+                                        logger.info(f"WAF auto-ban: {_skip_domain} permanently banned (3+ WAF skips)")
+                                except Exception as e:
+                                    logger.debug(f"WAF ban tracking error: {e}")
                                 # Mark WAF-blocked URLs as processed so they don't get retried —
                                 # Cloudflare/Imperva/DataDome won't disappear between cycles
                                 _processing_succeeded = True
@@ -2220,7 +2273,6 @@ class MadyDorkerPipeline:
                                     target=base_domain,
                                     severity=["critical", "high"],
                                     tags=list(set(tech_tags)) if tech_tags else None,
-                                    rate_limit=50,
                                 ),
                                 timeout=getattr(self.config, 'stage_timeout_nuclei', 120),
                             )
@@ -3319,7 +3371,7 @@ class MadyDorkerPipeline:
                                         try:
                                             parsed = await asyncio.wait_for(
                                                 self.auto_dumper.auto_dump(
-                                                    sqli, session
+                                                    sqli, session, waf_name=waf_name
                                                 ),
                                                 timeout=_dump_timeout,
                                             )
@@ -3759,7 +3811,7 @@ class MadyDorkerPipeline:
                                             if self.config.dumper_enabled and self.auto_dumper:
                                                 try:
                                                     parsed = await self.auto_dumper.auto_dump(
-                                                        sqli, session
+                                                        sqli, session, waf_name=waf_name
                                                     )
                                                     if parsed and parsed.total_rows > 0:
                                                         result["dumps"].append(
@@ -4002,7 +4054,7 @@ class MadyDorkerPipeline:
                             ssti_results = await self.ssti_scanner.scan(url, session, waf_name=waf_name)
                             if ssti_results:
                                 result["ssti"] = [
-                                    {"param": r.parameter, "engine": r.engine, "rce": r.rce_confirmed,
+                                    {"param": r.parameter, "engine": r.engine, "rce": r.rce_possible,
                                      "payload": r.payload_used, "confidence": r.confidence}
                                     for r in ssti_results
                                 ]
@@ -4010,7 +4062,7 @@ class MadyDorkerPipeline:
                                     await self._report_dedup(
                                         url, "ssti", f"{sr.parameter}:{sr.engine}",
                                         f"🔥 <b>SSTI Found!</b>\nURL: <code>{url}</code>\n"
-                                        f"Param: <code>{sr.parameter}</code>\nEngine: {sr.engine} | RCE: {'YES' if sr.rce_confirmed else 'No'}\n"
+                                        f"Param: <code>{sr.parameter}</code>\nEngine: {sr.engine} | RCE: {'YES' if sr.rce_possible else 'No'}\n"
                                         f"Payload: <code>{sr.payload_used}</code>\nConfidence: {sr.confidence:.0%}",
                                     )
                         except Exception as e:
@@ -4222,14 +4274,14 @@ class MadyDorkerPipeline:
                             deser_results = await self.deser_scanner.scan(url, session)
                             if deser_results:
                                 result["deser"] = [
-                                    {"technique": r.technique, "payload_type": r.payload_type, "confidence": r.confidence}
+                                    {"technique": r.technique, "payload_used": r.payload_used, "confidence": r.confidence}
                                     for r in deser_results
                                 ]
                                 for dr in deser_results:
                                     await self._report_dedup(
                                         url, "deser", dr.technique,
                                         f"\U0001f4a3 <b>Deserialization Vuln!</b>\nURL: <code>{dr.url}</code>\n"
-                                        f"Technique: {dr.technique}\nPayload: {dr.payload_type}\n"
+                                        f"Technique: {dr.technique}\nPayload: {dr.payload_used}\n"
                                         f"Confidence: {dr.confidence:.0%}",
                                     )
                         except Exception as e:
@@ -4262,14 +4314,14 @@ class MadyDorkerPipeline:
                             smuggle_results = await self.smuggling_scanner.scan(url, session)
                             if smuggle_results:
                                 result["smuggling"] = [
-                                    {"technique": r.technique, "variant": r.variant, "confidence": r.confidence}
+                                    {"technique": r.technique, "server_info": r.server_info, "confidence": r.confidence}
                                     for r in smuggle_results
                                 ]
                                 for sr in smuggle_results:
                                     await self._report_dedup(
                                         url, "smuggling", sr.technique,
                                         f"\U0001f6a8 <b>Request Smuggling!</b>\nURL: <code>{sr.url}</code>\n"
-                                        f"Technique: {sr.technique}\nVariant: {sr.variant}\n"
+                                        f"Technique: {sr.technique}\nServer: {sr.server_info}\n"
                                         f"Confidence: {sr.confidence:.0%}",
                                     )
                         except Exception as e:
@@ -5114,11 +5166,28 @@ class MadyDorkerPipeline:
 
             async def _search_one_dork(dork_text):
                 try:
-                    return await self.searcher.search(
+                    # v7.1: Check dork result cache first (avoid re-fetching from search engines)
+                    import hashlib as _hl
+                    _dk_hash = _hl.md5(dork_text.encode()).hexdigest()
+                    _cached = self.db.get_cached_dork_urls(_dk_hash, "all", max_age_hours=48)
+                    if _cached:
+                        logger.debug(f"Dork cache hit: {len(_cached)} URLs for {dork_text[:40]}")
+                        return _cached
+                    
+                    results = await self.searcher.search(
                         dork_text, self.config.results_per_dork,
                         parallel_engines=_parallel_engines,
                         randomize_page=_randomize_page,
                     )
+                    
+                    # v7.1: Cache the results
+                    if results:
+                        try:
+                            self.db.cache_dork_urls(_dk_hash, "all", results[:200])
+                        except Exception:
+                            pass  # Cache is best-effort
+                    
+                    return results
                 except Exception as e:
                     logger.debug(f"Search error for dork: {e}")
                     return []
@@ -6476,7 +6545,10 @@ _SECTION_MODULES = (
     "/ratelimit <code>&lt;url&gt;</code>  ·  Rate limit bypass test\n"
     "/apifuzz <code>&lt;url&gt;</code>  ·  API endpoint fuzzer\n"
     "/setgroup  ·  Forward findings here\n"
-    "/skip <code>&lt;domain&gt;</code>  ·  Blacklist domain\n"
+    "/skip <code>&lt;domain&gt;</code>  ·  Blacklist domain permanently\n"
+    "/skip  ·  Skip current dork batch\n"
+    "/unblock <code>&lt;domain&gt;</code>  ·  Unblock domain\n"
+    "/unblock  ·  List blocked domains\n"
     "/del <code>&lt;domain&gt;</code>  ·  Remove from queue\n"
 )
 
@@ -9814,9 +9886,44 @@ async def cmd_hotreload(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def cmd_skip(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle /skip command — skip current dork batch and move to next cycle."""
+    """Handle /skip command — skip current dork batch or block a domain permanently.
+
+    Usage:
+        /skip          — skip current dork batch, move to next cycle
+        /skip <domain> — permanently block domain from future scans
+    """
     if not await require_owner(update): return
     p = get_pipeline()
+
+    # --- Domain block mode ---
+    if context.args:
+        domain = context.args[0].strip().lower()
+        # Normalise: strip protocol/path, keep bare domain
+        if "://" in domain:
+            from urllib.parse import urlparse
+            domain = urlparse(domain).hostname or domain
+        domain = domain.split("/")[0]
+
+        user_id = str(update.effective_user.id) if update.effective_user else "unknown"
+        try:
+            p.db.block_domain(domain, user_id)
+            p._user_blocked_domains.add(domain)
+            logger.info("[Skip] User permanently blocked domain: %s", domain)
+            await update.message.reply_text(
+                f"🚫 <b>Domain blocked</b>: <code>{domain}</code>\n"
+                f"Will be skipped in all future scans.\n"
+                f"Use /unblock {domain} to reverse.",
+                parse_mode="HTML",
+            )
+        except Exception as exc:
+            logger.error("[Skip] Failed to block domain %s: %s", domain, exc)
+            await update.message.reply_text(
+                f"❌ Failed to block <code>{domain}</code>: {exc}",
+                parse_mode="HTML",
+            )
+        return
+
+    # --- Cycle skip mode (no args) ---
     if not p.running:
         await update.message.reply_text("❌ Pipeline is not running.")
         return
@@ -9837,6 +9944,47 @@ async def cmd_skip(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"Finishing in-flight URLs, then starting next cycle...",
         parse_mode="HTML",
     )
+
+
+async def cmd_unblock(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /unblock <domain> — remove a domain from the permanent block list."""
+    if not await require_owner(update): return
+    p = get_pipeline()
+
+    if not context.args:
+        # Show currently blocked domains
+        blocked = p.db.get_blocked_domains()
+        if not blocked:
+            await update.message.reply_text("✅ No domains are currently blocked.")
+            return
+        lines = ["<b>Blocked domains:</b>"]
+        for d in blocked[:50]:
+            lines.append(f"• <code>{d['domain']}</code>  (by {d.get('blocked_by', '?')})")
+        if len(blocked) > 50:
+            lines.append(f"\n… and {len(blocked) - 50} more")
+        await update.message.reply_text("\n".join(lines), parse_mode="HTML")
+        return
+
+    domain = context.args[0].strip().lower()
+    if "://" in domain:
+        from urllib.parse import urlparse
+        domain = urlparse(domain).hostname or domain
+    domain = domain.split("/")[0]
+
+    try:
+        p.db.unblock_domain(domain)
+        p._user_blocked_domains.discard(domain)
+        logger.info("[Unblock] User unblocked domain: %s", domain)
+        await update.message.reply_text(
+            f"✅ <b>Domain unblocked</b>: <code>{domain}</code>",
+            parse_mode="HTML",
+        )
+    except Exception as exc:
+        logger.error("[Unblock] Failed to unblock domain %s: %s", domain, exc)
+        await update.message.reply_text(
+            f"❌ Failed to unblock <code>{domain}</code>: {exc}",
+            parse_mode="HTML",
+        )
 
 
 async def cmd_stores(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -10706,6 +10854,7 @@ def main(config: DorkerConfig = None):
     app.add_handler(CommandHandler("mlfilter", cmd_mlfilter, filters=chat_filter))
     app.add_handler(CommandHandler("hotreload", cmd_hotreload, filters=chat_filter))
     app.add_handler(CommandHandler("skip", cmd_skip, filters=chat_filter))
+    app.add_handler(CommandHandler("unblock", cmd_unblock, filters=chat_filter))
     app.add_handler(CommandHandler("stores", cmd_stores, filters=chat_filter))
     app.add_handler(CommandHandler("del", cmd_del, filters=chat_filter))
     app.add_handler(CommandHandler("skvalidate", cmd_skvalidate, filters=chat_filter))

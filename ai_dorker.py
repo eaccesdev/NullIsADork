@@ -1,5 +1,5 @@
 """
-MadyDorker v7.0 — AI-Powered Dork Generation
+MadyDorker v7.1 — AI-Powered Dork Generation
 
 Generates high-quality, context-aware Google dorks using LLM providers:
   - Ollama (local, free)

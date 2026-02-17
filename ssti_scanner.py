@@ -234,7 +234,7 @@ class SSTIScanner:
         self,
         url: str,
         session: aiohttp.ClientSession,
-        waf_name: str = None,
+        waf_name: Optional[str] = None,
     ) -> List[SSTIResult]:
         """
         Full SSTI scan on a URL.
@@ -296,7 +296,7 @@ class SSTIScanner:
 
     async def _test_param(
         self, url: str, param: str, params: Dict,
-        session: aiohttp.ClientSession, waf_name: str = None,
+        session: aiohttp.ClientSession, waf_name: Optional[str] = None,
     ) -> Optional[SSTIResult]:
         """Test a single parameter for SSTI."""
         expected, probes = _make_math_probe()
@@ -482,7 +482,7 @@ class SSTIScanner:
 
     async def _test_rce(
         self, url: str, param: str, params: Dict,
-        engine: str, session: aiohttp.ClientSession, waf_name: str = None,
+        engine: str, session: aiohttp.ClientSession, waf_name: Optional[str] = None,
     ) -> Tuple[bool, str]:
         """Attempt safe RCE verification (id/whoami only)."""
         payloads = RCE_PAYLOADS.get(engine, [])
@@ -589,7 +589,7 @@ class SSTIScanner:
 
     async def scan_post(
         self, url: str, post_data: Dict[str, str],
-        session: aiohttp.ClientSession, waf_name: str = None,
+        session: aiohttp.ClientSession, waf_name: Optional[str] = None,
     ) -> List[SSTIResult]:
         """Test POST parameters for SSTI."""
         results = []

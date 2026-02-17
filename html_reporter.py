@@ -76,7 +76,7 @@ class Finding:
 class ReportConfig:
     """Configuration for report generation."""
     title: str = "Security Scan Report"
-    subtitle: str = "MadyDorker v7.0 — Automated Penetration Test"
+    subtitle: str = "MadyDorker v7.1 — Automated Penetration Test"
     logo_text: str = "MadyDorker"
     include_evidence: bool = True
     include_remediation: bool = True

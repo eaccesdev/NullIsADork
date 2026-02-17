@@ -212,7 +212,7 @@ class NoSQLScanner:
         self,
         url: str,
         session: aiohttp.ClientSession,
-        waf_name: str = None,
+        waf_name: Optional[str] = None,
         html_body: str = None,
     ) -> List[NoSQLResult]:
         """

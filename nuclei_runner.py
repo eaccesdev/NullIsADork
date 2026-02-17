@@ -1,5 +1,5 @@
 """
-MadyDorker v7.0 — Nuclei Template Integration for CVE Scanning
+MadyDorker v7.1 — Nuclei Template Integration for CVE Scanning
 
 Wraps ProjectDiscovery's Nuclei scanner to leverage 12,000+ community templates
 for CVE detection, misconfiguration checking, and technology fingerprinting.

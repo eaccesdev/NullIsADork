@@ -17,7 +17,7 @@ from loguru import logger
 
 
 class DorkerDB:
-    """SQLite persistence for MadyDorker v7.0."""
+    """SQLite persistence for MadyDorker v7.1."""
 
     def __init__(self, db_path: str = None):
         if db_path is None:
@@ -339,6 +339,40 @@ class DorkerDB:
                 total INTEGER NOT NULL DEFAULT 0,
                 dork_scores TEXT,
                 updated_at REAL
+            );
+
+            -- v7.1: Persist endpoint fingerprints across restarts
+            CREATE TABLE IF NOT EXISTS endpoint_fingerprints (
+                fp_hash TEXT PRIMARY KEY,
+                created_at REAL NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_ep_fp_created ON endpoint_fingerprints(created_at);
+
+            -- v7.1: Cache dork search results to avoid re-fetching same URLs
+            CREATE TABLE IF NOT EXISTS dork_result_cache (
+                dork_hash TEXT NOT NULL,
+                engine TEXT NOT NULL,
+                url TEXT NOT NULL,
+                cached_at REAL NOT NULL,
+                PRIMARY KEY (dork_hash, engine, url)
+            );
+            CREATE INDEX IF NOT EXISTS idx_dork_cache_at ON dork_result_cache(cached_at);
+
+            -- v7.1: Permanent WAF auto-ban for domains that repeatedly trigger WAF
+            CREATE TABLE IF NOT EXISTS domain_waf_bans (
+                domain TEXT PRIMARY KEY,
+                waf_name TEXT,
+                ban_count INTEGER DEFAULT 1,
+                first_banned REAL NOT NULL,
+                last_banned REAL NOT NULL
+            );
+
+            -- v7.1: User-blocked domains via /skip command
+            CREATE TABLE IF NOT EXISTS user_blocked_domains (
+                domain TEXT PRIMARY KEY,
+                blocked_by INTEGER,
+                blocked_at REAL NOT NULL,
+                reason TEXT DEFAULT 'manual'
             );
         """)
             conn.commit()
@@ -1166,7 +1200,16 @@ class DorkerDB:
 
     # ═══════════════ CIRCUIT BREAKER ═══════════════
 
-    def record_domain_failure(self, domain: str):
+    def record_domain_failure(self, domain: str, block_seconds: int = 1800,
+                              failure_threshold: int = 3):
+        """Record a domain failure and optionally block after threshold.
+
+        Args:
+            domain: The domain that failed.
+            block_seconds: How long to block after threshold (default 30 min).
+                           Use 86400 for WAF domains (24h).
+            failure_threshold: Number of failures before blocking (default 3).
+        """
         now = time.time()
         with self._lock:
             conn = self._get_conn()
@@ -1178,12 +1221,12 @@ class DorkerDB:
                     failures = failures + 1,
                     last_failure = ?,
                     blocked_until = CASE 
-                        WHEN failures + 1 >= 3 THEN ?
+                        WHEN failures + 1 >= ? THEN ?
                         ELSE blocked_until
                     END
                 """,
-                (domain, now, now, now + 1800),
-            )  # Block for 30 minutes after 3 failures
+                (domain, now, now, failure_threshold, now + block_seconds),
+            )
             conn.commit()
 
     def reset_domain_failure(self, domain: str):
@@ -1895,6 +1938,135 @@ class DorkerDB:
         self.purge_old_scan_history(max_scan_age_days)
         self.vacuum_database()
 
+    # ═══════════════ v7.1: ENDPOINT FINGERPRINTS ═══════════════
+
+    def load_endpoint_fingerprints(self, max_age_days: int = 30) -> set:
+        """Load persisted endpoint fingerprints from DB (created within max_age_days)."""
+        cutoff = time.time() - (max_age_days * 86400)
+        with self._lock:
+            conn = self._get_conn()
+            rows = conn.execute(
+                "SELECT fp_hash FROM endpoint_fingerprints WHERE created_at > ?",
+                (cutoff,)
+            ).fetchall()
+        return {r[0] for r in rows}
+
+    def save_endpoint_fingerprints(self, fps: set):
+        """Persist a batch of endpoint fingerprints to DB."""
+        now = time.time()
+        with self._lock:
+            conn = self._get_conn()
+            conn.executemany(
+                "INSERT OR IGNORE INTO endpoint_fingerprints (fp_hash, created_at) VALUES (?, ?)",
+                [(fp, now) for fp in fps]
+            )
+            conn.commit()
+
+    def cleanup_endpoint_fingerprints(self, max_age_days: int = 30):
+        """Remove endpoint fingerprints older than max_age_days."""
+        cutoff = time.time() - (max_age_days * 86400)
+        with self._lock:
+            conn = self._get_conn()
+            conn.execute("DELETE FROM endpoint_fingerprints WHERE created_at < ?", (cutoff,))
+            conn.commit()
+
+    # ═══════════════ v7.1: DORK RESULT CACHE ═══════════════
+
+    def get_cached_dork_urls(self, dork_hash: str, engine: str, max_age_hours: int = 48) -> list:
+        """Get cached URLs for a dork+engine combo (within max_age_hours)."""
+        cutoff = time.time() - (max_age_hours * 3600)
+        with self._lock:
+            conn = self._get_conn()
+            rows = conn.execute(
+                "SELECT url FROM dork_result_cache WHERE dork_hash=? AND engine=? AND cached_at > ?",
+                (dork_hash, engine, cutoff)
+            ).fetchall()
+        return [r[0] for r in rows]
+
+    def cache_dork_urls(self, dork_hash: str, engine: str, urls: list):
+        """Cache dork search result URLs."""
+        now = time.time()
+        with self._lock:
+            conn = self._get_conn()
+            conn.executemany(
+                "INSERT OR IGNORE INTO dork_result_cache (dork_hash, engine, url, cached_at) VALUES (?, ?, ?, ?)",
+                [(dork_hash, engine, url, now) for url in urls]
+            )
+            conn.commit()
+
+    def cleanup_dork_cache(self, max_age_hours: int = 168):
+        """Purge dork cache entries older than max_age_hours (default 7 days)."""
+        cutoff = time.time() - (max_age_hours * 3600)
+        with self._lock:
+            conn = self._get_conn()
+            conn.execute("DELETE FROM dork_result_cache WHERE cached_at < ?", (cutoff,))
+            conn.commit()
+
+    # ═══════════════ v7.1: DOMAIN WAF BANS ═══════════════
+
+    def is_domain_waf_banned(self, domain: str) -> bool:
+        """Check if a domain is permanently WAF-banned."""
+        with self._lock:
+            conn = self._get_conn()
+            row = conn.execute(
+                "SELECT ban_count FROM domain_waf_bans WHERE domain=?",
+                (domain,)
+            ).fetchone()
+        return row is not None and row[0] >= 3
+
+    def record_waf_skip(self, domain: str, waf_name: str = ""):
+        """Record a WAF skip for a domain. Auto-bans after 3 skips."""
+        now = time.time()
+        with self._lock:
+            conn = self._get_conn()
+            conn.execute(
+                """INSERT INTO domain_waf_bans (domain, waf_name, ban_count, first_banned, last_banned)
+                   VALUES (?, ?, 1, ?, ?)
+                   ON CONFLICT(domain) DO UPDATE SET
+                       ban_count = ban_count + 1,
+                       last_banned = ?,
+                       waf_name = COALESCE(?, waf_name)""",
+                (domain, waf_name, now, now, now, waf_name)
+            )
+            conn.commit()
+
+    def get_all_waf_banned_domains(self) -> set:
+        """Get all domains with 3+ WAF skips."""
+        with self._lock:
+            conn = self._get_conn()
+            rows = conn.execute(
+                "SELECT domain FROM domain_waf_bans WHERE ban_count >= 3"
+            ).fetchall()
+        return {r[0] for r in rows}
+
+    # ═══════════════ v7.1: USER-BLOCKED DOMAINS ═══════════════
+
+    def block_domain(self, domain: str, user_id: int = 0, reason: str = "manual"):
+        """Permanently block a domain (via /skip command or auto-ban)."""
+        now = time.time()
+        with self._lock:
+            conn = self._get_conn()
+            conn.execute(
+                """INSERT OR REPLACE INTO user_blocked_domains
+                   (domain, blocked_by, blocked_at, reason) VALUES (?, ?, ?, ?)""",
+                (domain, user_id, now, reason)
+            )
+            conn.commit()
+
+    def unblock_domain(self, domain: str):
+        """Remove a domain from the block list."""
+        with self._lock:
+            conn = self._get_conn()
+            conn.execute("DELETE FROM user_blocked_domains WHERE domain=?", (domain,))
+            conn.commit()
+
+    def get_blocked_domains(self) -> set:
+        """Get all user-blocked domains."""
+        with self._lock:
+            conn = self._get_conn()
+            rows = conn.execute("SELECT domain FROM user_blocked_domains").fetchall()
+        return {r[0] for r in rows}
+
 
 # ═══════════════ ASYNC DATABASE WRAPPER (v5.0) ═══════════════
 
@@ -1990,6 +2162,40 @@ class AsyncDorkerDB:
     
     async def add_cookie(self, *args, **kwargs):
         return await self._run(self._sync_db.add_cookie, *args, **kwargs)
+    
+    # v7.1: Endpoint fingerprint persistence
+    async def load_endpoint_fingerprints(self, *args, **kwargs):
+        return await self._run(self._sync_db.load_endpoint_fingerprints, *args, **kwargs)
+    
+    async def save_endpoint_fingerprints(self, *args, **kwargs):
+        return await self._run(self._sync_db.save_endpoint_fingerprints, *args, **kwargs)
+    
+    # v7.1: Dork result cache
+    async def get_cached_dork_urls(self, *args, **kwargs):
+        return await self._run(self._sync_db.get_cached_dork_urls, *args, **kwargs)
+    
+    async def cache_dork_urls(self, *args, **kwargs):
+        return await self._run(self._sync_db.cache_dork_urls, *args, **kwargs)
+    
+    # v7.1: Domain WAF bans
+    async def is_domain_waf_banned(self, *args, **kwargs):
+        return await self._run(self._sync_db.is_domain_waf_banned, *args, **kwargs)
+    
+    async def record_waf_skip(self, *args, **kwargs):
+        return await self._run(self._sync_db.record_waf_skip, *args, **kwargs)
+    
+    async def get_all_waf_banned_domains(self, *args, **kwargs):
+        return await self._run(self._sync_db.get_all_waf_banned_domains, *args, **kwargs)
+    
+    # v7.1: User-blocked domains
+    async def block_domain(self, *args, **kwargs):
+        return await self._run(self._sync_db.block_domain, *args, **kwargs)
+    
+    async def unblock_domain(self, *args, **kwargs):
+        return await self._run(self._sync_db.unblock_domain, *args, **kwargs)
+    
+    async def get_blocked_domains(self, *args, **kwargs):
+        return await self._run(self._sync_db.get_blocked_domains, *args, **kwargs)
     
     # Sync-only convenience — falls through to sync DB
     @property

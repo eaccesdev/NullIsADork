@@ -1,5 +1,5 @@
 """
-MadyDorker v7.0 — Recon Pipeline Orchestrator
+MadyDorker v7.1 — Recon Pipeline Orchestrator
 
 Full automated reconnaissance pipeline:
     Subdomains → Domain Intel → Port Scan → Nuclei CVE Scan → Vulnerability Scanning

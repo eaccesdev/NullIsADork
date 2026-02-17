@@ -1,4 +1,4 @@
-# MadyDorker v7.0 — Master Documentation
+# MadyDorker v7.1 — Master Documentation
 
 > **Author:** NullMeDev  
 > **Codebase:** ~50,000+ lines across 60+ files  

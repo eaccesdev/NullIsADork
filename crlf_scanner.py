@@ -115,7 +115,7 @@ class CRLFScanner:
         self._max_body_read = 50_000  # 50 KB body read limit
 
     async def scan(
-        self, url: str, session: aiohttp.ClientSession, waf_name: str = None,
+        self, url: str, session: aiohttp.ClientSession, waf_name: Optional[str] = None,
     ) -> List[CRLFResult]:
         """Test URL parameters for CRLF injection."""
         results: List[CRLFResult] = []

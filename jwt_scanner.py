@@ -1,5 +1,5 @@
 """
-MadyDorker v7.0 — JWT (JSON Web Token) Attack Scanner
+MadyDorker v7.1 — JWT (JSON Web Token) Attack Scanner
 
 Tests for:
 - Algorithm confusion (RS256 → HS256)

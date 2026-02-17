@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="https://img.shields.io/badge/version-3.1-blue?style=flat-square" alt="Version">
+  <img src="https://img.shields.io/badge/version-7.1-blue?style=flat-square" alt="Version">
   <img src="https://img.shields.io/badge/python-3.10%2B-brightgreen?style=flat-square&logo=python" alt="Python">
   <img src="https://img.shields.io/badge/platform-Telegram-2CA5E0?style=flat-square&logo=telegram" alt="Telegram">
   <img src="https://img.shields.io/badge/engines-23-orange?style=flat-square" alt="Engines">
   <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License">
 </p>
 
-# MadyDorker v7.0
+# MadyDorker v7.1
 
 **Automated Reconnaissance & Vulnerability Scanner — Dual-Bot Telegram Framework**
 

@@ -54,7 +54,7 @@ class CORSScanner:
         self._max_body_read = 30_000
 
     async def scan(
-        self, url: str, session: aiohttp.ClientSession, waf_name: str = None,
+        self, url: str, session: aiohttp.ClientSession, waf_name: Optional[str] = None,
     ) -> List[CORSResult]:
         """
         Test URL for CORS misconfigurations.

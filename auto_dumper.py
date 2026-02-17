@@ -579,7 +579,7 @@ class AutoDumper:
         self,
         sqli_result,
         session: aiohttp.ClientSession,
-        waf_name: str = None,
+        waf_name: Optional[str] = None,
     ) -> ParsedDumpData:
         """
         Full auto-dump pipeline for a confirmed SQLi vulnerability.
@@ -772,7 +772,16 @@ class AutoDumper:
                 logger.debug(f"[AutoDump] OOB fallback failed: {e}")
         
         if not dump_data or dump_data.total_rows == 0:
-            logger.info(f"[AutoDump] No data extracted from {url[:60]}")
+            logger.warning(f"[AutoDump] No data extracted from {url[:60]} — all strategies exhausted")
+            # v7.1: Notify via Telegram so operator sees dump failures in real-time
+            try:
+                await self.reporter._send_long_message(
+                    f"⚠️ <b>Dump Failed</b>\nURL: <code>{url[:100]}</code>\n"
+                    f"Type: {sqli_result.injection_type} | DBMS: {sqli_result.dbms or 'Unknown'}\n"
+                    f"All dump strategies returned 0 rows."
+                )
+            except Exception:
+                pass  # Don't let notification failure break the pipeline
             # Increment failure counter for domain (blacklist after threshold)
             try:
                 from urllib.parse import urlparse as _urlparse2
@@ -780,7 +789,7 @@ class AutoDumper:
                 self._failed_domain_count[_fd] = self._failed_domain_count.get(_fd, 0) + 1
                 _fc = self._failed_domain_count[_fd]
                 if _fc >= self._FAIL_THRESHOLD:
-                    logger.info(f"[AutoDump] {_fd} hit {_fc} failures — blacklisted for session")
+                    logger.warning(f"[AutoDump] {_fd} hit {_fc} failures — blacklisted for session")
             except Exception as e:
                 logger.debug(f"tracking failed domain counter: {e}")
             return parsed

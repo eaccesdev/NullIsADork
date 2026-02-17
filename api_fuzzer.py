@@ -1,5 +1,5 @@
 """
-MadyDorker v7.0 — API Fuzzer
+MadyDorker v7.1 — API Fuzzer
 
 Features:
 1. REST endpoint discovery (common paths, wordlist)

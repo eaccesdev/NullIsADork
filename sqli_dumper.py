@@ -1839,14 +1839,24 @@ class SQLiDumper:
             logger.warning(f"No tables found for {sqli.url}")
             return dump
         
-        # Step 2: Filter to card/payment/gateway targets ONLY
+        # Step 2: Prefer card/payment/gateway tables, but fall back to ALL tables
+        # v7.1: Fixed — previously returned empty DumpedData when no tables matched
+        # TARGET_TABLES patterns, causing zero dumps on real-world targets with custom names
         target_tables = [t for t in all_tables if self._is_target_table(t)]
         if not target_tables:
-            # No card/payment tables found — log all table names for review and bail
-            logger.info(f"No card/payment tables matched from {len(all_tables)} tables: {all_tables[:20]}")
-            # Still store schema info for the dump report
-            dump.raw_dumps.append(f"=== ALL TABLES (no card/payment match) ===\n{','.join(all_tables)}")
-            return dump
+            # No card/payment tables found — fall back to dumping ALL tables (capped)
+            logger.warning(f"No card/payment tables matched from {len(all_tables)} tables: "
+                          f"{all_tables[:20]} — falling back to general dump")
+            dump.raw_dumps.append(f"=== ALL TABLES (no card/payment match — general dump) ===\n{','.join(all_tables)}")
+            # Prioritize tables with common data names (users, accounts, customers, orders, etc.)
+            _data_hints = {"user", "account", "customer", "member", "order", "admin",
+                          "login", "session", "profile", "employee", "config", "setting",
+                          "credential", "auth", "token", "person", "contact", "client"}
+            prioritized = sorted(all_tables, key=lambda t: (
+                0 if any(h in t.lower() for h in _data_hints) else 1, t
+            ))
+            target_tables = prioritized[:10]  # Cap at 10 for general dumps
+            logger.info(f"General dump: selected {len(target_tables)} tables: {target_tables}")
         else:
             # Cap at 8 high-value tables to stay within timeout
             if len(target_tables) > 8:
