@@ -373,11 +373,68 @@ class SecretExtractor:
         "Broken_", "Object_", "Level_",
     ]
     
+    # Domains that produce high false-positive card/secret matches
+    # (market data, social media, documentation, crypto sites, etc.)
+    DOMAIN_BLOCKLIST = frozenset({
+        "coinmarketcap.com", "coingecko.com", "coinbase.com", "binance.com",
+        "cryptocompare.com", "tradingview.com", "investing.com",
+        "yahoo.com", "finance.yahoo.com", "bloomberg.com",
+        "wikipedia.org", "wikimedia.org", "reddit.com", "quora.com",
+        "stackoverflow.com", "stackexchange.com", "github.com", "gitlab.com",
+        "medium.com", "dev.to", "twitter.com", "x.com", "facebook.com",
+        "instagram.com", "tiktok.com", "kwai.com", "youtube.com",
+        "linkedin.com", "pinterest.com", "tumblr.com",
+        "amazon.com", "ebay.com", "etsy.com", "aliexpress.com",
+        "meetup.com", "eventbrite.com", "yelp.com",
+        "foodbloggerpro.com", "florafoodgroup.com",
+        "googletagmanager.com", "google-analytics.com", "googleapis.com",
+        "cloudflare.com", "cdn.jsdelivr.net", "unpkg.com",
+        "w3.org", "schema.org", "json-ld.org",
+        "umatechnology.org", "lbank.com", "awesomefintech.com",
+        "docs.microsoft.com", "learn.microsoft.com", "developer.mozilla.org",
+    })
+
+    # Card types that require Luhn validation
+    _CARD_TYPES = frozenset({
+        "visa_pan", "mastercard_pan", "amex_pan", "discover_pan",
+        "jcb_pan", "unionpay_pan", "diners_pan",
+    })
+
     def __init__(self, timeout: int = 10, max_concurrent: int = 20):
         self.timeout = timeout
         self.max_concurrent = max_concurrent
         self.semaphore = asyncio.Semaphore(max_concurrent)
         self.seen_values: Set[str] = set()  # Dedup
+
+    @staticmethod
+    def _luhn_check(number: str) -> bool:
+        """Validate a number string using the Luhn algorithm.
+        Returns True if the number passes Luhn (plausible card number)."""
+        digits = re.sub(r'[\s\-]', '', number)
+        if not digits.isdigit() or len(digits) < 12:
+            return False
+        total = 0
+        for i, d in enumerate(reversed(digits)):
+            n = int(d)
+            if i % 2 == 1:
+                n *= 2
+                if n > 9:
+                    n -= 9
+            total += n
+        return total % 10 == 0
+
+    @staticmethod
+    def _url_domain(url: str) -> str:
+        """Extract the domain from a URL for blocklist checking."""
+        try:
+            from urllib.parse import urlparse
+            host = urlparse(url).hostname or ""
+            # Strip www. prefix
+            if host.startswith("www."):
+                host = host[4:]
+            return host.lower()
+        except Exception:
+            return ""
 
     def _is_false_positive(self, value: str) -> bool:
         """Check if extracted value looks like a false positive."""
@@ -449,6 +506,12 @@ class SecretExtractor:
         """
         secrets = []
         
+        # Domain blocklist check — skip entire extraction for noise sites
+        _domain = self._url_domain(url)
+        if _domain and any(_domain == d or _domain.endswith('.' + d) for d in self.DOMAIN_BLOCKLIST):
+            logger.debug(f"[SecretExtractor] Skipping blocklisted domain: {_domain}")
+            return secrets
+
         for name, category, secret_type, pattern, confidence in self.PATTERNS:
             matches = pattern.finditer(text)
             for match in matches:
@@ -457,6 +520,24 @@ class SecretExtractor:
                 
                 if not value or self._is_false_positive(value):
                     continue
+                
+                # ── Card number validation: Luhn + context check ──
+                if secret_type in self._CARD_TYPES:
+                    # Must pass Luhn algorithm
+                    if not self._luhn_check(value):
+                        continue
+                    # Context check: must appear near payment-related words
+                    ctx_start = max(0, match.start() - 300)
+                    ctx_end = min(len(text), match.end() + 300)
+                    context_window = text[ctx_start:ctx_end].lower()
+                    _card_context_words = (
+                        'card', 'credit', 'debit', 'payment', 'billing',
+                        'checkout', 'pay', 'transaction', 'purchase', 'order',
+                        'cvv', 'cvc', 'expir', 'cardholder', 'pan',
+                        'visa', 'mastercard', 'amex', 'stripe', 'braintree',
+                    )
+                    if not any(w in context_window for w in _card_context_words):
+                        continue
                 
                 # Dedup
                 if value in self.seen_values:

@@ -3843,6 +3843,17 @@ class GooglePSESearch(SearchEngine):
                 if resp.status == 429:
                     raise RateLimitError("Google PSE quota exceeded")
                 if resp.status == 403:
+                    # Try to get the actual error message
+                    try:
+                        err_data = await resp.json(content_type=None)
+                        err_msg = err_data.get("error", {}).get("message", "unknown")
+                        logger.warning(f"[GooglePSE] 403 error: {err_msg} (key: ...{key[-8:]})")
+                        if "not have access" in err_msg or "has not been used" in err_msg:
+                            # API not enabled on this project — don't cooldown, just skip this key
+                            logger.error(f"[GooglePSE] API NOT ENABLED for key ...{key[-8:]}. Enable at: https://console.cloud.google.com/apis/library/customsearch.googleapis.com")
+                            return []
+                    except Exception:
+                        pass
                     raise RateLimitError("Google PSE API key invalid or quota exceeded")
                 if resp.status != 200:
                     return []
