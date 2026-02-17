@@ -169,7 +169,7 @@ class DorkerConfig:
     # =============== HEADLESS BROWSER (search resilience) ===============
     browser_enabled: bool = True  # Enable Playwright headless browser fallback
     browser_headless: bool = True  # Run headless (no visible window)
-    browser_max_concurrent: int = 3  # v7.2.1: reduced from 8→3 to prevent OOM (6GB server)
+    browser_max_concurrent: int = 8  # v7.2.1: 8 for 32GB server (was 3 for 6GB)
     browser_page_timeout: int = 20000  # BEAST MODE: faster timeout (ms)
     browser_engines: List[str] = field(
         default_factory=lambda: [

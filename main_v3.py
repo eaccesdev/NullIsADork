@@ -318,11 +318,11 @@ class MemoryMonitor:
         try:
             sys_mem = psutil.virtual_memory()
             sys_avail_mb = sys_mem.available / (1024 * 1024)
-            # Critical if system has less than 400MB free (OOM imminent)
-            if sys_avail_mb < 400:
+            # Critical if system has less than 1000MB free (OOM imminent)
+            if sys_avail_mb < 1000:
                 return "critical"
-            # Warn if system has less than 800MB free 
-            if sys_avail_mb < 800:
+            # Warn if system has less than 2000MB free 
+            if sys_avail_mb < 2000:
                 return "warn"
         except Exception:
             pass
