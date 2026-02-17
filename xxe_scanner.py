@@ -1,5 +1,5 @@
 """
-MadyDorker v5.0 — XXE (XML External Entity) Injection Scanner
+MadyDorker v7.0 — XXE (XML External Entity) Injection Scanner
 
 Tests for:
 - Classic XXE (file read via ENTITY)

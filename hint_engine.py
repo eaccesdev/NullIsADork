@@ -1,5 +1,5 @@
 """
-MadyDorker v3.15 — Actionable Hint Engine
+MadyDorker v7.0 — Actionable Hint Engine
 
 Generates contextual next-step hints for every type of finding:
   - Cookies: vendor identification, session hijack tips, cookie editor usage

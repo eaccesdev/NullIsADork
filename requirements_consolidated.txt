@@ -33,5 +33,8 @@ anticaptchaofficial>=1.0.0
 # ── Web Crawling ──
 firecrawl-py>=1.0.0
 
+# ── DNS ──
+dnspython>=2.4.0
+
 # ── Optional: PDF Reports ──
 # weasyprint>=60.0

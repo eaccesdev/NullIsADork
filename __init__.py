@@ -6,8 +6,9 @@ from engines import MultiSearch
 
 # v3+ modules (import lazily to avoid hard failures)
 try:
-    from config_v3 import PipelineConfig
+    from config_v3 import DorkerConfig, DorkerConfig as PipelineConfig  # PipelineConfig is legacy alias
 except ImportError:
+    DorkerConfig = None  # type: ignore
     PipelineConfig = None  # type: ignore
 
 try:
@@ -61,6 +62,7 @@ except ImportError:
 
 __all__ = [
     "MultiSearch",
+    "DorkerConfig",
     "PipelineConfig",
     "TelegramReporter",
     "DorkerDB",

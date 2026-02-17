@@ -190,9 +190,9 @@ class DorkerConfig:
     )  # Engines to try in headless mode (ordered)
 
     # v7.0: Camoufox / BrowserForge evasion
-    use_camoufox: bool = True  # Use Camoufox (Firefox-based) when available, else Playwright Chromium
-    browserforge_rotate: bool = True  # Rotate BrowserForge fingerprints per target (not session)
-    camoufox_geoip: bool = False  # Spoof geolocation based on proxy IP region
+    use_camoufox: bool = os.getenv("USE_CAMOUFOX", "true").lower() in ("true", "1", "yes")
+    browserforge_rotate: bool = os.getenv("BROWSERFORGE_ROTATE", "true").lower() in ("true", "1", "yes")
+    camoufox_geoip: bool = os.getenv("CAMOUFOX_GEOIP", "false").lower() in ("true", "1", "yes")
 
     # =============== CREDENTIAL TESTING ===============
     credential_testing_enabled: bool = True

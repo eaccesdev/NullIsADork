@@ -6472,6 +6472,9 @@ _SECTION_SCANNING = (
     "/authscan <code>&lt;url&gt; cookies</code>  ·  Behind login\n"
     "/target <code>&lt;category&gt;</code>  ·  Focused scan\n"
     "/categories  ·  List all targets\n"
+    "/inject <code>&lt;url&gt; payload</code>  ·  Manual SQLi\n"
+    "/credcheck <code>&lt;email&gt; [pw]</code>  ·  Breach lookup\n"
+    "/dorkmode <code>mode</code>  ·  Switch dork mode\n"
     "/stopscan  ·  Cancel active scan\n"
 )
 
@@ -6486,6 +6489,10 @@ _SECTION_RESULTS = (
     "/cookiehunt <code>&lt;url&gt;</code>  ·  Probe a site\n"
     "/dorkstats  ·  Dork effectiveness\n"
     "/export  ·  Download .txt report\n"
+    "/stores  ·  E-commerce findings\n"
+    "/paystats  ·  Payment discovery stats\n"
+    "/skvalidate  ·  Validate Stripe keys\n"
+    "/checkkey <code>&lt;key&gt;</code>  ·  Validate single API key\n"
 )
 
 _SECTION_MODULES = (
@@ -6503,7 +6510,12 @@ _SECTION_MODULES = (
     "/unionstats  ·  Union dumper\n"
     "/keys  ·  API key validator\n"
     "/mlfilter  ·  ML false-pos filter\n"
+    "/hotreload  ·  Reload config live\n"
+    "/paydiscover  ·  Start payment scan\n"
+    "/paystop  ·  Stop payment scan\n"
     "/setgroup  ·  Forward findings here\n"
+    "/skip <code>&lt;domain&gt;</code>  ·  Blacklist domain\n"
+    "/del <code>&lt;domain&gt;</code>  ·  Remove from queue\n"
 )
 
 
