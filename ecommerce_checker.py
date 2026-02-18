@@ -95,6 +95,42 @@ PLATFORM_FINGERPRINTS: List[PlatformFingerprint] = [
     PlatformFingerprint("opencart", "html", r'OpenCart', 0.80, "OpenCart string"),
     PlatformFingerprint("opencart", "cookie", r'OCSESSID', 0.95, "OpenCart session cookie"),
     PlatformFingerprint("opencart", "html", r'index\.php\?route=', 0.75, "OpenCart route URL"),
+
+    # ========== BIGCOMMERCE ==========
+    PlatformFingerprint("bigcommerce", "html", r'cdn\d*\.bigcommerce\.com', 0.90, "BigCommerce CDN"),
+    PlatformFingerprint("bigcommerce", "html", r'BigCommerce', 0.75, "BigCommerce string"),
+    PlatformFingerprint("bigcommerce", "html", r'data-content-region', 0.80, "BigCommerce content region"),
+    PlatformFingerprint("bigcommerce", "header", r'X-BC-', 0.90, "BigCommerce header"),
+    PlatformFingerprint("bigcommerce", "cookie", r'SHOP_SESSION_TOKEN', 0.90, "BigCommerce session"),
+    PlatformFingerprint("bigcommerce", "html", r'mybigcommerce\.com', 0.85, "BigCommerce subdomain"),
+    PlatformFingerprint("bigcommerce", "html", r'/stencil-utils/', 0.85, "BigCommerce Stencil"),
+
+    # ========== SQUARESPACE ==========
+    PlatformFingerprint("squarespace", "html", r'squarespace\.com', 0.80, "Squarespace domain ref"),
+    PlatformFingerprint("squarespace", "html", r'static1\.squarespace\.com', 0.90, "Squarespace static CDN"),
+    PlatformFingerprint("squarespace", "html", r'sqs-block-commerce', 0.95, "Squarespace commerce block"),
+    PlatformFingerprint("squarespace", "header", r'X-ServedBy.*squarespace', 0.95, "Squarespace served-by"),
+    PlatformFingerprint("squarespace", "html", r'data-squarespace-cacheversion', 0.90, "Squarespace cache"),
+    PlatformFingerprint("squarespace", "cookie", r'crumb', 0.30, "Squarespace CSRF (weak signal)"),
+
+    # ========== WIX ==========
+    PlatformFingerprint("wix", "html", r'wix\.com', 0.70, "Wix domain reference"),
+    PlatformFingerprint("wix", "html", r'static\.wixstatic\.com', 0.90, "Wix static CDN"),
+    PlatformFingerprint("wix", "html", r'X-Wix-', 0.90, "Wix header in HTML"),
+    PlatformFingerprint("wix", "header", r'X-Wix-', 0.95, "Wix header"),
+    PlatformFingerprint("wix", "html", r'wixpress\.com', 0.85, "Wix press domain"),
+    PlatformFingerprint("wix", "html", r'corvid|velo', 0.60, "Wix Velo/Corvid"),
+
+    # ========== VOLUSION ==========
+    PlatformFingerprint("volusion", "html", r'volusion', 0.80, "Volusion string"),
+    PlatformFingerprint("volusion", "cookie", r'ASP\.NET_SessionId', 0.20, "ASP.NET session (weak)"),
+    PlatformFingerprint("volusion", "html", r'v/vspfiles/', 0.90, "Volusion static path"),
+    PlatformFingerprint("volusion", "html", r'a\.vimage\.net', 0.85, "Volusion image CDN"),
+
+    # ========== SHIFT4SHOP (3DCART) ==========
+    PlatformFingerprint("shift4shop", "html", r'3dcart', 0.85, "3DCart/Shift4Shop string"),
+    PlatformFingerprint("shift4shop", "html", r'shift4shop', 0.90, "Shift4Shop string"),
+    PlatformFingerprint("shift4shop", "html", r'/assets/templates/', 0.50, "Shift4Shop template path"),
 ]
 
 # Pre-compile fingerprint regexes
@@ -370,6 +406,106 @@ PLATFORM_PROBES: List[ProbeEndpoint] = [
         description="OpenCart error log (info disclosure)",
         success_pattern=r'(?:PHP\s+(?:Fatal|Warning|Notice)|Error)',
     ),
+
+    # ========== BIGCOMMERCE PROBES ==========
+    ProbeEndpoint(
+        "bigcommerce", "/api/storefront/carts",
+        severity="medium", category="api",
+        description="BigCommerce Storefront Cart API",
+        success_pattern=r'.',
+    ),
+    ProbeEndpoint(
+        "bigcommerce", "/api/storefront/checkouts",
+        severity="high", category="api",
+        description="BigCommerce Storefront Checkout API",
+        success_pattern=r'.',
+    ),
+    ProbeEndpoint(
+        "bigcommerce", "/content/", method="HEAD",
+        severity="low", category="info",
+        description="BigCommerce content directory",
+        success_pattern=r'.',
+    ),
+    ProbeEndpoint(
+        "bigcommerce", "/manage", method="HEAD",
+        severity="medium", category="admin",
+        description="BigCommerce admin panel redirect",
+        success_pattern=r'(?:admin|login|manage)',
+    ),
+
+    # ========== SQUARESPACE PROBES ==========
+    ProbeEndpoint(
+        "squarespace", "/api/commerce/orders",
+        severity="high", category="api",
+        description="Squarespace Commerce Orders API",
+        success_pattern=r'.',
+    ),
+    ProbeEndpoint(
+        "squarespace", "/api/commerce/products",
+        severity="medium", category="api",
+        description="Squarespace Commerce Products API",
+        success_pattern=r'.',
+    ),
+    ProbeEndpoint(
+        "squarespace", "/api/commerce/inventory",
+        severity="medium", category="api",
+        description="Squarespace Commerce Inventory API",
+        success_pattern=r'.',
+    ),
+
+    # ========== WIX PROBES ==========
+    ProbeEndpoint(
+        "wix", "/_api/wix-ecommerce/v1/carts",
+        severity="medium", category="api",
+        description="Wix eCommerce Cart API",
+        success_pattern=r'.',
+    ),
+    ProbeEndpoint(
+        "wix", "/_api/wix-ecommerce/v1/checkouts",
+        severity="high", category="api",
+        description="Wix eCommerce Checkout API",
+        success_pattern=r'.',
+    ),
+    ProbeEndpoint(
+        "wix", "/_api/wix-ecommerce/v1/orders",
+        severity="high", category="api",
+        description="Wix eCommerce Orders API",
+        success_pattern=r'.',
+    ),
+    ProbeEndpoint(
+        "wix", "/_api/members/v1/members",
+        severity="high", category="api",
+        description="Wix Members API (user data)",
+        success_pattern=r'.',
+    ),
+
+    # ========== VOLUSION PROBES ==========
+    ProbeEndpoint(
+        "volusion", "/admin/", method="HEAD",
+        severity="medium", category="admin",
+        description="Volusion admin panel",
+        success_pattern=r'(?:admin|login|Volusion)',
+    ),
+    ProbeEndpoint(
+        "volusion", "/v/vspfiles/",
+        severity="low", category="info",
+        description="Volusion static files (version leak)",
+        success_pattern=r'.',
+    ),
+
+    # ========== SHIFT4SHOP PROBES ==========
+    ProbeEndpoint(
+        "shift4shop", "/admin/", method="HEAD",
+        severity="medium", category="admin",
+        description="Shift4Shop admin panel",
+        success_pattern=r'(?:admin|login|3dcart|shift4)',
+    ),
+    ProbeEndpoint(
+        "shift4shop", "/api/v1/Products",
+        severity="medium", category="api",
+        description="Shift4Shop Products API",
+        success_pattern=r'.',
+    ),
 ]
 
 
@@ -403,6 +539,14 @@ PLATFORM_GATEWAY_PLUGINS: Dict[str, List[Tuple[str, str, str]]] = {
         (r"wc-razorpay|razorpay-for-woocommerce", "razorpay", "WooCommerce Razorpay"),
         (r"wc-klarna|klarna-checkout-for-woocommerce", "klarna", "WooCommerce Klarna"),
         (r"wc-worldpay|woocommerce-gateway-worldpay", "worldpay", "WooCommerce Worldpay"),
+        # v7.1.3: BNPL + additional gateways
+        (r"wc-afterpay|afterpay-for-woocommerce", "afterpay", "WooCommerce Afterpay"),
+        (r"wc-sezzle|sezzle-for-woocommerce", "sezzle", "WooCommerce Sezzle"),
+        (r"wc-nmi|nmi-gateway-woocommerce", "nmi", "WooCommerce NMI"),
+        (r"wc-elavon|converge-gateway-woocommerce", "elavon", "WooCommerce Elavon/Converge"),
+        (r"amazon-pay|wc-amazon-pay", "amazon_pay", "WooCommerce Amazon Pay"),
+        (r"apple-pay|applepay", "apple_pay", "WooCommerce Apple Pay"),
+        (r"google-pay|googlepay", "google_pay", "WooCommerce Google Pay"),
     ],
     "magento": [
         (r"Magento_Paypal|paypal/express", "paypal", "Magento PayPal"),
@@ -413,6 +557,12 @@ PLATFORM_GATEWAY_PLUGINS: Dict[str, List[Tuple[str, str, str]]] = {
         (r"amazon-payments|Amazon_Payment", "amazon_pay", "Magento Amazon Pay"),
         (r"klarna|Klarna_Kp", "klarna", "Magento Klarna"),
         (r"worldpay|Sapient_Worldpay", "worldpay", "Magento Worldpay"),
+        # v7.1.3: BNPL + additional gateways
+        (r"afterpay|clearpay|Afterpay_Afterpay", "afterpay", "Magento Afterpay"),
+        (r"sezzle|Sezzle_Sezzlepay", "sezzle", "Magento Sezzle"),
+        (r"nmi|NetworkMerchants", "nmi", "Magento NMI"),
+        (r"Elavon|Converge", "elavon", "Magento Elavon/Converge"),
+        (r"square|SquareUp", "square", "Magento Square"),
     ],
     "prestashop": [
         (r"ps_checkout|prestashop-checkout", "paypal", "PrestaShop Checkout (PayPal-powered)"),
@@ -426,6 +576,40 @@ PLATFORM_GATEWAY_PLUGINS: Dict[str, List[Tuple[str, str, str]]] = {
         (r"payment/stripe|stripe", "stripe", "OpenCart Stripe"),
         (r"payment/sagepay|sagepay", "sagepay", "OpenCart SagePay"),
         (r"payment/worldpay", "worldpay", "OpenCart Worldpay"),
+    ],
+    # v7.1.3: New platform gateway detection
+    "bigcommerce": [
+        (r"stripe|Stripe", "stripe", "BigCommerce Stripe"),
+        (r"paypal|PayPal", "paypal", "BigCommerce PayPal"),
+        (r"braintree|Braintree", "braintree", "BigCommerce Braintree"),
+        (r"afterpay|clearpay|Afterpay", "afterpay", "BigCommerce Afterpay"),
+        (r"klarna|Klarna", "klarna", "BigCommerce Klarna"),
+        (r"square|Square", "square", "BigCommerce Square"),
+        (r"amazon.*pay|AmazonPay", "amazon_pay", "BigCommerce Amazon Pay"),
+        (r"apple-pay|applepay|ApplePaySession", "apple_pay", "BigCommerce Apple Pay"),
+    ],
+    "squarespace": [
+        (r"stripe|Stripe", "stripe", "Squarespace Stripe (native)"),
+        (r"paypal|PayPal", "paypal", "Squarespace PayPal"),
+        (r"afterpay|clearpay", "afterpay", "Squarespace Afterpay"),
+        (r"klarna|Klarna", "klarna", "Squarespace Klarna"),
+    ],
+    "wix": [
+        (r"stripe|Stripe", "stripe", "Wix Stripe"),
+        (r"paypal|PayPal", "paypal", "Wix PayPal"),
+        (r"square|Square", "square", "Wix Square"),
+        (r"afterpay|clearpay", "afterpay", "Wix Afterpay"),
+    ],
+    "volusion": [
+        (r"stripe|Stripe", "stripe", "Volusion Stripe"),
+        (r"paypal|PayPal", "paypal", "Volusion PayPal"),
+        (r"authorize|Authorize", "authorize_net", "Volusion Authorize.net"),
+    ],
+    "shift4shop": [
+        (r"stripe|Stripe", "stripe", "Shift4Shop Stripe"),
+        (r"paypal|PayPal", "paypal", "Shift4Shop PayPal"),
+        (r"authorize|Authorize", "authorize_net", "Shift4Shop Authorize.net"),
+        (r"square|Square", "square", "Shift4Shop Square"),
     ],
 }
 

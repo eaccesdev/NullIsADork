@@ -1,0 +1,433 @@
+# ══════════════════════════════════════════════════════════════════════════════
+# MadyDorker v7.1.3 — E-COMMERCE & OPEN-STORE PRIORITY DORKS
+#
+# STRATEGY: Target small-to-mid online stores that are:
+#   1. Self-hosted (not SaaS-locked like pure Shopify)
+#   2. Running outdated CMS / cart platforms
+#   3. In low-security markets (developing countries, niche verticals)
+#   4. Exposing payment forms, admin panels, or DB errors
+#
+# These stores are "open" because they:
+#   - Use shared hosting with default configs
+#   - Haven't patched known vulnerabilities
+#   - Copy-paste payment integrations with live keys exposed
+#   - Use weak admin credentials on exposed panels
+# ══════════════════════════════════════════════════════════════════════════════
+
+# ══════════════════════════════════════════════════════════════
+# §1  SMALL-STORE CMS — OUTDATED & VULNERABLE
+# ══════════════════════════════════════════════════════════════
+
+# osCommerce (abandoned CMS, rarely patched)
+"powered by osCommerce" "add to cart" -github
+"powered by osCommerce" inurl:"product_info.php?products_id=" -github
+inurl:"product_info.php?products_id=" "shopping cart" "checkout" -github
+inurl:"product_info.php?cPath=" "add to cart" "price" -github
+"osCommerce Online Merchant" inurl:"?products_id=" -github
+
+# Zen Cart (osCommerce fork, same vulns)
+"powered by Zen Cart" inurl:"?products_id=" -github
+inurl:"main_page=product_info" "Zen Cart" "add to cart" -github
+"Zen Cart" "shopping cart" inurl:"?products_id=" -github
+
+# CubeCart (known SQLi history)
+"powered by CubeCart" "add to cart" -github
+inurl:"viewProd&productId=" "CubeCart" -github
+"CubeCart" inurl:".php?productId=" "checkout" -github
+
+# X-Cart (frequent misconfigurations)
+"powered by X-Cart" "add to cart" -github
+inurl:"product.php?productid=" "X-Cart" -github
+
+# CS-Cart (SQL injection in search/filters)
+"powered by CS-Cart" "add to cart" -github
+inurl:"dispatch=products.view" "CS-Cart" -github
+
+# AbanteCart (tiny userbase, no security team)
+"powered by AbanteCart" "add to cart" -github
+inurl:"?product_id=" "AbanteCart" "checkout" -github
+
+# TomatoCart (abandoned fork)
+"powered by TomatoCart" "add to cart" -github
+
+# LiteCart (lightweight, weak security)
+"powered by LiteCart" "add to cart" -github
+inurl:"?product_id=" "LiteCart" -github
+
+# Loaded Commerce (abandoned)
+"powered by Loaded Commerce" inurl:"?products_id=" -github
+
+# nopCommerce (.NET, exposed API endpoints)
+"powered by nopCommerce" inurl:"/product/" -github
+inurl:"/productdetails" "nopCommerce" "add to cart" -github
+
+# VirtueMart (Joomla plugin, Joomla SQLi surface)
+"powered by VirtueMart" "add to cart" -github
+inurl:"com_virtuemart" "add to cart" inurl:"product_id" -github
+
+# ══════════════════════════════════════════════════════════════
+# §2  WOOCOMMERCE — MISCONFIGURED INSTANCES
+# ══════════════════════════════════════════════════════════════
+inurl:"?add-to-cart=" "woocommerce" "price" -github
+"woocommerce" inurl:"?product_cat=" "add to cart" -github
+"woocommerce" inurl:"?orderby=" "products" -github
+inurl:"/wp-json/wc/v3/products" -github -wordpress.org -docs
+inurl:"/wp-json/wc/v3/orders" -github -wordpress.org -docs
+inurl:"/wp-json/wc/v2/products" -github -wordpress.org -docs
+inurl:"/wp-content/debug.log" "woocommerce" -github
+"woocommerce_stripe_params" -github -wordpress.org -docs
+"wc_stripe_params" -github -stackoverflow -docs
+inurl:"wp-config.php.bak" -github
+inurl:"wp-config.php~" -github
+inurl:"wp-config.php.old" -github
+inurl:"wp-config.php.save" -github
+inurl:"wp-config.php.swp" -github
+inurl:".env" "DB_PASSWORD" "woocommerce" -github
+"woocommerce" "debug.log" intext:"PaymentIntent" -github
+
+# ══════════════════════════════════════════════════════════════
+# §3  MAGENTO — OPEN CONFIGS & ADMIN PANELS
+# ══════════════════════════════════════════════════════════════
+inurl:"/app/etc/local.xml" -github
+inurl:"/app/etc/env.php" -github
+inurl:"/magento_version" -github
+inurl:"/downloader/" "Magento" -github
+inurl:"/admin/" "Magento" "Log in" -github -magento.com
+"Magento" inurl:"/api/rest/products" -github -docs
+"Magento" inurl:"/catalogsearch/result/?q=" -github
+inurl:"/rest/V1/products" "Magento" -github -docs
+inurl:"/rest/V1/carts" "Magento" -github -docs
+inurl:"pub/static/deployed_version.txt" -github
+
+# ══════════════════════════════════════════════════════════════
+# §4  PRESTASHOP — OPEN MODULES & CONFIGS
+# ══════════════════════════════════════════════════════════════
+"powered by PrestaShop" inurl:"id_product=" -github
+inurl:"controller=product" "PrestaShop" "add to cart" -github
+inurl:"/module/ps_checkout/" -github
+inurl:"/api/products" "PrestaShop" -github -docs
+inurl:"config/settings.inc.php" "PrestaShop" -github
+
+# ══════════════════════════════════════════════════════════════
+# §5  OPENCART — EXPOSED ROUTES & ADMIN
+# ══════════════════════════════════════════════════════════════
+"powered by OpenCart" inurl:"product_id=" -github
+inurl:"route=product/product" "OpenCart" "add to cart" -github
+inurl:"route=checkout/checkout" "OpenCart" -github
+inurl:"route=api/" "OpenCart" -github
+inurl:"/admin/" "OpenCart" "login" -github -opencart.com
+inurl:"/config.php" "OpenCart" "DB_PASSWORD" -github
+
+# ══════════════════════════════════════════════════════════════
+# §6  BIGCOMMERCE / SQUARESPACE / WIX — MISC EXPOSURES
+# ══════════════════════════════════════════════════════════════
+"Powered by BigCommerce" inurl:"/checkout" -github
+site:*.mybigcommerce.com inurl:"/checkout" -github
+"BigCommerce" inurl:"/api/storefront" -github -docs
+site:*.squarespace.com inurl:"/commerce" -github
+"Squarespace" inurl:"/api/commerce" -github -docs
+"Squarespace" "checkout" "payment" inurl:"/commerce/orders" -github
+site:*.wixsite.com inurl:"/product-page" -github
+"Wix" "checkout" intext:"pk_live_" -github -wix.com
+"Ecwid" inurl:"store" "add to bag" -github -ecwid.com
+"Ecwid" intext:"pk_live_" "checkout" -github
+
+# ══════════════════════════════════════════════════════════════
+# §7  HOSTED CART SOFTWARE (SELF-HOSTED = MISCONFIGURED)
+# ══════════════════════════════════════════════════════════════
+# WHMCS (hosting billing — often exposed)
+inurl:"cart.php?a=add" "hosting" "order" -github -whmcs.com
+inurl:"cart.php?a=checkout" "hosting" "payment" -github
+inurl:"clientarea.php?action=" "invoices" "pay" -github -whmcs.com
+"WHMCS" intext:"pk_live_" -github -whmcs.com
+
+# Blesta (hosting billing)
+"Blesta" inurl:"order/" "checkout" -github -blesta.com
+
+# HostBill (hosting billing)
+"HostBill" inurl:"cart.php" "order" -github -hostbillapp.com
+
+# ══════════════════════════════════════════════════════════════
+# §8  PAYMENT FORM + LIVE KEYS ON SMALL STORES
+# ══════════════════════════════════════════════════════════════
+intext:"pk_live_" "add to cart" -github -stripe.com -docs -stackoverflow
+intext:"pk_live_" "buy now" "price" -github -stripe.com -docs
+intext:"pk_live_" "checkout" "billing" -github -stripe.com -docs
+intext:"pk_live_" "donate" "amount" -github -stripe.com -docs
+intext:"pk_live_" "subscribe" "plan" -github -stripe.com -docs
+"loadStripe" "pk_live_" "checkout" -github -docs -stripe.com
+"stripe.elements" "pk_live_" -github -docs -stripe.com
+"stripe.redirectToCheckout" intext:"pk_live_" -github -docs
+
+# Braintree tokens on stores
+"braintree.dropin.create" "add to cart" -github -docs
+"braintree" "tokenization_key" "checkout" -github -docs
+intext:"data-braintree-name" "buy now" -github -docs
+
+# PayPal on stores
+"paypal.Buttons" "add to cart" -github -docs -paypal.com
+"paypal.com/sdk/js" "client-id" "checkout" -github -paypal.com
+
+# Square on stores
+"square.payments" "applicationId" "checkout" -github -docs
+intext:"sq0idp-" "buy now" -github -docs
+
+# Authorize.net on stores
+"AcceptUI" "apiLoginID" "checkout" -github -docs -authorize.net
+
+# ══════════════════════════════════════════════════════════════
+# §9  DEVELOPING MARKET STORES (WEAKEST SECURITY)
+# ══════════════════════════════════════════════════════════════
+
+# Southeast Asia
+site:.ph inurl:".php?id=" "add to cart" "₱" -github
+site:.vn inurl:".php?id=" "thêm vào giỏ" -github
+site:.id inurl:".php?id=" "beli sekarang" -github
+site:.my inurl:".php?id=" "add to cart" "RM" -github
+site:.th inurl:".php?id=" "เพิ่มลงตะกร้า" -github
+site:.mm inurl:".php?id=" "add to cart" -github
+site:.kh inurl:".php?id=" "add to cart" -github
+site:.la inurl:".php?id=" "add to cart" -github
+
+# South Asia
+site:.in inurl:".php?id=" "add to cart" "₹" -github
+site:.pk inurl:".php?id=" "add to cart" "Rs" -github
+site:.bd inurl:".php?id=" "add to cart" "৳" -github
+site:.lk inurl:".php?id=" "add to cart" -github
+site:.np inurl:".php?id=" "add to cart" -github
+
+# Africa
+site:.ng inurl:".php?id=" "add to cart" "₦" -github
+site:.ke inurl:".php?id=" "add to cart" "KSh" -github
+site:.za inurl:".php?id=" "add to cart" "R " -github
+site:.gh inurl:".php?id=" "add to cart" -github
+site:.tz inurl:".php?id=" "add to cart" -github
+site:.ug inurl:".php?id=" "add to cart" -github
+site:.et inurl:".php?id=" "add to cart" -github
+site:.cm inurl:".php?id=" "add to cart" -github
+site:.sn inurl:".php?id=" "add to cart" -github
+site:.ci inurl:".php?id=" "add to cart" -github
+
+# Latin America
+site:.com.br inurl:".php?id=" "comprar" "carrinho" -github
+site:.com.mx inurl:".php?id=" "agregar al carrito" -github
+site:.com.ar inurl:".php?id=" "agregar al carrito" -github
+site:.com.co inurl:".php?id=" "comprar" "precio" -github
+site:.com.pe inurl:".php?id=" "comprar" "carrito" -github
+site:.com.ec inurl:".php?id=" "comprar" -github
+site:.com.ve inurl:".php?id=" "comprar" -github
+site:.cl inurl:".php?id=" "comprar" "carro" -github
+
+# Middle East
+site:.sa inurl:".php?id=" "أضف إلى السلة" -github
+site:.ae inurl:".php?id=" "add to cart" "AED" -github
+site:.eg inurl:".php?id=" "أضف إلى السلة" -github
+site:.iq inurl:".php?id=" "add to cart" -github
+site:.jo inurl:".php?id=" "add to cart" -github
+site:.lb inurl:".php?id=" "add to cart" -github
+
+# Eastern Europe (non-EU, weak data protection)
+site:.ru inurl:".php?id=" "купить" "корзина" -github
+site:.ua inurl:".php?id=" "купити" "кошик" -github
+site:.by inurl:".php?id=" "купить" -github
+site:.kz inurl:".php?id=" "buy" "cart" -github
+site:.uz inurl:".php?id=" "add to cart" -github
+site:.ge inurl:".php?id=" "add to cart" -github
+site:.am inurl:".php?id=" "add to cart" -github
+site:.az inurl:".php?id=" "add to cart" -github
+
+# Central America / Caribbean
+site:.hn inurl:".php?id=" "comprar" -github
+site:.ni inurl:".php?id=" "comprar" -github
+site:.gt inurl:".php?id=" "comprar" -github
+site:.pa inurl:".php?id=" "comprar" -github
+site:.do inurl:".php?id=" "comprar" -github
+site:.ht inurl:".php?id=" "add to cart" -github
+
+# ══════════════════════════════════════════════════════════════
+# §10  NICHE VERTICALS — HIGH-VALUE, LOW SECURITY
+# ══════════════════════════════════════════════════════════════
+
+# Smoke / Vape / CBD (high-risk merchant, weak platforms)
+"vape" "add to cart" inurl:".php?id=" -github
+"cbd" "add to cart" inurl:".php?id=" -github
+"kratom" "add to cart" inurl:".php?id=" -github
+"delta-8" "add to cart" inurl:".php?id=" -github
+"hemp" "add to cart" inurl:".php?id=" -github
+"smoke shop" "add to cart" inurl:".php?id=" -github
+
+# Supplements / Nootropics
+"supplements" "add to cart" inurl:".php?id=" -github
+"nootropics" "add to cart" inurl:".php?id=" -github
+"protein" "add to cart" inurl:".php?id=" -github
+"vitamins" "add to cart" inurl:".php?id=" -github
+
+# Adult / Dating
+"adult" "add to cart" inurl:".php?id=" -github -wikipedia
+"dating" "premium" inurl:".php?id=" -github
+"cam" "tokens" "buy" inurl:".php?id=" -github
+
+# Gambling / Casino
+"casino" "deposit" inurl:".php?id=" -github
+"betting" "deposit" inurl:".php?id=" -github
+"poker" "buy chips" inurl:".php?id=" -github
+
+# Pharmacy / Medical
+"pharmacy" "add to cart" inurl:".php?id=" -github
+"medication" "buy" inurl:".php?id=" -github
+"prescription" "order" inurl:".php?id=" -github
+
+# Dropshipping (copy-paste code, zero security)
+"dropshipping" "add to cart" inurl:".php?id=" -github
+"dropship" "checkout" intext:"pk_live_" -github
+"aliexpress" "add to cart" inurl:".php?id=" -github
+
+# Jewelry (high ticket)
+"jewelry" "add to cart" inurl:".php?id=" "price" -github
+"watches" "add to cart" inurl:".php?id=" -github
+"diamonds" "add to cart" inurl:".php?id=" -github
+"gold" "add to cart" inurl:".php?id=" "price" -github
+
+# Electronics / Tech parts
+"electronics" "add to cart" inurl:".php?id=" -github
+"computer parts" "add to cart" inurl:".php?id=" -github
+"phone accessories" "add to cart" inurl:".php?id=" -github
+
+# Auto parts (high ticket)
+"auto parts" "add to cart" inurl:".php?id=" -github
+"car parts" "add to cart" inurl:".php?id=" -github
+"motorcycle parts" "add to cart" inurl:".php?id=" -github
+
+# ══════════════════════════════════════════════════════════════
+# §11  EXPOSED CONFIG / BACKUP FILES ON STORES
+# ══════════════════════════════════════════════════════════════
+intitle:"index of" "orders.sql" -github
+intitle:"index of" "customers.sql" -github
+intitle:"index of" "payment" ext:sql -github
+intitle:"index of" "backup" ext:sql "shop" -github
+intitle:"index of" ext:sql "INSERT INTO" "card" -github
+intitle:"index of" ".sql.gz" "store" -github
+intitle:"index of" "orders" ext:csv -github
+intitle:"index of" "customers" ext:csv -github
+intitle:"index of" ".env" "shop" -github
+intitle:"index of" "wp-config" ext:bak -github
+intitle:"index of" "config.php" ext:bak -github
+filetype:sql "INSERT INTO" "orders" "card" "amount" -github
+filetype:sql "INSERT INTO" "transactions" "card_type" -github
+filetype:sql "INSERT INTO" "billing" "card_number" -github
+filetype:sql "INSERT INTO" "customers" "credit_card" -github
+filetype:csv "card_number" "expiry" "cvv" -github
+filetype:log "PaymentIntent" "succeeded" "amount" -github
+filetype:log "charge" "stripe" "card_ending" -github
+filetype:bak "DB_PASSWORD" "DB_HOST" "shop" -github
+filetype:env "STRIPE_SECRET_KEY" "store" -github
+filetype:env "PAYPAL_SECRET" "shop" -github
+filetype:env "DB_PASSWORD" "woocommerce" -github
+
+# ══════════════════════════════════════════════════════════════
+# §12  API / REST / GRAPHQL ON STORES
+# ══════════════════════════════════════════════════════════════
+inurl:"/api/v1/products" "price" "stock" -github -docs -swagger
+inurl:"/api/v2/products" "price" "stock" -github -docs
+inurl:"/api/orders" "payment" "total" -github -docs -swagger
+inurl:"/graphql" "product" "addToCart" "price" -github -docs
+inurl:"/graphql" "__schema" "checkout" -github -docs
+inurl:"/rest/products" "price" "add to cart" -github -docs
+inurl:"/api/cart" "payment_method" "checkout" -github -docs
+inurl:"/api/checkout" "card" "billing" -github -docs
+inurl:"/v1/checkout/sessions" -github -docs -stripe.com
+inurl:"/api/payments" "card" "amount" -github -docs
+
+# ══════════════════════════════════════════════════════════════
+# §13  MOBILE APP BACKENDS (WEAK AUTH, LIVE KEYS)
+# ══════════════════════════════════════════════════════════════
+inurl:"/api/mobile/" "product" "price" "cart" -github -docs
+inurl:"/app/api/" "payment" "order" "total" -github -docs
+inurl:"/mobile/checkout" "payment" "card" -github
+inurl:"/m/product.php?id=" "add to cart" -github
+inurl:"/api/app/v1/" "products" "price" -github -docs
+inurl:"/api/app/v2/" "checkout" "payment" -github -docs
+
+# ══════════════════════════════════════════════════════════════
+# §14  SQL ERROR PAGES ON STORES (ALREADY BROKEN IN!)
+# ══════════════════════════════════════════════════════════════
+"You have an error in your SQL syntax" "add to cart" -github -tutorial
+"mysql_fetch" "Warning" "add to cart" -github -w3schools
+"Unclosed quotation mark" "price" "$" -github -tutorial
+"ODBC" "error" "add to cart" -github -docs
+"supplied argument is not a valid" "price" -github -w3schools
+"Microsoft OLE DB Provider" "buy" "cart" -github -docs
+"Fatal error" "mysql" "checkout" -github -tutorial -stackoverflow
+"Warning: pg_" "add to cart" -github
+"ORA-" "error" "product" "cart" -github -docs
+inurl:".php?id=" "mysql_fetch" "add to cart" -github
+inurl:".php?id=" "SQL syntax" "price" -github
+inurl:".asp?id=" "ODBC" "price" -github
+inurl:".php?id=" "Unclosed quotation mark" "cart" -github
+
+# ══════════════════════════════════════════════════════════════
+# §15  FOOD / RESTAURANT / DELIVERY (CUSTOM CART SYSTEMS)
+# ══════════════════════════════════════════════════════════════
+inurl:"menu.php?id=" "order now" "delivery" -github
+"food ordering" "add to cart" inurl:".php?id=" -github
+"restaurant" "order online" inurl:".php?id=" -github
+"delivery" "add to cart" inurl:".php?id=" -github
+"pizza" "order" inurl:".php?id=" "checkout" -github
+"catering" "order" inurl:".php?id=" "payment" -github
+
+# ══════════════════════════════════════════════════════════════
+# §16  SUBSCRIPTION / MEMBERSHIP / SAAS BILLING
+# ══════════════════════════════════════════════════════════════
+inurl:"plan.php?id=" "subscribe" "monthly" -github
+inurl:"pricing.php?id=" "upgrade" "plan" -github
+inurl:"subscribe.php?plan=" "billing" "payment" -github
+"membership" "join now" inurl:".php?id=" intext:"pk_live_" -github
+"premium" "upgrade" inurl:".php?id=" intext:"pk_live_" -github
+"credits" "purchase" inurl:".php?id=" intext:"pk_live_" -github
+
+# ══════════════════════════════════════════════════════════════
+# §17  GAMING / DIGITAL GOODS / VIRTUAL ITEMS
+# ══════════════════════════════════════════════════════════════
+"game server" "payment" intext:"pk_live_" -github
+"minecraft" "donation" intext:"pk_live_" -github
+"discord" "premium" intext:"pk_live_" -github
+"virtual currency" "purchase" intext:"pk_live_" -github
+"credits" "buy" inurl:".php?id=" "checkout" -github
+"coins" "buy" inurl:".php?id=" "payment" -github
+"robux" "gift card" inurl:".php?id=" -github
+"v-bucks" "gift card" inurl:".php?id=" -github
+
+# ══════════════════════════════════════════════════════════════
+# §18  TICKET / BOOKING / RESERVATION PAYMENTS
+# ══════════════════════════════════════════════════════════════
+inurl:"event.php?id=" "buy tickets" "payment" -github
+inurl:"ticket.php?id=" "checkout" "card" -github
+inurl:"booking.php?id=" "reserve" "payment" -github
+inurl:"reservation.php?id=" "payment" "confirm" -github
+inurl:"class.php?id=" "enroll" "payment" -github
+inurl:"course.php?id=" "register" "price" -github
+inurl:"appointment.php?id=" "book now" "payment" -github
+"event" "tickets" intext:"pk_live_" -github -eventbrite.com
+
+# ══════════════════════════════════════════════════════════════
+# §19  DONATION / NONPROFIT (MINIMAL SECURITY BUDGETS)
+# ══════════════════════════════════════════════════════════════
+site:*.org inurl:".php?id=" "donate" "payment" -github
+site:*.org intext:"pk_live_" "donate" -github -stripe.com
+site:*.church intext:"pk_live_" "tithe" -github
+site:*.ngo intext:"pk_live_" "donate" -github
+site:*.foundation intext:"pk_live_" "donate" -github
+site:*.charity intext:"pk_live_" "donate" -github
+"GiveWP" intext:"pk_live_" -github -docs
+"WP Charitable" intext:"pk_live_" -github
+"Donorbox" intext:"pk_live_" -github -donorbox.org
+
+# ══════════════════════════════════════════════════════════════
+# §20  SHARED HOSTING PATH TRAVERSAL TO STORES
+# ══════════════════════════════════════════════════════════════
+inurl:"/~" "add to cart" inurl:".php?id=" -github
+inurl:"/cgi-bin/" "shop" inurl:".php?id=" -github
+inurl:"/public_html/" "store" ext:sql -github
+intitle:"index of" "/home/" "public_html" "shop" -github
+intitle:"index of" "/var/www/" "store" -github
+intitle:"Apache Status" inurl:"/server-status" "checkout" -github

@@ -38,7 +38,10 @@ class DorkerConfig:
     priority_dork_file: str = os.path.join(
         os.path.dirname(__file__), "params", "sqli_card_dorks.txt"
     )  # High-priority dorks served first every cycle
-    extra_priority_dork_files: List[str] = field(default_factory=list)  # Additional priority dork files
+    extra_priority_dork_files: List[str] = field(default_factory=lambda: [
+        os.path.join(os.path.dirname(__file__), "params", "gateway_priority_dorks.txt"),
+        os.path.join(os.path.dirname(__file__), "params", "ecommerce_priority_dorks.txt"),
+    ])  # v7.1.3: Gateway + e-commerce store priority dorks loaded every cycle
     max_dorks: int = 30000  # BEAST MODE: doubled dork pool for maximum coverage
     max_per_pattern: int = 400  # BEAST MODE: more patterns explored
     dork_shuffle: bool = True
@@ -479,6 +482,12 @@ class DorkerConfig:
             "magento",
             "prestashop",
             "opencart",
+            # v7.1.3: Additional store platforms
+            "bigcommerce",
+            "squarespace",
+            "wix",
+            "volusion",
+            "shift4shop",
         ]
     )
 

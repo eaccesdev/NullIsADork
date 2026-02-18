@@ -61,6 +61,18 @@ COMMON_SUBDOMAINS = [
     "search", "analytics", "tracking", "monitor", "logs",
     "smtp2", "imap", "pop3", "mx", "autodiscover", "exchange",
     "s3", "aws", "cloud", "azure", "gcp",
+    # v7.1.3: E-commerce & store-specific subdomains
+    "orders", "order", "invoice", "invoices", "receipt",
+    "catalog", "products", "inventory", "warehouse",
+    "pos", "terminal", "register", "kiosk",
+    "storefront", "webstore", "eshop", "estore", "ecommerce",
+    "b2b", "b2c", "wholesale", "retail", "marketplace",
+    "merchant", "vendor", "supplier", "partner",
+    "shipping", "fulfillment", "delivery", "logistics",
+    "returns", "refund", "exchange",
+    "loyalty", "rewards", "points", "gift", "giftcard",
+    "subscription", "subscribe", "recurring", "membership",
+    "pricing", "quote", "estimate", "booking", "reservation",
 ]
 
 

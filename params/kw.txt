@@ -427,3 +427,69 @@ customer_payment_id
 card_vault
 card_on_file
 stored_card
+
+# === E-COMMERCE STORE KEYWORDS ===
+add to cart
+buy now
+checkout
+shopping cart
+secure checkout
+proceed to checkout
+place order
+complete purchase
+billing address
+shipping address
+payment method
+credit card
+debit card
+card number
+card details
+enter card
+card information
+payment information
+order total
+order summary
+cart total
+subtotal
+shipping cost
+delivery fee
+coupon code
+promo code
+discount code
+gift card
+reward points
+loyalty points
+store credit
+wishlist
+compare products
+product review
+customer review
+track order
+order status
+order history
+return policy
+refund policy
+exchange policy
+powered by oscommerce
+powered by zen cart
+powered by cubecart
+powered by prestashop
+powered by opencart
+powered by woocommerce
+powered by magento
+powered by x-cart
+powered by cs-cart
+powered by nopcommerce
+powered by virtuemart
+powered by abantecart
+powered by litecart
+wc-checkout
+wc-ajax
+woocommerce-checkout
+add-to-cart
+woocommerce
+prestashop
+opencart
+magento commerce
+shopify
+bigcommerce

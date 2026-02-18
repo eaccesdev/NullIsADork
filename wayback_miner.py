@@ -67,7 +67,15 @@ _CATEGORY_PATTERNS: Dict[str, List[str]] = {
                          "/filemanager", "/elfinder"],
     "payment_pages": ["/checkout", "/payment", "/pay", "/donate", "/billing",
                       "/subscribe", "/purchase", "/cart", "/order", "/invoice",
-                      "/stripe", "/paypal", "/braintree"],
+                      "/stripe", "/paypal", "/braintree",
+                      # v7.1.3: Store-specific paths
+                      "/shop", "/store", "/product", "/catalog", "/add-to-cart",
+                      "/woocommerce", "/wp-json/wc/", "/rest/V1/", "/catalogsearch",
+                      "/onepage", "/multishipping", "/basket", "/bag",
+                      "/checkout/onepage", "/checkout/cart", "/checkout/payment",
+                      "/cart/checkout", "/order/pay", "/order/review",
+                      "/account/orders", "/customer/account",
+                      ],
     "data_exports": ["/export", "/download", "/report", "/csv", "/xlsx",
                      "/backup", "/data/", "/logs/"],
 }

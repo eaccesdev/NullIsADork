@@ -295,3 +295,85 @@ yonetici.%EXT%
 yonetici.html
 yonetim.%EXT%
 yonetim.html
+
+# === E-COMMERCE STORE ADMIN PATHS ===
+store/admin/
+shop/admin/
+admin/orders.php
+admin/orders/
+admin/customers.php
+admin/customers/
+admin/products.php
+admin/products/
+admin/sales/
+admin/invoices/
+admin/payments/
+admin/transactions/
+admin/dashboard/
+admin/settings/
+admin/config/
+manager/
+backend/
+panel/
+store-admin/
+shop-manager/
+
+# WooCommerce / WordPress
+wp-admin/admin.php
+wp-admin/edit.php?post_type=shop_order
+wp-admin/edit.php?post_type=product
+wp-json/wc/v3/orders
+wp-json/wc/v3/products
+wp-json/wc/v3/customers
+wp-json/wc/v2/orders
+wp-content/debug.log
+wp-config.php.bak
+wp-config.php.old
+wp-config.php~
+wp-config.php.save
+
+# Magento
+admin/
+downloader/
+magento_version
+app/etc/local.xml
+app/etc/env.php
+rest/V1/store/storeConfigs
+rest/V1/products
+rest/V1/carts
+pub/static/deployed_version.txt
+
+# OpenCart
+admin/index.php?route=
+admin/index.php?route=common/login
+
+# PrestaShop
+administration/
+backoffice/
+ps-admin/
+module/ps_checkout/
+api/products
+
+# osCommerce / Zen Cart
+admin/orders.php
+admin/customers.php
+admin/configuration.php
+
+# WHMCS
+admin/
+clientarea.php
+dologin.php
+cart.php
+
+# Magento API
+rest/V1/integration/admin/token
+rest/V1/customers/search
+rest/V1/orders
+
+# Generic payment panel
+payment-admin/
+billing-admin/
+checkout-admin/
+order-manager/
+payment-gateway/admin/
+
