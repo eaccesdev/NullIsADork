@@ -789,15 +789,13 @@ class BrowserManager:
                     self.captchas_hit += 1
                     logger.debug(f"[Browser] Captcha on {engine_name}")
                     
-                    # Try to solve if solver available
-                    if captcha_solver and _HAS_CAPTCHA:
-                        solved = await self._try_solve_captcha(
-                            page, html, captcha_solver, engine_cfg
-                        )
-                        if solved:
-                            html = await page.content()
-                        else:
-                            return []
+                    # Try to solve — free auto-click first, then paid API
+                    # Auto-click works even without a paid solver configured
+                    solved = await self._try_solve_captcha(
+                        page, html, captcha_solver, engine_cfg
+                    )
+                    if solved:
+                        html = await page.content()
                     else:
                         return []
                 
@@ -891,11 +889,322 @@ class BrowserManager:
                     return True
         return False
 
+    # ── Browser-based auto-click captcha solving (FREE, no API key) ──
+    # Ported from UsagiAutoX v1.0.6 hcaptcha.js — auto-clicks captcha
+    # checkboxes in their iframes. Works when the captcha provider's risk
+    # score is low enough to grant a pass on checkbox click alone.
+    # Tried BEFORE paid API providers to save money.
+
+    async def _try_browser_auto_solve(self, page: 'Page', html: str) -> bool:
+        """
+        Attempt to auto-solve captcha by clicking the checkbox in the iframe.
+
+        Supports: hCaptcha, reCAPTCHA v2, Cloudflare Turnstile.
+        Returns True if captcha was solved without needing an API provider.
+        """
+        lower_html = html.lower()[:8000]
+
+        # Determine captcha type present on page
+        has_hcaptcha = 'hcaptcha' in lower_html or 'h-captcha' in lower_html
+        has_recaptcha = ('recaptcha' in lower_html or 'g-recaptcha' in lower_html) and 'v3' not in lower_html
+        has_turnstile = 'turnstile' in lower_html or 'cf-turnstile' in lower_html
+
+        if has_hcaptcha:
+            return await self._auto_click_hcaptcha(page)
+        elif has_recaptcha:
+            return await self._auto_click_recaptcha(page)
+        elif has_turnstile:
+            return await self._auto_wait_turnstile(page)
+
+        return False
+
+    async def _auto_click_hcaptcha(self, page: 'Page') -> bool:
+        """
+        Auto-click hCaptcha checkbox in its iframe.
+        Ported from UsagiAutoX v1.0.6 hcaptcha.js.
+
+        Finds the hCaptcha iframe, clicks #checkbox, polls for aria-checked="true".
+        Uses retry delays [100, 500, 1000]ms and 500ms periodic check, 30s timeout.
+        """
+        try:
+            # Find the hCaptcha checkbox iframe
+            hc_frame = None
+            for frame in page.frames:
+                url = frame.url or ""
+                if "hcaptcha.com" in url and ("checkbox" in url or "anchor" in url or "captcha-api" in url):
+                    hc_frame = frame
+                    break
+
+            if not hc_frame:
+                # Try by iframe selector
+                iframe_el = await page.query_selector(
+                    'iframe[src*="hcaptcha.com"], iframe[data-hcaptcha-widget-id]'
+                )
+                if iframe_el:
+                    hc_frame = await iframe_el.content_frame()
+
+            if not hc_frame:
+                logger.debug("[Browser/AutoSolve] hCaptcha iframe not found")
+                return False
+
+            # Inject the auto-click script into the hCaptcha frame
+            solved = await hc_frame.evaluate("""() => {
+                return new Promise((resolve) => {
+                    const OVERALL_TIMEOUT = 30000;
+                    const CHECK_INTERVAL = 500;
+                    const RETRY_DELAYS = [100, 500, 1000];
+                    let stopped = false;
+                    const timers = [];
+
+                    function findCheckbox() {
+                        return document.querySelector('#checkbox');
+                    }
+
+                    function isSolved(cb) {
+                        if (!cb) return false;
+                        return cb.getAttribute('aria-checked') === 'true';
+                    }
+
+                    function tryClick() {
+                        if (stopped) return false;
+                        try {
+                            const cb = findCheckbox();
+                            if (!cb) return false;
+                            if (isSolved(cb)) { cleanup(); resolve(true); return false; }
+                            cb.click();
+                            return true;
+                        } catch(e) { return false; }
+                    }
+
+                    function cleanup() {
+                        stopped = true;
+                        timers.forEach(t => { clearTimeout(t); clearInterval(t); });
+                        timers.length = 0;
+                    }
+
+                    // Try immediately
+                    tryClick();
+
+                    // Retry at multiple delays
+                    RETRY_DELAYS.forEach(delay => {
+                        timers.push(setTimeout(() => tryClick(), delay));
+                    });
+
+                    // Periodic check every 500ms
+                    const iv = setInterval(() => {
+                        if (stopped) { clearInterval(iv); return; }
+                        const cb = findCheckbox();
+                        if (cb && isSolved(cb)) { cleanup(); resolve(true); return; }
+                        tryClick();
+                    }, CHECK_INTERVAL);
+                    timers.push(iv);
+
+                    // Overall timeout: stop after 30s
+                    timers.push(setTimeout(() => {
+                        cleanup();
+                        resolve(false);
+                    }, OVERALL_TIMEOUT));
+                });
+            }""")
+
+            if solved:
+                logger.info("[Browser/AutoSolve] hCaptcha auto-clicked and passed!")
+                await asyncio.sleep(2)  # Wait for page to process the solution
+                return True
+            else:
+                logger.debug("[Browser/AutoSolve] hCaptcha auto-click did not pass (challenge required)")
+                return False
+
+        except Exception as e:
+            logger.debug(f"[Browser/AutoSolve] hCaptcha auto-click error: {e}")
+            return False
+
+    async def _auto_click_recaptcha(self, page: 'Page') -> bool:
+        """
+        Auto-click reCAPTCHA v2 checkbox in its iframe.
+
+        Finds the reCAPTCHA anchor iframe, clicks .recaptcha-checkbox-border,
+        polls for aria-checked="true". Same timeout/retry pattern as hCaptcha.
+        """
+        try:
+            # Find the reCAPTCHA anchor iframe
+            rc_frame = None
+            for frame in page.frames:
+                url = frame.url or ""
+                if "google.com/recaptcha" in url and "anchor" in url:
+                    rc_frame = frame
+                    break
+
+            if not rc_frame:
+                iframe_el = await page.query_selector(
+                    'iframe[src*="google.com/recaptcha/api2/anchor"], '
+                    'iframe[src*="google.com/recaptcha/enterprise/anchor"]'
+                )
+                if iframe_el:
+                    rc_frame = await iframe_el.content_frame()
+
+            if not rc_frame:
+                logger.debug("[Browser/AutoSolve] reCAPTCHA iframe not found")
+                return False
+
+            solved = await rc_frame.evaluate("""() => {
+                return new Promise((resolve) => {
+                    const OVERALL_TIMEOUT = 30000;
+                    const CHECK_INTERVAL = 500;
+                    const RETRY_DELAYS = [100, 500, 1000];
+                    let stopped = false;
+                    const timers = [];
+
+                    function findCheckbox() {
+                        return document.querySelector('.recaptcha-checkbox-border, #recaptcha-anchor');
+                    }
+
+                    function isSolved() {
+                        const anchor = document.querySelector('#recaptcha-anchor');
+                        if (!anchor) return false;
+                        return anchor.getAttribute('aria-checked') === 'true';
+                    }
+
+                    function tryClick() {
+                        if (stopped) return false;
+                        try {
+                            if (isSolved()) { cleanup(); resolve(true); return false; }
+                            const cb = findCheckbox();
+                            if (!cb) return false;
+                            cb.click();
+                            return true;
+                        } catch(e) { return false; }
+                    }
+
+                    function cleanup() {
+                        stopped = true;
+                        timers.forEach(t => { clearTimeout(t); clearInterval(t); });
+                        timers.length = 0;
+                    }
+
+                    tryClick();
+                    RETRY_DELAYS.forEach(delay => {
+                        timers.push(setTimeout(() => tryClick(), delay));
+                    });
+
+                    const iv = setInterval(() => {
+                        if (stopped) { clearInterval(iv); return; }
+                        if (isSolved()) { cleanup(); resolve(true); return; }
+                        tryClick();
+                    }, CHECK_INTERVAL);
+                    timers.push(iv);
+
+                    timers.push(setTimeout(() => {
+                        cleanup();
+                        resolve(false);
+                    }, OVERALL_TIMEOUT));
+                });
+            }""")
+
+            if solved:
+                logger.info("[Browser/AutoSolve] reCAPTCHA v2 auto-clicked and passed!")
+                await asyncio.sleep(2)
+                return True
+            else:
+                logger.debug("[Browser/AutoSolve] reCAPTCHA auto-click did not pass (challenge required)")
+                return False
+
+        except Exception as e:
+            logger.debug(f"[Browser/AutoSolve] reCAPTCHA auto-click error: {e}")
+            return False
+
+    async def _auto_wait_turnstile(self, page: 'Page') -> bool:
+        """
+        Wait for Cloudflare Turnstile to auto-solve.
+
+        Turnstile often solves itself without user interaction if the browser
+        fingerprint passes. We just wait for the success callback.
+        """
+        try:
+            # Find Turnstile iframe
+            ts_frame = None
+            for frame in page.frames:
+                url = frame.url or ""
+                if "challenges.cloudflare.com" in url:
+                    ts_frame = frame
+                    break
+
+            if not ts_frame:
+                iframe_el = await page.query_selector(
+                    'iframe[src*="challenges.cloudflare.com"]'
+                )
+                if iframe_el:
+                    ts_frame = await iframe_el.content_frame()
+
+            if not ts_frame:
+                logger.debug("[Browser/AutoSolve] Turnstile iframe not found")
+                return False
+
+            # Turnstile may auto-solve; also try clicking the checkbox
+            solved = await page.evaluate("""() => {
+                return new Promise((resolve) => {
+                    let stopped = false;
+                    const timers = [];
+
+                    function checkSolved() {
+                        // Turnstile sets a hidden input with cf-turnstile-response
+                        const resp = document.querySelector(
+                            '[name="cf-turnstile-response"], [name="cf-chl-widget-response"]'
+                        );
+                        return resp && resp.value && resp.value.length > 10;
+                    }
+
+                    const iv = setInterval(() => {
+                        if (stopped) { clearInterval(iv); return; }
+                        if (checkSolved()) {
+                            stopped = true;
+                            timers.forEach(t => { clearTimeout(t); clearInterval(t); });
+                            resolve(true);
+                        }
+                    }, 500);
+                    timers.push(iv);
+
+                    // Timeout after 20s
+                    timers.push(setTimeout(() => {
+                        stopped = true;
+                        timers.forEach(t => { clearTimeout(t); clearInterval(t); });
+                        resolve(false);
+                    }, 20000));
+                });
+            }""")
+
+            if solved:
+                logger.info("[Browser/AutoSolve] Turnstile auto-solved!")
+                await asyncio.sleep(1)
+                return True
+            else:
+                logger.debug("[Browser/AutoSolve] Turnstile did not auto-solve")
+                return False
+
+        except Exception as e:
+            logger.debug(f"[Browser/AutoSolve] Turnstile error: {e}")
+            return False
+
     async def _try_solve_captcha(self, page: 'Page', html: str,
-                                   solver: 'CaptchaSolver',
-                                   engine_cfg: Dict) -> bool:
-        """Attempt to solve a detected captcha."""
-        if not _HAS_CAPTCHA:
+                                   solver: Optional['CaptchaSolver'] = None,
+                                   engine_cfg: Optional[Dict] = None) -> bool:
+        """
+        Attempt to solve a detected captcha.
+
+        Strategy (cost-optimized):
+          1. Try FREE browser auto-click first (hCaptcha / reCAPTCHA / Turnstile)
+          2. Fall back to PAID API providers if auto-click doesn't pass
+        """
+        # ── Phase 1: Free browser auto-click ──
+        try:
+            if await self._try_browser_auto_solve(page, html):
+                return True
+            logger.debug("[Browser] Auto-click didn't pass, trying API solver...")
+        except Exception as e:
+            logger.debug(f"[Browser] Auto-click error: {e}")
+
+        # ── Phase 2: Paid API solver fallback ──
+        if not _HAS_CAPTCHA or not solver or not solver.available:
             return False
         
         try:
@@ -925,6 +1234,11 @@ class BrowserManager:
                         const hc = document.querySelector('[name="h-captcha-response"]');
                         if (hc) {
                             hc.value = tkn;
+                        }
+                        // Try Turnstile
+                        const ts = document.querySelector('[name="cf-turnstile-response"]');
+                        if (ts) {
+                            ts.value = tkn;
                         }
                         // Try submitting the form
                         const form = document.querySelector('form');

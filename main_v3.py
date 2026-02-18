@@ -4929,7 +4929,11 @@ class MadyDorkerPipeline:
             dorks = self.searcher.dork_scorer.sort_dorks(dorks)
             logger.info(f"Dorks sorted by effectiveness score")
         elif self.config.dork_shuffle:
-            random.shuffle(dorks)
+            # v7.1.1: Deterministic seeded shuffle — same order across restarts
+            # so checkpoint dork_hash stays valid after reboot.
+            _seed = hash(frozenset(dorks)) & 0xFFFFFFFF
+            random.Random(_seed).shuffle(dorks)
+            logger.debug(f"Dorks shuffled with deterministic seed {_seed}")
 
         # v5.0: Inject top-performing dorks from DB outcome scoring
         try:
@@ -4945,6 +4949,23 @@ class MadyDorkerPipeline:
                         logger.info(f"v5.0: Injected {len(new_top)} top-scoring dorks from DB")
         except Exception as e:
             logger.debug(f"Top dork injection error: {e}")
+
+        # v7.1.1: Card-yielding dork replay — dorks that found cards get extra runs
+        try:
+            card_dorks = self.db.get_card_yielding_dorks(limit=20)
+            if card_dorks:
+                existing_set = set(dorks)
+                card_front = [d for d in card_dorks if d not in existing_set]
+                # Also re-add card dorks even if already in list (duplicate = extra search)
+                card_replay = [d for d in card_dorks if d in existing_set]
+                if card_front or card_replay:
+                    dorks = card_front + card_replay + dorks
+                    logger.info(
+                        f"v7.1.1: Card replay — {len(card_front)} new + "
+                        f"{len(card_replay)} replayed card-yielding dorks at front"
+                    )
+        except Exception as e:
+            logger.debug(f"Card dork replay error: {e}")
 
         # v3.2: Dork mutation — generate variants (regional, CVE, mutated)
         if self.dork_mutator and getattr(self.config, 'dork_mutation_enabled', True):
@@ -4962,7 +4983,9 @@ class MadyDorkerPipeline:
                 new_dorks.update(regional)
                 new_dorks.update(cve_dorks)
                 dorks = list(new_dorks)
-                random.shuffle(dorks)
+                # v7.1.1: Deterministic seeded shuffle for checkpoint stability
+                _mseed = hash(frozenset(dorks)) & 0xFFFFFFFF
+                random.Random(_mseed).shuffle(dorks)
                 logger.info(f"[DorkMutator] {original_count} → {len(dorks)} dorks "
                            f"(+{len(mutated)} mutated, +{len(regional)} regional, "
                            f"+{len(cve_dorks)} CVE)")
@@ -4990,7 +5013,9 @@ class MadyDorkerPipeline:
                         existing_set = set(dorks)
                         unique_ai = [d for d in ai_new_dorks if d not in existing_set]
                         dorks.extend(unique_ai)
-                        random.shuffle(dorks)
+                        # v7.1.1: Deterministic seeded shuffle for checkpoint stability
+                        _aseed = hash(frozenset(dorks)) & 0xFFFFFFFF
+                        random.Random(_aseed).shuffle(dorks)
                         logger.info(f"[AIDorker] Generated {len(ai_new_dorks)} AI dorks, "
                                    f"{len(unique_ai)} unique added ({ai_count_before} → {len(dorks)})")
                     self._ai_dorks_generated = True
@@ -5002,8 +5027,12 @@ class MadyDorkerPipeline:
         _dorks_per_cycle = getattr(self.config, "dorks_per_cycle", 500)
         if _dorks_per_cycle > 0 and len(dorks) > _dorks_per_cycle:
             # Rotate through the full pool using self._dork_offset
+            # v7.1.1: Restore offset from DB checkpoint on first use
             if not hasattr(self, "_dork_offset"):
-                self._dork_offset = 0
+                _saved_cp = self.db.get_dork_checkpoint()
+                self._dork_offset = _saved_cp.get("dork_offset", 0) if _saved_cp else 0
+                if self._dork_offset > 0:
+                    logger.info(f"Restored dork pool offset: {self._dork_offset}/{len(dorks)}")
             start_idx = self._dork_offset % len(dorks)
             end_idx = start_idx + _dorks_per_cycle
             if end_idx <= len(dorks):
@@ -5138,7 +5167,10 @@ class MadyDorkerPipeline:
             self.reporter.stats.dorks_processed += len(effective_batch)
             if first_idx % 10 == 0:
                 try:
-                    self.db.save_dork_checkpoint(self.cycle_count, first_idx, dork_hash)
+                    self.db.save_dork_checkpoint(
+                        self.cycle_count, first_idx, dork_hash,
+                        dork_offset=getattr(self, '_dork_offset', 0),
+                    )
                 except Exception as e:
                     logger.debug(f"saving dork checkpoint: {e}")
 
@@ -6550,6 +6582,7 @@ _SECTION_MODULES = (
     "/unblock <code>&lt;domain&gt;</code>  ·  Unblock domain\n"
     "/unblock  ·  List blocked domains\n"
     "/del <code>&lt;domain&gt;</code>  ·  Remove from queue\n"
+    "/topdorks  ·  Show top-scoring & card dorks\n"
 )
 
 
@@ -10364,6 +10397,51 @@ async def cmd_dorkmode(update: Update, context: ContextTypes.DEFAULT_TYPE):
         parse_mode="HTML")
 
 
+async def cmd_topdorks(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /topdorks command — show highest-scoring and card-yielding dorks."""
+    if not await require_owner(update): return
+    p = get_pipeline()
+
+    # Card-yielding dorks (most valuable)
+    card_dorks = p.db.get_card_yielding_dorks(limit=10) if hasattr(p, "db") else []
+    # Top scoring dorks (weighted composite)
+    top_dorks = p.db.get_top_dorks(limit=15) if hasattr(p, "db") else []
+    # Aggregate stats
+    dork_stats = p.db.get_dork_stats() if hasattr(p, "db") else {}
+
+    lines = ["<b>🏆 Top Dork Performance</b>\n"]
+
+    if dork_stats:
+        lines.append(
+            f"📊 <b>Totals:</b> {dork_stats.get('total', 0):,} scored | "
+            f"{dork_stats.get('total_hits', 0):,} hits | "
+            f"{dork_stats.get('total_vulns', 0):,} vulns | "
+            f"{dork_stats.get('total_cards', 0):,} cards | "
+            f"{dork_stats.get('total_secrets', 0):,} secrets\n"
+        )
+
+    if card_dorks:
+        lines.append("<b>💳 Card-Yielding Dorks:</b>")
+        for i, d in enumerate(card_dorks, 1):
+            lines.append(f"  {i}. <code>{d[:80]}</code>")
+        lines.append("")
+
+    if top_dorks:
+        lines.append("<b>⭐ Top Scored Dorks:</b>")
+        for i, (d, score) in enumerate(top_dorks, 1):
+            lines.append(f"  {i}. <code>{d[:70]}</code>  ({score:.1f})")
+    elif not card_dorks:
+        lines.append("No scored dorks yet — let the bot run a few cycles.")
+
+    text = "\n".join(lines)
+    if len(text) > 4000:
+        parts = [text[i : i + 4000] for i in range(0, len(text), 4000)]
+        for part in parts:
+            await update.message.reply_text(part, parse_mode="HTML")
+    else:
+        await update.message.reply_text(text, parse_mode="HTML")
+
+
 # ==================== PAYMENT DISCOVERY COMMANDS ====================
 
 # Global task handle for background payment discovery
@@ -10860,6 +10938,7 @@ def main(config: DorkerConfig = None):
     app.add_handler(CommandHandler("skvalidate", cmd_skvalidate, filters=chat_filter))
     app.add_handler(CommandHandler("checkkey", cmd_checkkey, filters=chat_filter))
     app.add_handler(CommandHandler("dorkmode", cmd_dorkmode, filters=chat_filter))
+    app.add_handler(CommandHandler("topdorks", cmd_topdorks, filters=chat_filter))
 
     # Payment discovery commands
     app.add_handler(CommandHandler("paydiscover", cmd_paydiscover, filters=chat_filter))

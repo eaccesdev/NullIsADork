@@ -230,6 +230,7 @@ class DorkerDB:
                 cycle INTEGER NOT NULL DEFAULT 0,
                 dork_index INTEGER NOT NULL DEFAULT 0,
                 dork_hash TEXT,
+                dork_offset INTEGER NOT NULL DEFAULT 0,
                 updated_at REAL
             );
 
@@ -1061,6 +1062,26 @@ class DorkerDB:
             )
             conn.commit()
 
+    def get_card_yielding_dorks(self, limit: int = 20) -> List[str]:
+        """v7.1.1: Get dorks that have historically found card data.
+        
+        These are the most valuable dorks and should be replayed frequently.
+        Ordered by cards_found DESC so the highest-yield dorks come first.
+        """
+        with self._lock:
+            conn = self._get_conn()
+            try:
+                rows = conn.execute(
+                    """SELECT dork FROM dork_scores
+                       WHERE cards_found > 0
+                       ORDER BY cards_found DESC, last_hit DESC
+                       LIMIT ?""",
+                    (limit,),
+                ).fetchall()
+                return [r["dork"] for r in rows]
+            except Exception:
+                return []
+
     def get_top_dorks(self, limit: int = 50) -> List[Tuple[str, float]]:
         """v5.0: Weighted dork scoring with outcome multipliers and time decay.
         
@@ -1868,25 +1889,37 @@ class DorkerDB:
 
     # ═══════════════ DORK CHECKPOINT ═══════════════
 
-    def save_dork_checkpoint(self, cycle: int, dork_index: int, dork_hash: str = ""):
+    def save_dork_checkpoint(self, cycle: int, dork_index: int, dork_hash: str = "",
+                             dork_offset: int = 0):
         """Save current dork progress so we can resume after restart."""
         with self._lock:
             conn = self._get_conn()
+            # Ensure dork_offset column exists (migration for existing DBs)
+            try:
+                conn.execute("SELECT dork_offset FROM dork_checkpoint LIMIT 1")
+            except Exception:
+                try:
+                    conn.execute("ALTER TABLE dork_checkpoint ADD COLUMN dork_offset INTEGER DEFAULT 0")
+                    conn.commit()
+                except Exception:
+                    pass
             conn.execute(
                 """
-                INSERT INTO dork_checkpoint (id, cycle, dork_index, dork_hash, updated_at)
-                VALUES (1, ?, ?, ?, ?)
+                INSERT INTO dork_checkpoint (id, cycle, dork_index, dork_hash, dork_offset, updated_at)
+                VALUES (1, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
-                    cycle = ?, dork_index = ?, dork_hash = ?, updated_at = ?
+                    cycle = ?, dork_index = ?, dork_hash = ?, dork_offset = ?, updated_at = ?
                 """,
                 (
                     cycle,
                     dork_index,
                     dork_hash,
+                    dork_offset,
                     time.time(),
                     cycle,
                     dork_index,
                     dork_hash,
+                    dork_offset,
                     time.time(),
                 ),
             )
@@ -1896,16 +1929,46 @@ class DorkerDB:
         """Get the last saved dork checkpoint, or None if no checkpoint."""
         with self._lock:
             conn = self._get_conn()
+            # Ensure dork_offset column exists (migration for existing DBs)
+            try:
+                conn.execute("SELECT dork_offset FROM dork_checkpoint LIMIT 1")
+            except Exception:
+                try:
+                    conn.execute("ALTER TABLE dork_checkpoint ADD COLUMN dork_offset INTEGER DEFAULT 0")
+                    conn.commit()
+                except Exception:
+                    pass
             row = conn.execute("SELECT * FROM dork_checkpoint WHERE id = 1").fetchone()
             if row:
-                return dict(row)
+                d = dict(row)
+                # Ensure dork_offset key exists even on old schemas
+                d.setdefault("dork_offset", 0)
+                return d
             return None
 
     def clear_dork_checkpoint(self):
-        """Clear the checkpoint (e.g. after completing a full cycle)."""
+        """Clear the within-cycle checkpoint but preserve the pool offset.
+        
+        After a cycle completes, we clear dork_index (within-batch progress)
+        but keep dork_offset so the next cycle picks up from where the pool
+        rotation left off — not from dork 0 of the 2M pool.
+        """
         with self._lock:
             conn = self._get_conn()
+            # Preserve dork_offset for pool rotation continuity
+            try:
+                row = conn.execute("SELECT dork_offset FROM dork_checkpoint WHERE id = 1").fetchone()
+                saved_offset = row["dork_offset"] if row else 0
+            except Exception:
+                saved_offset = 0
             conn.execute("DELETE FROM dork_checkpoint WHERE id = 1")
+            # Re-insert with preserved offset, zeroed dork_index
+            if saved_offset > 0:
+                conn.execute(
+                    """INSERT INTO dork_checkpoint (id, cycle, dork_index, dork_hash, dork_offset, updated_at)
+                       VALUES (1, 0, 0, '', ?, ?)""",
+                    (saved_offset, time.time()),
+                )
             conn.commit()
 
     # ═══════════════ FAST USER LOOKUP (M4 fix) ═══════════════
