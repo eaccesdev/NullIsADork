@@ -1498,23 +1498,36 @@ class BingRegionalSearch(SearchEngine):
             try:
                 headers = self.headers.copy()
                 headers["Accept-Language"] = "en-US,en;q=0.5"
-                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
-                    if resp.status != 200:
-                        return []
-                    html = await resp.text()
-                    self._detect_captcha_in_response(resp.status, html, url)
-                    soup = BeautifulSoup(html, "html.parser")
-                    results = []
-                    for li in soup.find_all("li", class_="b_algo"):
-                        link = li.find("a")
-                        if link:
-                            href = link.get("href", "")
-                            if href and href.startswith("http"):
-                                href = BingSearch._unwrap_bing_url(href)
-                                results.append(href)
-                                if len(results) >= num_results:
-                                    break
-                    return results
+                # v8.1: try proxy first, fall back to direct on 503/connect failure
+                proxy_to_use = self.proxy
+                for attempt in range(2):
+                    try:
+                        async with session.get(url, headers=headers, proxy=proxy_to_use, ssl=False) as resp:
+                            if resp.status == 503 and proxy_to_use:
+                                proxy_to_use = None  # retry direct
+                                continue
+                            if resp.status != 200:
+                                return []
+                            html = await resp.text()
+                            self._detect_captcha_in_response(resp.status, html, url)
+                            soup = BeautifulSoup(html, "html.parser")
+                            results = []
+                            for li in soup.find_all("li", class_="b_algo"):
+                                link = li.find("a")
+                                if link:
+                                    href = link.get("href", "")
+                                    if href and href.startswith("http"):
+                                        href = BingSearch._unwrap_bing_url(href)
+                                        results.append(href)
+                                        if len(results) >= num_results:
+                                            break
+                            return results
+                    except (aiohttp.ClientConnectorError, aiohttp.ClientOSError):
+                        if proxy_to_use:
+                            proxy_to_use = None  # retry direct
+                            continue
+                        raise
+                return []
             finally:
                 if own:
                     await session.close()
@@ -3852,8 +3865,9 @@ class GooglePSESearch(SearchEngine):
 
         try:
             session = await self._get_session()
+            # v8.1: bypass proxy for authenticated API calls — proxies return 503
             async with session.get(
-                url, proxy=self.proxy, ssl=self._detect_ssl_mode(self.proxy),
+                url, proxy=None, ssl=True,
                 timeout=aiohttp.ClientTimeout(total=15),
             ) as resp:
                 if resp.status == 429:
@@ -3928,9 +3942,10 @@ class BingAPISearch(SearchEngine):
         try:
             session = await self._get_session()
             headers = {**self.headers, "Ocp-Apim-Subscription-Key": key}
+            # v8.1: bypass proxy for authenticated API calls — proxies return 503
             async with session.get(
-                url, headers=headers, proxy=self.proxy,
-                ssl=self._detect_ssl_mode(self.proxy),
+                url, headers=headers, proxy=None,
+                ssl=True,
                 timeout=aiohttp.ClientTimeout(total=15),
             ) as resp:
                 if resp.status == 429:
@@ -4002,9 +4017,10 @@ class YouAPISearch(SearchEngine):
         try:
             session = await self._get_session()
             headers = {**self.headers, "X-API-Key": key}
+            # v8.1: bypass proxy for authenticated API calls — proxies return 503
             async with session.get(
-                url, params=params, headers=headers, proxy=self.proxy,
-                ssl=self._detect_ssl_mode(self.proxy),
+                url, params=params, headers=headers, proxy=None,
+                ssl=True,
                 timeout=aiohttp.ClientTimeout(total=20),
             ) as resp:
                 if resp.status == 429:
