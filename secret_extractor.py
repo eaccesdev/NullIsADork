@@ -298,6 +298,15 @@ class SecretExtractor:
         ("Driver License", "pii", "drivers_license",
          re.compile(r'(?:driver[_\-\s]?(?:license|licence)[_\-\s]?(?:number|no|num)?|dl[_\-\s]?number)["\s:=]+["\']?([A-Z0-9]{5,20})["\']?', re.I), 0.55),
         
+        # =============== CRYPTOCURRENCY WALLET PATTERNS (v7.2 D11) ===============
+        
+        ("Solana Wallet Address", "crypto", "solana_wallet",
+         re.compile(r'(?:solana|sol_?addr|phantom|sol[_\-\s]?wallet)["\s:=]+["\']?([1-9A-HJ-NP-Za-km-z]{32,44})["\']?', re.I), 0.65),
+        ("Bitcoin Address", "crypto", "btc_address",
+         re.compile(r'(?:bitcoin|btc[_\-\s]?addr|btc[_\-\s]?wallet)["\s:=]+["\']?([13][a-km-zA-HJ-NP-Z1-9]{25,34}|bc1[a-z0-9]{39,59})["\']?', re.I), 0.70),
+        ("Ethereum Address", "crypto", "eth_address",
+         re.compile(r'(?:ethereum|eth[_\-\s]?addr|eth[_\-\s]?wallet|metamask)["\s:=]+["\']?(0x[0-9a-fA-F]{40})["\']?', re.I), 0.70),
+        
         # =============== .ENV FILE PATTERNS ===============
         
         ("ENV Variable", "config", "env_var",

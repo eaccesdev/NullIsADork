@@ -176,6 +176,7 @@ class DorkerDB:
             CREATE INDEX IF NOT EXISTS idx_gateway_type ON gateway_keys(key_type);
             CREATE INDEX IF NOT EXISTS idx_cookies_domain ON cookies(domain);
             CREATE INDEX IF NOT EXISTS idx_b3_url ON b3_cookies(url);
+            CREATE INDEX IF NOT EXISTS idx_port_scans_domain ON port_scans(domain);
             
             CREATE TABLE IF NOT EXISTS port_scans (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -375,6 +376,26 @@ class DorkerDB:
                 blocked_at REAL NOT NULL,
                 reason TEXT DEFAULT 'manual'
             );
+
+            -- v7.2 R6: Credential combo storage (email:password, user:hash, etc.)
+            CREATE TABLE IF NOT EXISTS credentials (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                url TEXT NOT NULL,
+                username TEXT,
+                password TEXT,
+                email TEXT,
+                hash_value TEXT,
+                hash_type TEXT,
+                source_table TEXT,
+                source TEXT DEFAULT 'auto_dump',
+                found_at REAL,
+                UNIQUE(url, username, password)
+            );
+            CREATE INDEX IF NOT EXISTS idx_creds_url ON credentials(url);
+
+            -- v7.2 R2: Deduplicate card_data on card_number
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_card_number_unique
+                ON card_data(card_number) WHERE card_number IS NOT NULL AND card_number != '';
         """)
             conn.commit()
         logger.info(f"Database initialized at {self.db_path}")
@@ -995,7 +1016,7 @@ class DorkerDB:
             try:
                 conn.execute(
                 """
-                INSERT INTO card_data 
+                INSERT OR IGNORE INTO card_data 
                 (url, card_number, expiry, cvv, cardholder, source, found_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
@@ -1018,6 +1039,51 @@ class DorkerDB:
             conn = self._get_conn()
             row = conn.execute("SELECT COUNT(*) as cnt FROM card_data").fetchone()
             return row["cnt"]
+
+    # ═══════════════ CREDENTIALS (v7.2 R6) ═══════════════
+
+    def add_credential(self, url: str, cred: Dict):
+        """Persist a credential combo (email/user + password/hash)."""
+        with self._lock:
+            conn = self._get_conn()
+            try:
+                conn.execute(
+                    """INSERT OR IGNORE INTO credentials
+                       (url, username, password, email, hash_value, hash_type,
+                        source_table, source, found_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        url,
+                        cred.get("username", "") or cred.get("user", ""),
+                        cred.get("password", "") or cred.get("pass", ""),
+                        cred.get("email", ""),
+                        cred.get("hash", "") or cred.get("hash_value", ""),
+                        cred.get("hash_type", ""),
+                        cred.get("source_table", ""),
+                        cred.get("source", "auto_dump"),
+                        time.time(),
+                    ),
+                )
+                conn.commit()
+            except Exception as e:
+                logger.debug(f"DB insert credential error: {e}")
+
+    def get_credential_count(self) -> int:
+        with self._lock:
+            conn = self._get_conn()
+            row = conn.execute("SELECT COUNT(*) as cnt FROM credentials").fetchone()
+            return row["cnt"]
+
+    def get_credentials(self, limit: int = 100, offset: int = 0) -> List[Dict]:
+        """Retrieve stored credentials."""
+        with self._lock:
+            conn = self._get_conn()
+            rows = conn.execute(
+                "SELECT url, username, password, email, hash_value, hash_type, "
+                "source_table, found_at FROM credentials ORDER BY found_at DESC LIMIT ? OFFSET ?",
+                (limit, offset),
+            ).fetchall()
+            return [dict(r) for r in rows]
 
     # ═══════════════ DORK SCORES ═══════════════
 
@@ -2129,6 +2195,65 @@ class DorkerDB:
             conn = self._get_conn()
             rows = conn.execute("SELECT domain FROM user_blocked_domains").fetchall()
         return {r[0] for r in rows}
+
+    # ═══════════════ v7.2 R1: BULK EXPORT ═══════════════
+
+    def export_all_findings(self, output_dir: str = "exports") -> dict:
+        """
+        Bulk export all scan findings to CSV and JSON files (v7.2 R1).
+        
+        Returns dict with file paths written.
+        """
+        import csv as _csv
+        import json as _json
+        os.makedirs(output_dir, exist_ok=True)
+        files_written = {}
+        
+        _tables = {
+            "vulnerable_urls": "SELECT * FROM vulnerable_urls ORDER BY found_at DESC",
+            "gateway_keys": "SELECT * FROM gateway_keys ORDER BY found_at DESC",
+            "found_secrets": "SELECT * FROM found_secrets ORDER BY found_at DESC",
+            "card_data": "SELECT * FROM card_data ORDER BY found_at DESC",
+            "credentials": "SELECT * FROM credentials ORDER BY found_at DESC",
+            "cookies": "SELECT * FROM cookies ORDER BY found_at DESC",
+            "port_scans": "SELECT * FROM port_scans ORDER BY found_at DESC",
+            "oob_results": "SELECT * FROM oob_results ORDER BY found_at DESC",
+            "stripe_keys": "SELECT * FROM stripe_keys ORDER BY found_at DESC",
+            "shopify_stores": "SELECT * FROM shopify_stores ORDER BY found_at DESC",
+            "payment_sites": "SELECT * FROM payment_sites ORDER BY found_at DESC",
+        }
+        
+        with self._lock:
+            conn = self._get_conn()
+            for table_name, query in _tables.items():
+                try:
+                    cursor = conn.execute(query)
+                    columns = [desc[0] for desc in cursor.description] if cursor.description else []
+                    rows = cursor.fetchall()
+                    if not rows:
+                        continue
+                    
+                    # CSV export
+                    csv_path = os.path.join(output_dir, f"{table_name}.csv")
+                    with open(csv_path, "w", newline="", encoding="utf-8") as f:
+                        writer = _csv.writer(f)
+                        writer.writerow(columns)
+                        writer.writerows(rows)
+                    
+                    # JSON export
+                    json_path = os.path.join(output_dir, f"{table_name}.json")
+                    json_rows = [dict(zip(columns, row)) for row in rows]
+                    with open(json_path, "w", encoding="utf-8") as f:
+                        _json.dump(json_rows, f, indent=2, default=str)
+                    
+                    files_written[table_name] = {
+                        "csv": csv_path, "json": json_path, "rows": len(rows)
+                    }
+                    logger.info(f"[Export] {table_name}: {len(rows)} rows → {csv_path}")
+                except Exception as e:
+                    logger.debug(f"[Export] Error exporting {table_name}: {e}")
+        
+        return files_written
 
 
 # ═══════════════ ASYNC DATABASE WRAPPER (v5.0) ═══════════════

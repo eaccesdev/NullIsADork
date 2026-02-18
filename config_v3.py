@@ -6,9 +6,12 @@ Full-pipeline config: Dorker → Scanner → Exploiter → Dumper → Reporter
 
 import os
 import json
+import logging
 from dataclasses import dataclass, field, fields
 from typing import List, Dict, Optional
 from pathlib import Path
+
+logger = logging.getLogger("madydorker.config")
 
 # Auto-load .env file if python-dotenv is installed
 try:
@@ -1218,11 +1221,32 @@ class DorkerConfig:
     # gateway keys, B3 cookies, gateway cookies, ecommerce, dumps with cards.
     # Bare crawl completions and generic cookies are NOT reported.
     cards_only_reporting: bool = True
+    # v7.2 C3: Load additional skip_domains from an external file (one domain per line)
+    skip_domains_file: str = ""
+    # v7.2 Phase 7: Encrypt dump files at rest (requires: pip install cryptography)
+    encrypt_dumps: bool = False
+    dump_encryption_key: str = ""  # Optional Fernet key; auto-generated if empty
 
     def __post_init__(self):
         """Build optimized data structures after init."""
+        # v7.2 C3: Merge skip_domains from external file if specified
+        if self.skip_domains_file:
+            _ext_path = Path(self.skip_domains_file)
+            if _ext_path.exists():
+                try:
+                    with open(_ext_path, 'r', encoding='utf-8') as f:
+                        _ext_domains = [
+                            line.strip() for line in f
+                            if line.strip() and not line.strip().startswith('#')
+                        ]
+                    self.skip_domains = list(set(self.skip_domains + _ext_domains))
+                    logger.info(f"Loaded {len(_ext_domains)} domains from {self.skip_domains_file}")
+                except Exception as e:
+                    logger.warning(f"Failed to load skip_domains_file '{self.skip_domains_file}': {e}")
+            else:
+                logger.warning(f"skip_domains_file '{self.skip_domains_file}' not found")
+        
         # Deduplicate skip_domains and build frozenset for O(1) suffix lookup.
-        # Original list: ~700+ entries with ~30 duplicates.
         self._skip_domains_set: frozenset = frozenset(
             d.lower().strip() for d in self.skip_domains if d.strip()
         )
@@ -1250,7 +1274,7 @@ class DorkerConfig:
     def from_json(cls, path: str) -> "DorkerConfig":
         """Load config from a JSON file, merging with defaults.
 
-        Unknown keys in the JSON are silently ignored.
+        Unknown keys in the JSON are logged as warnings and ignored.
         Environment variables still take precedence for secrets (tokens/IDs).
         """
         config_path = Path(path)
@@ -1263,6 +1287,11 @@ class DorkerConfig:
         # Only keep keys that are actual dataclass fields
         valid_fields = {fld.name for fld in fields(cls)}
         filtered = {k: v for k, v in data.items() if k in valid_fields}
+        
+        # v7.2 C5: Log unknown config keys so typos don't go unnoticed
+        unknown_keys = set(data.keys()) - valid_fields
+        if unknown_keys:
+            logger.warning(f"Unknown config keys (ignored): {', '.join(sorted(unknown_keys))}")
 
         # Environment variables override JSON for sensitive credentials
         env_overrides = {
@@ -1329,6 +1358,25 @@ class DorkerConfig:
         # Cycle delay
         if self.continuous and self.cycle_delay < 30:
             issues.append(f"[WARN] cycle_delay ({self.cycle_delay}s) is very low for continuous mode")
+
+        # v7.2 C1: Cross-field validation
+        # Stage timeouts should not exceed overall URL timeout
+        _stage_fields = [
+            f for f in fields(self) if f.name.startswith('stage_timeout_')
+        ]
+        for sf in _stage_fields:
+            val = getattr(self, sf.name)
+            if isinstance(val, (int, float)) and val > self.url_process_timeout:
+                issues.append(
+                    f"[WARN] {sf.name} ({val}s) exceeds url_process_timeout ({self.url_process_timeout}s)"
+                )
+
+        # Blind dump timeout should be <= full DB dump timeout
+        if self.blind_dump_timeout > self.dumper_full_db_timeout:
+            issues.append(
+                f"[WARN] blind_dump_timeout ({self.blind_dump_timeout}s) > "
+                f"dumper_full_db_timeout ({self.dumper_full_db_timeout}s)"
+            )
 
         return issues
 

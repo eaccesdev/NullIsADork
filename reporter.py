@@ -1150,14 +1150,22 @@ class TelegramReporter:
     def _log_finding(self, category: str, url: str, severity: str = "",
                       score: float = 0.0, details: Dict = None):
         """v7.0 F.3: Record a finding for HTML report generation."""
-        self._findings_log.append({
+        entry = {
             "time": datetime.now().isoformat(),
             "category": category,
             "url": url,
             "severity": severity,
             "score": score,
             "details": details or {},
-        })
+        }
+        self._findings_log.append(entry)
+        # v7.2 R4+R7: Append to persistent JSONL findings log
+        try:
+            import json as _json
+            with open("findings.jsonl", "a", encoding="utf-8") as f:
+                f.write(_json.dumps(entry, default=str) + "\n")
+        except Exception:
+            pass  # Don't let logging failure break the pipeline
 
     def get_stats(self) -> Dict:
         """Get current stats as dictionary."""

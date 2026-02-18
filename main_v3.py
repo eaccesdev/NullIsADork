@@ -3728,6 +3728,15 @@ class MadyDorkerPipeline:
                             if not urlparse(u).path.lower().rsplit('?', 1)[0].endswith(_static_sqli_exts)
                         ]
 
+                        # v7.2 P1: Dedup crawl URLs against endpoint fingerprint set
+                        deduped_targets = []
+                        for u in extra_targets:
+                            fp = _endpoint_fingerprint(u)
+                            if fp not in self._endpoint_fps:
+                                self._endpoint_fps.add(fp)
+                                deduped_targets.append(u)
+                        extra_targets = deduped_targets
+
                         if extra_targets:
                             extra_targets = extra_targets[:crawl_sqli_limit]
 
@@ -3932,12 +3941,12 @@ class MadyDorkerPipeline:
                                             sqli_entry.get("source_url", url),
                                             union_result.dbms,
                                             union_result.current_db,
-                                            list(union_result.tables.keys()),
+                                            union_result.tables,
                                             {
-                                                t: len(cols)
-                                                for t, cols in union_result.tables.items()
+                                                t: union_result.rows_extracted
+                                                for t in union_result.tables
                                             },
-                                            [],
+                                            {},
                                         )
                                 except Exception as e:
                                     logger.debug(f"Multi-DBMS union dump failed: {e}")
@@ -4024,11 +4033,20 @@ class MadyDorkerPipeline:
                     # ══════════════════════════════════════════════════════
                     # Steps 11-25: Extended Vulnerability Scanners (v3.17)
                     # Parallelized in v7.0 for 5-10× per-URL throughput
+                    # v7.2 — Attack-surface gating: skip scanners irrelevant
+                    # to URL characteristics for 20-30% throughput gain
                     # ══════════════════════════════════════════════════════
+                    _scan_path = (_url_parsed.path or "/").lower()
+                    _scan_ext = _scan_path.rsplit(".", 1)[-1] if "." in _scan_path else ""
+                    _is_static_ext = _scan_ext in ("css", "js", "png", "jpg", "jpeg", "gif", "svg", "ico", "woff", "woff2", "ttf", "eot", "map")
+                    _is_api_path = any(seg in _scan_path for seg in ("/api/", "/api.", "/graphql", "/v1/", "/v2/", "/v3/", "/rest/", "/json"))
+                    _is_xml_path = _scan_ext in ("xml", "soap", "wsdl", "asmx", "svc") or any(seg in _scan_path for seg in ("/soap", "/wsdl", "/xml", "/ws/"))
 
                     async def _scan_xss():
                         if not self.xss_scanner:
                             return
+                        if _is_static_ext:
+                            return  # v7.2 P3: skip XSS on static assets
                         try:
                             xss_results = await self.xss_scanner.scan(url, session, waf_name=waf_name)
                             if xss_results:
@@ -4056,6 +4074,8 @@ class MadyDorkerPipeline:
                     async def _scan_ssti():
                         if not self.ssti_scanner:
                             return
+                        if _is_static_ext:
+                            return  # v7.2 P3: skip SSTI on static assets
                         try:
                             ssti_results = await self.ssti_scanner.scan(url, session, waf_name=waf_name)
                             if ssti_results:
@@ -4125,6 +4145,8 @@ class MadyDorkerPipeline:
                     async def _scan_lfi():
                         if not self.lfi_scanner:
                             return
+                        if _is_static_ext or not _has_query_params:
+                            return  # v7.2 P3: LFI needs params to inject into
                         try:
                             lfi_results = await self.lfi_scanner.scan(url, session, waf_name=waf_name)
                             if lfi_results:
@@ -4153,6 +4175,8 @@ class MadyDorkerPipeline:
                     async def _scan_ssrf():
                         if not self.ssrf_scanner:
                             return
+                        if _is_static_ext or not _has_query_params:
+                            return  # v7.2 P3: SSRF needs URL/param injection points
                         try:
                             ssrf_results = await self.ssrf_scanner.scan(url, session, waf_name=waf_name)
                             if ssrf_results:
@@ -4204,6 +4228,8 @@ class MadyDorkerPipeline:
                     async def _scan_redirect():
                         if not self.redirect_scanner:
                             return
+                        if _is_static_ext or not _has_query_params:
+                            return  # v7.2 P3: Open redirect needs params
                         try:
                             redir_results = await self.redirect_scanner.scan(url, session, waf_name=waf_name)
                             if redir_results:
@@ -4250,6 +4276,8 @@ class MadyDorkerPipeline:
                     async def _scan_xxe():
                         if not self.xxe_scanner:
                             return
+                        if _is_static_ext and not _is_xml_path:
+                            return  # v7.2 P3: XXE only relevant for XML-capable endpoints
                         try:
                             xxe_results = await self.xxe_scanner.scan(url, session)
                             if xxe_results:
@@ -4304,6 +4332,8 @@ class MadyDorkerPipeline:
                     async def _scan_graphql():
                         if not self.graphql_scanner:
                             return
+                        if _is_static_ext or not (_is_api_path or "/graphql" in _scan_path):
+                            return  # v7.2 P3: GraphQL only on API/graphql paths
                         try:
                             gql_results = await self.graphql_scanner.scan(url, session)
                             if gql_results:
@@ -4357,6 +4387,8 @@ class MadyDorkerPipeline:
                     async def _scan_prototype():
                         if not self.prototype_scanner:
                             return
+                        if _is_static_ext:
+                            return  # v7.2 P3: skip prototype pollution on static assets
                         try:
                             proto_results = await self.prototype_scanner.scan(url, session)
                             if proto_results:
@@ -4382,6 +4414,8 @@ class MadyDorkerPipeline:
                     async def _scan_smuggling():
                         if not self.smuggling_scanner:
                             return
+                        if _is_static_ext:
+                            return  # v7.2 P3: skip smuggling on static assets
                         try:
                             smuggle_results = await self.smuggling_scanner.scan(url, session)
                             if smuggle_results:
@@ -5533,6 +5567,15 @@ class MadyDorkerPipeline:
             _dork_url_map_cycle.update(_dork_url_map)
 
             # Feed priority URLs first, then regular batch URLs into consumer queue
+            # v7.2: Sort batch URLs by priority score (higher = processed first)
+            try:
+                all_batch_urls = sorted(
+                    all_batch_urls,
+                    key=lambda _u: self._score_url_priority(_u),
+                    reverse=True,
+                )
+            except Exception:
+                pass  # Fall back to original order on any error
             _batch_fed = 0
             for url in _priority_urls + list(all_batch_urls):
                 if not self.running:
