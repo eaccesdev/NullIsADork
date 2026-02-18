@@ -389,12 +389,14 @@ class DeserScanner:
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 Safari/17.0",
         ]
 
-    async def scan(self, url: str, session: aiohttp.ClientSession) -> List[DeserResult]:
+    async def scan(self, url: str, session: aiohttp.ClientSession,
+                   waf_name: str = None) -> List[DeserResult]:
         """
         Run all deserialization checks against a URL.
 
         Returns a list of DeserResult for each finding.
         """
+        self._waf_name = waf_name  # v7.8: WAF-aware payload encoding
         results: List[DeserResult] = []
         parsed = urlparse(url)
         params = parse_qs(parsed.query, keep_blank_values=True)

@@ -120,9 +120,16 @@ class XXEScanner:
         self.oob_callback_url = oob_callback_url  # e.g. http://our-server:8888
         self.oob_callback_domain = oob_callback_domain  # e.g. xxe.ourdomain.com
 
-    async def scan(self, url: str, session: aiohttp.ClientSession) -> List[XXEResult]:
+    async def scan(self, url: str, session: aiohttp.ClientSession,
+                   waf_name: str = None) -> List[XXEResult]:
         """Run all XXE tests against a URL."""
+        self._waf_name = waf_name  # v7.8: WAF-aware payload routing
         results = []
+
+        # v7.8: If WAF detected, try bypass payloads FIRST for efficiency
+        if self._waf_name and not results:
+            bypass_results = await self._test_waf_bypass_payloads(url, session)
+            results.extend(bypass_results)
 
         # Test 1: Direct XML POST
         for payload_info in self.XXE_PAYLOADS:

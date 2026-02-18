@@ -129,6 +129,7 @@ class RequestSmugglingScanner:
 
     async def scan(
         self, url: str, session: aiohttp.ClientSession,
+        waf_name: str = None,
     ) -> List[SmugglingResult]:
         """
         Run all smuggling detection techniques against *url*.
@@ -137,6 +138,7 @@ class RequestSmugglingScanner:
         smuggling probes go over raw asyncio sockets so we have full
         control over malformed headers.
         """
+        self._waf_name = waf_name  # v7.8: WAF-aware TE obfuscation
         results: List[SmugglingResult] = []
         parsed = urlparse(url)
         host = parsed.hostname or ""

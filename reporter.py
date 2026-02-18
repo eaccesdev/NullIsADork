@@ -198,6 +198,22 @@ class ReporterStats:
     dorks_processed: int = 0
     messages_sent: int = 0
     errors: int = 0
+    # v7.8: Per-scanner vulnerability counters
+    xss_found: int = 0
+    xxe_found: int = 0
+    ssrf_found: int = 0
+    ssti_found: int = 0
+    lfi_found: int = 0
+    deser_found: int = 0
+    smuggling_found: int = 0
+    nosql_found: int = 0
+    prototype_found: int = 0
+    jwt_found: int = 0
+    graphql_found: int = 0
+    crlf_found: int = 0
+    oob_found: int = 0
+    redirect_found: int = 0
+    cors_found: int = 0
     start_time: str = field(default_factory=lambda: datetime.now().isoformat())
 
 
@@ -969,6 +985,7 @@ class TelegramReporter:
         )
 
         await self._send_message(text)
+        self.stats.xss_found += 1
         self._log_finding("xss", url, _sev_label, _sev_score,
                           {"type": xss_type, "param": param, "context": context})
 
@@ -1011,6 +1028,7 @@ class TelegramReporter:
         )
 
         await self._send_message(text)
+        self.stats.ssrf_found += 1
         self._log_finding("ssrf", url, _sev_label, _sev_score,
                           {"type": ssrf_type, "param": param, "cloud": cloud_provider})
 
@@ -1042,6 +1060,7 @@ class TelegramReporter:
         )
 
         await self._send_message(text)
+        self.stats.ssti_found += 1
         self._log_finding("ssti", url, _sev_label, _sev_score,
                           {"engine": engine, "rce": rce_possible, "param": param})
 
@@ -1075,6 +1094,7 @@ class TelegramReporter:
         )
 
         await self._send_message(text)
+        self.stats.lfi_found += 1
         self._log_finding("lfi", url, _sev_label, _sev_score,
                           {"type": lfi_type, "param": param, "files_read": files_read,
                            "secrets": secrets_found})
@@ -1106,6 +1126,7 @@ class TelegramReporter:
         )
 
         await self._send_message(text)
+        self.stats.xxe_found += 1
         self._log_finding("xxe", url, _sev_label, _sev_score,
                           {"type": xxe_type, "param": param})
 
@@ -1171,6 +1192,7 @@ class TelegramReporter:
         )
 
         await self._send_message(text)
+        self.stats.deser_found += 1
         self._log_finding("deserialization", url, _sev_label, _sev_score,
                           {"technique": technique, "rce_confirmed": rce_confirmed})
 
@@ -1204,6 +1226,7 @@ class TelegramReporter:
         )
 
         await self._send_message(text)
+        self.stats.smuggling_found += 1
         self._log_finding("smuggling", url, _sev_label, _sev_score,
                           {"technique": technique, "desync_confirmed": desync_confirmed,
                            "server": server_info})
@@ -1240,6 +1263,7 @@ class TelegramReporter:
         )
 
         await self._send_message(text)
+        self.stats.nosql_found += 1
         self._log_finding("nosql", url, _sev_label, _sev_score,
                           {"parameter": parameter, "nosql_type": nosql_type,
                            "dbms": dbms, "data_leaked": bool(data_leaked)})
@@ -1275,6 +1299,7 @@ class TelegramReporter:
         )
 
         await self._send_message(text)
+        self.stats.prototype_found += 1
         self._log_finding("prototype_pollution", url, _sev_label, _sev_score,
                           {"technique": technique, "rce_confirmed": rce_confirmed,
                            "privesc_confirmed": privesc_confirmed})
@@ -1309,6 +1334,7 @@ class TelegramReporter:
         )
 
         await self._send_message(text)
+        self.stats.jwt_found += 1
         self._log_finding("jwt", url, _sev_label, _sev_score,
                           {"technique": technique, "forged_verified": forged_verified,
                            "admin_escalated": admin_escalated})
@@ -1343,6 +1369,7 @@ class TelegramReporter:
             f"#graphql #{vuln_type.replace(' ', '_')[:30]}"
         )
         await self._send_message(text)
+        self.stats.graphql_found += 1
         self._log_finding("graphql", url, severity or _sev_label, _sev_score,
                           {"vuln_type": vuln_type, "data_dumped": data_dumped})
 
@@ -1383,6 +1410,7 @@ class TelegramReporter:
             f"#crlf #{crlf_type.replace(' ', '_')[:30]}"
         )
         await self._send_message(text)
+        self.stats.crlf_found += 1
         self._log_finding("crlf", url, severity or _sev_label, _sev_score,
                           {"crlf_type": crlf_type, "xss": xss_confirmed,
                            "session_fix": session_fixation, "cache_poison": cache_poisoned})
@@ -1416,6 +1444,7 @@ class TelegramReporter:
             f"#oob_sqli #{dbms.replace(' ', '_')[:20]} #{channel.replace(' ', '_')[:20]}"
         )
         await self._send_message(text)
+        self.stats.oob_found += 1
         self._log_finding("oob_sqli", url, severity or _sev_label, _sev_score,
                           {"dbms": dbms, "channel": channel,
                            "creds_dumped": creds_dumped, "files_read": files_read})
@@ -1454,6 +1483,7 @@ class TelegramReporter:
             f"#redirect #{redirect_type.replace(' ', '_')[:30]}"
         )
         await self._send_message(text)
+        self.stats.redirect_found += 1
         self._log_finding("redirect", url, severity or _sev_label, _sev_score,
                           {"redirect_type": redirect_type, "ssrf": ssrf_confirmed,
                            "token_theft": token_theft})
@@ -1486,6 +1516,7 @@ class TelegramReporter:
             f"#cors #{cors_type.replace(' ', '_')[:30]}"
         )
         await self._send_message(text)
+        self.stats.cors_found += 1
         self._log_finding("cors", url, severity or _sev_label, _sev_score,
                           {"cors_type": cors_type, "poc_html": poc_html,
                            "sensitive_endpoint": sensitive_endpoint})
@@ -1546,7 +1577,7 @@ class TelegramReporter:
         dorks_per_hour = (self.stats.dorks_processed / total_secs) * 3600
         
         text = (
-            f"\U0001f4ca <b>MadyDorker v7.0 DASHBOARD</b> \U0001f4ca\n"
+            f"\U0001f4ca <b>MadyDorker v7.8 DASHBOARD</b> \U0001f4ca\n"
             f"\n"
             f"\u23f1 <b>Uptime:</b> {hours}h {minutes}m {secs}s\n"
             f"\U0001f310 <b>Domains:</b> {domain_count}\n"
@@ -1560,6 +1591,23 @@ class TelegramReporter:
             f"  \U0001f511 Gateways: {self.stats.gateways_found}\n"
             f"  \U0001f4e6 Dumps: {self.stats.data_dumps}\n"
         )
+        
+        # v7.8: Per-scanner vulnerability breakdown
+        _scanner_counts = {
+            "XSS": self.stats.xss_found, "XXE": self.stats.xxe_found,
+            "SSRF": self.stats.ssrf_found, "SSTI": self.stats.ssti_found,
+            "LFI": self.stats.lfi_found, "Deser": self.stats.deser_found,
+            "Smuggling": self.stats.smuggling_found, "NoSQL": self.stats.nosql_found,
+            "Proto": self.stats.prototype_found, "JWT": self.stats.jwt_found,
+            "GraphQL": self.stats.graphql_found, "CRLF": self.stats.crlf_found,
+            "OOB": self.stats.oob_found, "Redirect": self.stats.redirect_found,
+            "CORS": self.stats.cors_found,
+        }
+        _active = {k: v for k, v in _scanner_counts.items() if v > 0}
+        if _active:
+            text += f"\n\u2501\u2501\u2501 <b>SCANNERS</b> \u2501\u2501\u2501\n"
+            for _name, _count in _active.items():
+                text += f"  \u26a1 {_name}: {_count}\n"
         
         # Add cookie stats
         total_cookies = self.stats.b3_cookies_found + self.stats.gateway_cookies_found + self.stats.commerce_cookies_found
@@ -1743,6 +1791,22 @@ class TelegramReporter:
             "messages_sent": self.stats.messages_sent,
             "errors": self.stats.errors,
             "start_time": self.stats.start_time,
+            # v7.8: Per-scanner counters
+            "xss_found": self.stats.xss_found,
+            "xxe_found": self.stats.xxe_found,
+            "ssrf_found": self.stats.ssrf_found,
+            "ssti_found": self.stats.ssti_found,
+            "lfi_found": self.stats.lfi_found,
+            "deser_found": self.stats.deser_found,
+            "smuggling_found": self.stats.smuggling_found,
+            "nosql_found": self.stats.nosql_found,
+            "prototype_found": self.stats.prototype_found,
+            "jwt_found": self.stats.jwt_found,
+            "graphql_found": self.stats.graphql_found,
+            "crlf_found": self.stats.crlf_found,
+            "oob_found": self.stats.oob_found,
+            "redirect_found": self.stats.redirect_found,
+            "cors_found": self.stats.cors_found,
         }
 
     def generate_html_report(self, output_path: str = "exports/report.html") -> str:

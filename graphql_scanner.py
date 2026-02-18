@@ -106,8 +106,10 @@ class GraphQLScanner:
         )
         self.proxy = proxy
 
-    async def scan(self, url: str, session: aiohttp.ClientSession) -> List[GraphQLResult]:
+    async def scan(self, url: str, session: aiohttp.ClientSession,
+                   waf_name: str = None) -> List[GraphQLResult]:
         """Run all GraphQL tests. Auto-discovers GraphQL endpoints."""
+        self._waf_name = waf_name  # v7.8: WAF-aware routing (stored for logging)
         results = []
         
         # Step 1: Find GraphQL endpoint

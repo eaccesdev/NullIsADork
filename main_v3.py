@@ -4432,7 +4432,7 @@ class MadyDorkerPipeline:
                         if _is_static_ext and not _is_xml_path:
                             return  # v7.2 P3: XXE only relevant for XML-capable endpoints
                         try:
-                            xxe_results = await self.xxe_scanner.scan(url, session)
+                            xxe_results = await self.xxe_scanner.scan(url, session, waf_name=waf_name)
                             if xxe_results:
                                 result["xxe"] = [
                                     {"technique": r.technique, "injection_point": r.injection_point,
@@ -4478,7 +4478,7 @@ class MadyDorkerPipeline:
                         if not self.jwt_scanner:
                             return
                         try:
-                            jwt_results = await self.jwt_scanner.scan(url, session)
+                            jwt_results = await self.jwt_scanner.scan(url, session, waf_name=waf_name)
                             if jwt_results:
                                 result["jwt"] = [
                                     {"technique": r.technique, "details": r.details, "confidence": r.confidence,
@@ -4524,7 +4524,7 @@ class MadyDorkerPipeline:
                         if _is_static_ext or not (_is_api_path or "/graphql" in _scan_path):
                             return  # v7.2 P3: GraphQL only on API/graphql paths
                         try:
-                            gql_results = await self.graphql_scanner.scan(url, session)
+                            gql_results = await self.graphql_scanner.scan(url, session, waf_name=waf_name)
                             if gql_results:
                                 result["graphql"] = [
                                     {"technique": r.technique, "details": r.details,
@@ -4566,7 +4566,7 @@ class MadyDorkerPipeline:
                         if not self.deser_scanner:
                             return
                         try:
-                            deser_results = await self.deser_scanner.scan(url, session)
+                            deser_results = await self.deser_scanner.scan(url, session, waf_name=waf_name)
                             if deser_results:
                                 result["deser"] = [
                                     {"technique": r.technique, "payload_used": r.payload_used,
@@ -4612,7 +4612,7 @@ class MadyDorkerPipeline:
                         if _is_static_ext:
                             return  # v7.2 P3: skip prototype pollution on static assets
                         try:
-                            proto_results = await self.prototype_scanner.scan(url, session)
+                            proto_results = await self.prototype_scanner.scan(url, session, waf_name=waf_name)
                             if proto_results:
                                 result["prototype"] = [
                                     {"technique": r.technique, "vector": r.vector, "confidence": r.confidence,
@@ -4659,7 +4659,7 @@ class MadyDorkerPipeline:
                         if _is_static_ext:
                             return  # v7.2 P3: skip smuggling on static assets
                         try:
-                            smuggle_results = await self.smuggling_scanner.scan(url, session)
+                            smuggle_results = await self.smuggling_scanner.scan(url, session, waf_name=waf_name)
                             if smuggle_results:
                                 result["smuggling"] = [
                                     {"technique": r.technique, "server_info": r.server_info,

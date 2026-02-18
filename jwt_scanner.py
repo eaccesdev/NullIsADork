@@ -126,11 +126,12 @@ class JWTScanner:
         self.proxy = proxy
 
     async def scan(self, url: str, session: aiohttp.ClientSession,
-                   token: str = None) -> List[JWTResult]:
+                   token: str = None, waf_name: str = None) -> List[JWTResult]:
         """Run JWT attack suite.
         
         If token is not provided, attempts to extract one from the page.
         """
+        self._waf_name = waf_name  # v7.8: WAF-aware routing (stored for logging)
         results = []
 
         # Step 1: Find JWT tokens

@@ -149,9 +149,11 @@ class PrototypePollutionScanner:
         self._semaphore = asyncio.Semaphore(self.max_concurrent)
 
     async def scan(
-        self, url: str, session: aiohttp.ClientSession
+        self, url: str, session: aiohttp.ClientSession,
+        waf_name: str = None,
     ) -> List[PrototypePollutionResult]:
         """Run all prototype pollution tests against a URL."""
+        self._waf_name = waf_name  # v7.8: WAF-aware payload encoding
         results: List[PrototypePollutionResult] = []
 
         # Detect if backend is Node.js/Express (higher confidence if so)
