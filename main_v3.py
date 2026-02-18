@@ -4038,11 +4038,17 @@ class MadyDorkerPipeline:
                                     for r in xss_results
                                 ]
                                 for xr in xss_results:
+                                    _conf_bar = '█' * int(xr.confidence * 5) + '░' * (5 - int(xr.confidence * 5))
                                     await self._report_dedup(
                                         url, "xss", f"{xr.parameter}:{xr.xss_type}",
-                                        f"🎯 <b>XSS Found!</b>\nURL: <code>{url}</code>\n"
-                                        f"Param: <code>{xr.parameter}</code>\nType: {xr.xss_type} | Context: {xr.context}\n"
-                                        f"Payload: <code>{xr.payload_used}</code>\nConfidence: {xr.confidence:.0%}",
+                                        f"━━━━━━━━━━━━━━━━━━━━\n"
+                                        f"🎯 <b>XSS — Cross-Site Scripting</b>\n\n"
+                                        f"<b>Target:</b> <code>{url[:100]}</code>\n"
+                                        f"<b>Param:</b>  <code>{xr.parameter}</code>\n"
+                                        f"<b>Type:</b>   {xr.xss_type} ({xr.context})\n"
+                                        f"<b>Payload:</b> <code>{xr.payload_used[:80]}</code>\n\n"
+                                        f"{_conf_bar} {xr.confidence:.0%} confidence\n"
+                                        f"━━━━━━━━━━━━━━━━━━━━",
                                     )
                         except Exception as e:
                             logger.debug(f"XSS scan error: {e}")
@@ -4059,11 +4065,19 @@ class MadyDorkerPipeline:
                                     for r in ssti_results
                                 ]
                                 for sr in ssti_results:
+                                    _rce_tag = '🔴 RCE POSSIBLE' if sr.rce_possible else '🟢 No RCE'
+                                    _conf_bar = '█' * int(sr.confidence * 5) + '░' * (5 - int(sr.confidence * 5))
                                     await self._report_dedup(
                                         url, "ssti", f"{sr.parameter}:{sr.engine}",
-                                        f"🔥 <b>SSTI Found!</b>\nURL: <code>{url}</code>\n"
-                                        f"Param: <code>{sr.parameter}</code>\nEngine: {sr.engine} | RCE: {'YES' if sr.rce_possible else 'No'}\n"
-                                        f"Payload: <code>{sr.payload_used}</code>\nConfidence: {sr.confidence:.0%}",
+                                        f"━━━━━━━━━━━━━━━━━━━━\n"
+                                        f"🔥 <b>SSTI — Server-Side Template Injection</b>\n\n"
+                                        f"<b>Target:</b>  <code>{url[:100]}</code>\n"
+                                        f"<b>Param:</b>   <code>{sr.parameter}</code>\n"
+                                        f"<b>Engine:</b>  {sr.engine}\n"
+                                        f"<b>Payload:</b> <code>{sr.payload_used[:80]}</code>\n\n"
+                                        f"{_rce_tag}\n"
+                                        f"{_conf_bar} {sr.confidence:.0%} confidence\n"
+                                        f"━━━━━━━━━━━━━━━━━━━━",
                                     )
                         except Exception as e:
                             logger.debug(f"SSTI scan error: {e}")
@@ -4080,11 +4094,17 @@ class MadyDorkerPipeline:
                                     for r in nosql_results
                                 ]
                                 for nr in nosql_results:
+                                    _bypass_tag = '🔴 AUTH BYPASS' if getattr(nr, 'auth_bypass', False) else ''
                                     await self._report_dedup(
                                         url, "nosql", f"{nr.parameter}:{nr.dbms}",
-                                        f"🍃 <b>NoSQL Injection!</b>\nURL: <code>{url}</code>\n"
-                                        f"Param: <code>{nr.parameter}</code>\nDB: {nr.dbms} | Type: {nr.nosql_type}\n"
-                                        f"Auth Bypass: {'YES' if getattr(nr, 'auth_bypass', False) else 'No'}",
+                                        f"━━━━━━━━━━━━━━━━━━━━\n"
+                                        f"🍃 <b>NoSQL Injection</b>\n\n"
+                                        f"<b>Target:</b> <code>{url[:100]}</code>\n"
+                                        f"<b>Param:</b>  <code>{nr.parameter}</code>\n"
+                                        f"<b>DB:</b>     {nr.dbms}\n"
+                                        f"<b>Type:</b>   {nr.nosql_type}\n"
+                                        + (f"\n{_bypass_tag}\n" if _bypass_tag else "")
+                                        + f"━━━━━━━━━━━━━━━━━━━━",
                                     )
                                 # NoSQL dump (auto_dumper blind extraction)
                                 if self.auto_dumper and getattr(self.config, "auto_dump_nosql", True):
@@ -4114,11 +4134,18 @@ class MadyDorkerPipeline:
                                     for r in lfi_results
                                 ]
                                 for lr in lfi_results:
+                                    _conf_bar = '█' * int(lr.confidence * 5) + '░' * (5 - int(lr.confidence * 5))
                                     await self._report_dedup(
                                         url, "lfi", f"{lr.parameter}:{lr.file_read}",
-                                        f"📂 <b>LFI/Path Traversal!</b>\nURL: <code>{url}</code>\n"
-                                        f"Param: <code>{lr.parameter}</code>\nFile: {lr.file_read} | OS: {lr.os_detected}\n"
-                                        f"Type: {lr.lfi_type} | Confidence: {lr.confidence:.0%}",
+                                        f"━━━━━━━━━━━━━━━━━━━━\n"
+                                        f"📂 <b>LFI — Local File Inclusion</b>\n\n"
+                                        f"<b>Target:</b> <code>{url[:100]}</code>\n"
+                                        f"<b>Param:</b>  <code>{lr.parameter}</code>\n"
+                                        f"<b>File:</b>   <code>{lr.file_read}</code>\n"
+                                        f"<b>OS:</b>     {lr.os_detected}\n"
+                                        f"<b>Method:</b> {lr.lfi_type}\n\n"
+                                        f"{_conf_bar} {lr.confidence:.0%} confidence\n"
+                                        f"━━━━━━━━━━━━━━━━━━━━",
                                     )
                         except Exception as e:
                             logger.debug(f"LFI scan error: {e}")
@@ -4135,11 +4162,16 @@ class MadyDorkerPipeline:
                                     for r in ssrf_results
                                 ]
                                 for sr in ssrf_results:
+                                    _cloud = f"\n<b>Cloud:</b>  {sr.cloud_provider}" if sr.cloud_provider else ""
                                     await self._report_dedup(
                                         url, "ssrf", f"{sr.parameter}:{sr.target_reached}",
-                                        f"🌐 <b>SSRF Found!</b>\nURL: <code>{url}</code>\n"
-                                        f"Param: <code>{sr.parameter}</code>\nTarget: {sr.target_reached}\n"
-                                        f"{'Cloud: ' + sr.cloud_provider if sr.cloud_provider else ''}",
+                                        f"━━━━━━━━━━━━━━━━━━━━\n"
+                                        f"🌐 <b>SSRF — Server-Side Request Forgery</b>\n\n"
+                                        f"<b>Target:</b>  <code>{url[:100]}</code>\n"
+                                        f"<b>Param:</b>   <code>{sr.parameter}</code>\n"
+                                        f"<b>Reached:</b> <code>{sr.target_reached}</code>"
+                                        f"{_cloud}\n"
+                                        f"━━━━━━━━━━━━━━━━━━━━",
                                     )
                         except Exception as e:
                             logger.debug(f"SSRF scan error: {e}")
@@ -4158,8 +4190,13 @@ class MadyDorkerPipeline:
                                 for cr in cors_results:
                                     await self._report_dedup(
                                         url, "cors", cr.cors_type,
-                                        f"🔓 <b>CORS Misconfig!</b>\nURL: <code>{url}</code>\n"
-                                        f"Type: {cr.cors_type}\nACAO: {cr.acao_header} | Creds: {cr.acac_header}",
+                                        f"━━━━━━━━━━━━━━━━━━━━\n"
+                                        f"🔓 <b>CORS Misconfiguration</b>\n\n"
+                                        f"<b>Target:</b> <code>{url[:100]}</code>\n"
+                                        f"<b>Type:</b>   {cr.cors_type}\n"
+                                        f"<b>Origin:</b> {cr.acao_header}\n"
+                                        f"<b>Creds:</b>  {cr.acac_header}\n"
+                                        f"━━━━━━━━━━━━━━━━━━━━",
                                     )
                         except Exception as e:
                             logger.debug(f"CORS scan error: {e}")
@@ -4177,8 +4214,12 @@ class MadyDorkerPipeline:
                                 for rr in redir_results:
                                     await self._report_dedup(
                                         url, "redirect", rr.parameter,
-                                        f"↪️ <b>Open Redirect!</b>\nURL: <code>{url}</code>\n"
-                                        f"Param: <code>{rr.parameter}</code>\nRedirects to: {rr.final_url}",
+                                        f"━━━━━━━━━━━━━━━━━━━━\n"
+                                        f"↪️ <b>Open Redirect</b>\n\n"
+                                        f"<b>Target:</b>    <code>{url[:100]}</code>\n"
+                                        f"<b>Param:</b>     <code>{rr.parameter}</code>\n"
+                                        f"<b>Leads to:</b>  <code>{rr.final_url[:100]}</code>\n"
+                                        f"━━━━━━━━━━━━━━━━━━━━",
                                     )
                         except Exception as e:
                             logger.debug(f"Redirect scan error: {e}")
@@ -4196,8 +4237,12 @@ class MadyDorkerPipeline:
                                 for cr in crlf_results:
                                     await self._report_dedup(
                                         url, "crlf", f"{cr.parameter}:{cr.injected_header}",
-                                        f"💉 <b>CRLF Injection!</b>\nURL: <code>{url}</code>\n"
-                                        f"Param: <code>{cr.parameter}</code>\nInjected: {cr.injected_header}",
+                                        f"━━━━━━━━━━━━━━━━━━━━\n"
+                                        f"💉 <b>CRLF — Header Injection</b>\n\n"
+                                        f"<b>Target:</b>   <code>{url[:100]}</code>\n"
+                                        f"<b>Param:</b>    <code>{cr.parameter}</code>\n"
+                                        f"<b>Injected:</b> <code>{cr.injected_header}</code>\n"
+                                        f"━━━━━━━━━━━━━━━━━━━━",
                                     )
                         except Exception as e:
                             logger.debug(f"CRLF scan error: {e}")
@@ -4215,12 +4260,18 @@ class MadyDorkerPipeline:
                                     for r in xxe_results
                                 ]
                                 for xr in xxe_results:
+                                    _conf_bar = '█' * int(xr.confidence * 5) + '░' * (5 - int(xr.confidence * 5))
+                                    _data_line = f"\n<b>Leaked:</b>  <code>{xr.exfiltrated[:100]}</code>" if xr.exfiltrated else ""
                                     await self._report_dedup(
                                         url, "xxe", f"{xr.technique}:{xr.injection_point}",
-                                        f"\U0001f4c4 <b>XXE Injection!</b>\nURL: <code>{url}</code>\n"
-                                        f"Technique: {xr.technique}\nPoint: {xr.injection_point}\n"
-                                        f"Confidence: {xr.confidence:.0%}"
-                                        + (f"\nData: <code>{xr.exfiltrated[:100]}</code>" if xr.exfiltrated else ""),
+                                        f"━━━━━━━━━━━━━━━━━━━━\n"
+                                        f"\U0001f4c4 <b>XXE — XML External Entity</b>\n\n"
+                                        f"<b>Target:</b>    <code>{url[:100]}</code>\n"
+                                        f"<b>Technique:</b> {xr.technique}\n"
+                                        f"<b>Point:</b>     {xr.injection_point}"
+                                        f"{_data_line}\n\n"
+                                        f"{_conf_bar} {xr.confidence:.0%} confidence\n"
+                                        f"━━━━━━━━━━━━━━━━━━━━",
                                     )
                         except Exception as e:
                             logger.debug(f"XXE scan error: {e}")
@@ -4236,11 +4287,16 @@ class MadyDorkerPipeline:
                                     for r in jwt_results
                                 ]
                                 for jr in jwt_results:
+                                    _conf_bar = '█' * int(jr.confidence * 5) + '░' * (5 - int(jr.confidence * 5))
                                     await self._report_dedup(
                                         url, "jwt", jr.technique,
-                                        f"\U0001f511 <b>JWT Vulnerability!</b>\nURL: <code>{url}</code>\n"
-                                        f"Technique: {jr.technique}\nConfidence: {jr.confidence:.0%}\n"
-                                        f"Details: {jr.details[:200]}",
+                                        f"━━━━━━━━━━━━━━━━━━━━\n"
+                                        f"\U0001f511 <b>JWT — Token Vulnerability</b>\n\n"
+                                        f"<b>Target:</b>    <code>{url[:100]}</code>\n"
+                                        f"<b>Technique:</b> {jr.technique}\n"
+                                        f"<b>Details:</b>   {jr.details[:150]}\n\n"
+                                        f"{_conf_bar} {jr.confidence:.0%} confidence\n"
+                                        f"━━━━━━━━━━━━━━━━━━━━",
                                     )
                         except Exception as e:
                             logger.debug(f"JWT scan error: {e}")
@@ -4258,11 +4314,17 @@ class MadyDorkerPipeline:
                                 ]
                                 for gr in gql_results:
                                     sens = ", ".join(gr.sensitive_types[:5]) if gr.sensitive_types else "none"
+                                    _conf_bar = '█' * int(gr.confidence * 5) + '░' * (5 - int(gr.confidence * 5))
                                     await self._report_dedup(
                                         url, "graphql", gr.technique,
-                                        f"\U0001f52e <b>GraphQL Vulnerability!</b>\nURL: <code>{gr.url}</code>\n"
-                                        f"Technique: {gr.technique}\nConfidence: {gr.confidence:.0%}\n"
-                                        f"Sensitive types: {sens}\nDetails: {gr.details[:200]}",
+                                        f"━━━━━━━━━━━━━━━━━━━━\n"
+                                        f"\U0001f52e <b>GraphQL Vulnerability</b>\n\n"
+                                        f"<b>Target:</b>    <code>{gr.url[:100]}</code>\n"
+                                        f"<b>Technique:</b> {gr.technique}\n"
+                                        f"<b>Sensitive:</b> {sens}\n"
+                                        f"<b>Details:</b>   {gr.details[:150]}\n\n"
+                                        f"{_conf_bar} {gr.confidence:.0%} confidence\n"
+                                        f"━━━━━━━━━━━━━━━━━━━━",
                                     )
                         except Exception as e:
                             logger.debug(f"GraphQL scan error: {e}")
@@ -4278,11 +4340,16 @@ class MadyDorkerPipeline:
                                     for r in deser_results
                                 ]
                                 for dr in deser_results:
+                                    _conf_bar = '█' * int(dr.confidence * 5) + '░' * (5 - int(dr.confidence * 5))
                                     await self._report_dedup(
                                         url, "deser", dr.technique,
-                                        f"\U0001f4a3 <b>Deserialization Vuln!</b>\nURL: <code>{dr.url}</code>\n"
-                                        f"Technique: {dr.technique}\nPayload: {dr.payload_used}\n"
-                                        f"Confidence: {dr.confidence:.0%}",
+                                        f"━━━━━━━━━━━━━━━━━━━━\n"
+                                        f"\U0001f4a3 <b>Deserialization — RCE Risk</b>\n\n"
+                                        f"<b>Target:</b>    <code>{dr.url[:100]}</code>\n"
+                                        f"<b>Technique:</b> {dr.technique}\n"
+                                        f"<b>Payload:</b>   <code>{dr.payload_used[:80]}</code>\n\n"
+                                        f"{_conf_bar} {dr.confidence:.0%} confidence\n"
+                                        f"━━━━━━━━━━━━━━━━━━━━",
                                     )
                         except Exception as e:
                             logger.debug(f"Deser scan error: {e}")
@@ -4298,11 +4365,16 @@ class MadyDorkerPipeline:
                                     for r in proto_results
                                 ]
                                 for pr in proto_results:
+                                    _conf_bar = '█' * int(pr.confidence * 5) + '░' * (5 - int(pr.confidence * 5))
                                     await self._report_dedup(
                                         url, "prototype", pr.technique,
-                                        f"\u2622\ufe0f <b>Prototype Pollution!</b>\nURL: <code>{pr.url}</code>\n"
-                                        f"Technique: {pr.technique}\nVector: {pr.vector}\n"
-                                        f"Confidence: {pr.confidence:.0%}",
+                                        f"━━━━━━━━━━━━━━━━━━━━\n"
+                                        f"\u2622\ufe0f <b>Prototype Pollution</b>\n\n"
+                                        f"<b>Target:</b>    <code>{pr.url[:100]}</code>\n"
+                                        f"<b>Technique:</b> {pr.technique}\n"
+                                        f"<b>Vector:</b>    {pr.vector}\n\n"
+                                        f"{_conf_bar} {pr.confidence:.0%} confidence\n"
+                                        f"━━━━━━━━━━━━━━━━━━━━",
                                     )
                         except Exception as e:
                             logger.debug(f"Prototype scan error: {e}")
@@ -4318,11 +4390,16 @@ class MadyDorkerPipeline:
                                     for r in smuggle_results
                                 ]
                                 for sr in smuggle_results:
+                                    _conf_bar = '█' * int(sr.confidence * 5) + '░' * (5 - int(sr.confidence * 5))
                                     await self._report_dedup(
                                         url, "smuggling", sr.technique,
-                                        f"\U0001f6a8 <b>Request Smuggling!</b>\nURL: <code>{sr.url}</code>\n"
-                                        f"Technique: {sr.technique}\nServer: {sr.server_info}\n"
-                                        f"Confidence: {sr.confidence:.0%}",
+                                        f"━━━━━━━━━━━━━━━━━━━━\n"
+                                        f"\U0001f6a8 <b>HTTP Request Smuggling</b>\n\n"
+                                        f"<b>Target:</b>    <code>{sr.url[:100]}</code>\n"
+                                        f"<b>Technique:</b> {sr.technique}\n"
+                                        f"<b>Server:</b>    {sr.server_info}\n\n"
+                                        f"{_conf_bar} {sr.confidence:.0%} confidence\n"
+                                        f"━━━━━━━━━━━━━━━━━━━━",
                                     )
                         except Exception as e:
                             logger.debug(f"Smuggling scan error: {e}")
@@ -4523,26 +4600,103 @@ class MadyDorkerPipeline:
         return result
 
     def _build_url_report_card(self, url: str, result: Dict) -> str:
-        """Build a compact report card for a scanned URL (auto-dork mode)."""
+        """Build a clean, structured report card for a scanned URL."""
         from urllib.parse import urlparse as _up
 
         domain = _up(url).netloc
-        lines = [f"━━━━━━━━━━━━━━━━━━━━"]
+        lines = ["━━━━━━━━━━━━━━━━━━━━"]
         lines.append(f"🎯 <b>Scan Complete</b>")
         lines.append(f"🌐 <code>{domain}</code>")
+        lines.append("")
 
-        # WAF
+        # WAF / Tech Stack
         waf = result.get("waf")
         if waf and isinstance(waf, dict):
             parts = []
             if waf.get("name"):
-                parts.append(f"WAF:{waf['name']}")
+                parts.append(f"WAF: {waf['name']}")
             if waf.get("cdn"):
-                parts.append(f"CDN:{waf['cdn']}")
+                parts.append(f"CDN: {waf['cdn']}")
             if waf.get("cms"):
-                parts.append(f"CMS:{waf['cms']}")
+                parts.append(f"CMS: {waf['cms']}")
             if parts:
-                lines.append(f"🛡 {' | '.join(parts)}")
+                lines.append(f"🛡 <b>Tech:</b> {' · '.join(parts)}")
+
+        # === HIGH-VALUE FINDINGS (top section) ===
+
+        # SQLi — most important
+        sqli = result.get("sqli", [])
+        if sqli:
+            lines.append("")
+            lines.append(f"💉 <b>SQLi Injection ({len(sqli)})</b>")
+            for s in sqli:
+                lines.append(
+                    f"   ├ <code>{s.get('param', '?')}</code> → {s.get('technique', '?')} ({s.get('dbms', '?')})"
+                )
+
+        # Dumps
+        dumps = result.get("dumps", [])
+        if dumps:
+            lines.append("")
+            lines.append(f"📦 <b>Database Dumps ({len(dumps)})</b>")
+            for d in dumps:
+                lines.append(
+                    f"   ├ <b>{d.get('database', '?')}</b>: {d.get('tables', 0)} tables, {d.get('total_rows', 0)} rows"
+                )
+                if d.get("cards", 0):
+                    lines.append(f"   │  💳 <b>{d['cards']} cards found!</b>")
+                if d.get("credentials", 0):
+                    lines.append(f"   │  🔐 {d['credentials']} credentials")
+
+        # Secrets & Keys
+        secrets = result.get("secrets", [])
+        if secrets:
+            gw = [s for s in secrets if isinstance(s, dict) and s.get("category") == "gateway"]
+            other = [s for s in secrets if isinstance(s, dict) and s.get("category") != "gateway"]
+            lines.append("")
+            if gw:
+                lines.append(f"🔑 <b>{len(gw)} Payment Gateway Keys</b>")
+            if other:
+                lines.append(f"🔐 <b>{len(other)} Secrets/Credentials</b>")
+
+        # === VULNERABILITIES ===
+        vuln_lines = []
+        for vkey, vlabel, vicon in [
+            ("xss", "XSS", "🎯"),
+            ("ssti", "SSTI", "🔥"),
+            ("nosql", "NoSQL", "🍃"),
+            ("lfi", "LFI", "📂"),
+            ("ssrf", "SSRF", "🌐"),
+            ("cors", "CORS", "🔓"),
+            ("redirects", "Redirect", "↪️"),
+            ("crlf", "CRLF", "💉"),
+            ("xxe", "XXE", "📄"),
+            ("jwt", "JWT", "🔑"),
+            ("smuggling", "Smuggling", "🚨"),
+            ("graphql", "GraphQL", "🔮"),
+            ("deser", "Deser", "💣"),
+            ("prototype", "Prototype", "☢️"),
+        ]:
+            count = len(result.get(vkey, []))
+            if count:
+                vuln_lines.append(f"   {vicon} {count}× {vlabel}")
+        if vuln_lines:
+            lines.append("")
+            lines.append(f"⚠️ <b>Vulnerabilities ({len(vuln_lines)} types)</b>")
+            lines.extend(vuln_lines)
+
+        # === RECON DATA ===
+        recon_parts = []
+
+        # Ports
+        ports = result.get("ports", [])
+        if ports:
+            high = [p for p in ports if isinstance(p, dict) and p.get("risk") == "high"]
+            port_nums = [str(p.get("port", "?")) for p in ports[:6]]
+            p_text = f"🔌 {len(ports)} ports ({', '.join(port_nums)})"
+            if high:
+                p_text += f" — 🔴 {len(high)} high-risk"
+            recon_parts.append(p_text)
 
         # Cookies
         cookies = result.get("cookies", {})
@@ -4550,14 +4704,7 @@ class MadyDorkerPipeline:
         b3 = cookies.get("b3", {})
         if regular or b3:
             tags = []
-            sess_patterns = [
-                "sessid",
-                "session",
-                "phpsessid",
-                "jsessionid",
-                "asp.net",
-                "connect.sid",
-            ]
+            sess_patterns = ["sessid", "session", "phpsessid", "jsessionid", "asp.net", "connect.sid"]
             auth_patterns = ["token", "auth", "jwt", "csrf", "xsrf", "login"]
             for name in regular:
                 nl = name.lower()
@@ -4565,95 +4712,30 @@ class MadyDorkerPipeline:
                     tags.append(f"🔐{name}")
                 elif any(p in nl for p in auth_patterns):
                     tags.append(f"🔑{name}")
-            cookie_line = f"🍪 {len(regular)} cookies"
+            c_text = f"🍪 {len(regular)} cookies"
             if tags:
-                cookie_line += f" ({', '.join(tags[:4])})"
+                c_text += f" ({', '.join(tags[:3])})"
             if b3:
-                cookie_line += f" | 🔵 {len(b3)} B3"
-            lines.append(cookie_line)
+                c_text += f" · 🔵 {len(b3)} B3"
+            recon_parts.append(c_text)
 
-        # SQLi
-        sqli = result.get("sqli", [])
-        if sqli:
-            for s in sqli:
-                lines.append(
-                    f"💉 <b>SQLi</b> [{s.get('technique', '?')}] param=<code>{s.get('param', '?')}</code> DBMS:{s.get('dbms', '?')}"
-                )
-
-        # Dumps
-        dumps = result.get("dumps", [])
-        if dumps:
-            for d in dumps:
-                lines.append(
-                    f"📦 <b>Dump</b> {d.get('database', '?')} — {d.get('tables', 0)} tables, {d.get('total_rows', 0)} rows"
-                )
-                if d.get("cards", 0):
-                    lines.append(f"   💳 Cards: {d['cards']}")
-                if d.get("credentials", 0):
-                    lines.append(f"   🔐 Creds: {d['credentials']}")
-
-        # Secrets
-        secrets = result.get("secrets", [])
-        if secrets:
-            gw = [
-                s
-                for s in secrets
-                if isinstance(s, dict) and s.get("category") == "gateway"
-            ]
-            other = [
-                s
-                for s in secrets
-                if isinstance(s, dict) and s.get("category") != "gateway"
-            ]
-            if gw:
-                lines.append(f"🔑 {len(gw)} gateway keys")
-            if other:
-                lines.append(f"🔐 {len(other)} secrets")
-
-        # Vulns
-        vuln_items = []
-        for vkey, vlabel in [
-            ("xss", "XSS"),
-            ("ssti", "SSTI"),
-            ("nosql", "NoSQL"),
-            ("lfi", "LFI"),
-            ("ssrf", "SSRF"),
-            ("cors", "CORS"),
-            ("redirects", "Redir"),
-            ("crlf", "CRLF"),
-        ]:
-            if result.get(vkey):
-                vuln_items.append(f"{len(result[vkey])}{vlabel}")
-        if vuln_items:
-            lines.append(f"⚠️ Vulns: {' | '.join(vuln_items)}")
-
-        # Ports
-        ports = result.get("ports", [])
-        if ports:
-            high = [p for p in ports if isinstance(p, dict) and p.get("risk") == "high"]
-            port_nums = [str(p.get("port", "?")) for p in ports[:8]]
-            p_line = f"🔌 {len(ports)} ports ({', '.join(port_nums)})"
-            if high:
-                p_line += f" — 🔴{len(high)} high-risk"
-            lines.append(p_line)
-
-        # Subdomains / dir fuzz
+        # Subdomains / Dir fuzz / JS
         subs = result.get("subdomains", [])
         dirs = result.get("dir_fuzz", [])
-        if subs or dirs:
-            extras = []
-            if subs:
-                extras.append(f"{len(subs)} subs")
-            if dirs:
-                extras.append(f"{len(dirs)} dirs")
-            lines.append(f"🗺️ {' | '.join(extras)}")
-
-        # JS analysis
+        if subs:
+            recon_parts.append(f"🗺️ {len(subs)} subdomains")
+        if dirs:
+            recon_parts.append(f"📁 {len(dirs)} directories")
         js = result.get("js_analysis")
         if js and isinstance(js, dict) and js.get("api_endpoints"):
-            lines.append(f"🔬 JS: {len(js['api_endpoints'])} API endpoints")
+            recon_parts.append(f"🔬 {len(js['api_endpoints'])} JS API endpoints")
 
-        lines.append(f"━━━━━━━━━━━━━━━━━━━━")
+        if recon_parts:
+            lines.append("")
+            for rp in recon_parts:
+                lines.append(rp)
+
+        lines.append("━━━━━━━━━━━━━━━━━━━━")
         return "\n".join(lines)
 
     async def _process_url_safe(
@@ -5078,8 +5160,10 @@ class MadyDorkerPipeline:
         )
         await self._send_progress(
             f"🔄 <b>Cycle {self.cycle_count}</b> — {len(cycle_dorks)}/{len(dorks)} dorks\n"
-            f"⏱ Max {_cycle_max_time}s | 🔗 Max {_cycle_max_urls or '∞'} URLs\n"
-            f"Concurrent: {self.config.concurrent_url_limit}"
+            f"\n"
+            f"⏱ Time limit:  {_cycle_max_time}s\n"
+            f"🔗 URL cap:     {_cycle_max_urls or '∞'}\n"
+            f"⚡ Workers:     {self.config.concurrent_url_limit}"
         )
 
         cycle_urls_found = 0
@@ -5178,9 +5262,10 @@ class MadyDorkerPipeline:
             if (first_idx + 1) % 50 == 0 or (batch_start == 0):
                 _elapsed_min = (asyncio.get_event_loop().time() - cycle_start_time) / 60
                 await self._send_progress(
-                    f"⏳ Dork <b>{first_idx + 1}/{len(cycle_dorks)}</b> | "
-                    f"URLs: {cycle_urls_processed}/{_cycle_max_urls or '∞'} | "
-                    f"Hits: {len(cycle_findings)} | ⏱ {_elapsed_min:.0f}m"
+                    f"⏳ Dork <b>{first_idx + 1}/{len(cycle_dorks)}</b>\n"
+                    f"🌐 URLs scanned: {cycle_urls_processed}/{_cycle_max_urls or '∞'}\n"
+                    f"🎯 Findings: {len(cycle_findings)}\n"
+                    f"⏱ Elapsed: {_elapsed_min:.0f}m"
                 )
                 await asyncio.sleep(0)
 
@@ -5545,12 +5630,19 @@ class MadyDorkerPipeline:
                 )
 
         summary = (
-            f"✅ <b>Cycle {self.cycle_count} Complete</b> ({cycle_elapsed / 60:.1f}m)\n"
-            f"Dorks: {len(cycle_dorks)}/{len(dorks)} | URLs processed: {cycle_urls_processed} ({_urls_per_min:.1f}/min) | Hits: {len(cycle_findings)}\n"
-            f"Total scanned: {self.urls_scanned} | Gateways: {len(self.found_gateways)} | "
-            f"SQLi: {len(self.vulnerable_urls)} | Cards: {len(self.found_cards)}\n"
-            f"🍪 Cookies: {cookie_count} | 🔵 B3: {b3_count}"
-            f"{_dork_scorer_line}"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"✅ <b>Cycle {self.cycle_count} Complete</b> ({cycle_elapsed / 60:.1f}m)\n\n"
+            f"<b>Dorks:</b>     {len(cycle_dorks)}/{len(dorks)}\n"
+            f"<b>URLs:</b>      {cycle_urls_processed} ({_urls_per_min:.1f}/min)\n"
+            f"<b>Findings:</b>  {len(cycle_findings)}\n\n"
+            f"<b>Totals (all cycles):</b>\n"
+            f"  🌐 Scanned: {self.urls_scanned}\n"
+            f"  🔑 Gateways: {len(self.found_gateways)}\n"
+            f"  💉 SQLi: {len(self.vulnerable_urls)}\n"
+            f"  💳 Cards: {len(self.found_cards)}\n"
+            f"  🍪 Cookies: {cookie_count}  |  🔵 B3: {b3_count}"
+            f"{_dork_scorer_line}\n"
+            f"━━━━━━━━━━━━━━━━━━━━"
         )
         # Append error summary if any errors occurred
         err_summary = self._get_error_summary()
@@ -5723,8 +5815,11 @@ class MadyDorkerPipeline:
                                     self.db.mark_payment_site_scanned(s['domain'], sqli_found=found_sqli)
                                 if batch_findings:
                                     await self._send_progress(
-                                        f"🎯💰 Payment scan: {len(batch_findings)} findings "
-                                        f"from {len(pay_urls)} payment sites!"
+                                        f"━━━━━━━━━━━━━━━━━━━━\n"
+                                        f"🎯💰 <b>Payment Site Scan</b>\n\n"
+                                        f"<b>Scanned:</b>  {len(pay_urls)} payment sites\n"
+                                        f"<b>Vulns found:</b> {len(batch_findings)}\n"
+                                        f"━━━━━━━━━━━━━━━━━━━━"
                                     )
                     except Exception as e:
                         logger.debug(f"Payment site injection error: {e}")

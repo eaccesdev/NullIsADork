@@ -748,13 +748,13 @@ class TelegramReporter:
         )
         
         text = (
-            f"🔓 <b>SQLi VULNERABLE</b> 🔓\n"
-            f"{_sev_emoji} <b>Severity:</b> {_sev_label} ({_sev_score}/10)\n"
-            f"\n"
-            f"<b>URL:</b> <code>{html.escape(url)}</code>\n"
-            f"<b>Parameter:</b> <code>{html.escape(param)}</code>\n"
-            f"<b>DBMS:</b> {html.escape(dbms)}\n"
-            f"<b>Type:</b> {html.escape(injection_type)}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"💉 <b>SQLi — SQL Injection Found</b>\n"
+            f"{_sev_emoji} Severity: {_sev_label} ({_sev_score}/10)\n\n"
+            f"<b>Target:</b> <code>{html.escape(url[:120])}</code>\n"
+            f"<b>Param:</b>  <code>{html.escape(param)}</code>\n"
+            f"<b>DBMS:</b>   {html.escape(dbms)}\n"
+            f"<b>Type:</b>   {html.escape(injection_type)}\n"
         )
         
         if details:
@@ -780,7 +780,8 @@ class TelegramReporter:
         
         text += (
             f"\n<b>Time:</b> {datetime.now().strftime('%H:%M:%S')}\n"
-            f"#sqli #{dbms} #{injection_type} #{self.stats.sqli_vulns_found}"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"#sqli #{dbms} #{injection_type}"
         )
         
         # Build port access inline buttons
@@ -852,15 +853,15 @@ class TelegramReporter:
         )
         
         text = (
-            f"📦 <b>DATA DUMP COMPLETE</b> 📦\n"
-            f"{_sev_emoji} <b>Severity:</b> {_sev_label} ({_sev_score}/10)\n"
-            f"\n"
-            f"<b>Source:</b> <code>{html.escape(url)}</code>\n"
-            f"<b>DBMS:</b> {html.escape(dbms)}\n"
-            f"<b>Database:</b> <code>{html.escape(database)}</code>\n"
-            f"<b>Tables:</b> {len(tables)}\n"
-            f"<b>Total Rows:</b> {total_rows}\n"
-            f"\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"📦 <b>DATABASE DUMP COMPLETE</b>\n"
+            f"{_sev_emoji} Severity: {_sev_label} ({_sev_score}/10)\n\n"
+            f"<b>Source:</b>   <code>{html.escape(url[:120])}</code>\n"
+            f"<b>DBMS:</b>     {html.escape(dbms)}\n"
+            f"<b>Database:</b> <code>{html.escape(database)}</code>\n\n"
+            f"<b>📊 Summary:</b>\n"
+            f"   Tables: {len(tables)}\n"
+            f"   Rows:   {total_rows:,}\n\n"
         )
         
         # Table summary
@@ -913,15 +914,16 @@ class TelegramReporter:
         )
         
         text = (
-            f"{icon} <b>SECRET FOUND</b> {icon}\n"
-            f"{_sev_emoji} <b>Severity:</b> {_sev_label} ({_sev_score}/10)\n"
-            f"\n"
-            f"<b>Type:</b> {html.escape(secret_name)}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"{icon} <b>SECRET FOUND</b>\n"
+            f"{_sev_emoji} Severity: {_sev_label} ({_sev_score}/10)\n\n"
+            f"<b>Type:</b>     {html.escape(secret_name)}\n"
             f"<b>Category:</b> {html.escape(category)}\n"
-            f"<b>Value:</b> <code>{html.escape(secret_value)}</code>\n"
-            f"<b>Source:</b> <code>{html.escape(url)}</code>\n"
-            f"<b>Time:</b> {datetime.now().strftime('%H:%M:%S')}\n"
-            f"\n#{secret_type} #{category} #{self.stats.secrets_found}"
+            f"<b>Value:</b>    <code>{html.escape(secret_value[:120])}</code>\n"
+            f"<b>Source:</b>   <code>{html.escape(url[:120])}</code>\n"
+            f"<b>Time:</b>     {datetime.now().strftime('%H:%M:%S')}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"#{secret_type} #{category}"
         )
         
         await self._send_message(text)
