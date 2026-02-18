@@ -1142,6 +1142,72 @@ class TelegramReporter:
         self._log_finding("dir_fuzz", url, _sev_label, _sev_score,
                           {"hits": hits, "sensitive": sensitive, "secrets": secrets_found})
 
+    async def report_deser(self, url: str, technique: str,
+                           payload: str = "", rce_confirmed: bool = False,
+                           rce_output: str = "", confidence: float = 0.0,
+                           severity: str = ""):
+        """Report insecure deserialization vulnerability."""
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="deserialization", data_found=bool(rce_output),
+            secret_key=rce_confirmed,
+        )
+
+        text = (
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"💣 <b>DESERIALIZATION VULNERABILITY</b>\n"
+            f"{_sev_emoji} Severity: {_sev_label} ({_sev_score}/10)\n\n"
+            f"<b>Technique:</b>  {html.escape(technique)}\n"
+            f"<b>Payload:</b>    <code>{html.escape(payload[:100])}</code>\n"
+            f"<b>RCE:</b>        {'✅ CONFIRMED' if rce_confirmed else '❌ Unconfirmed'}\n"
+            f"<b>Confidence:</b> {confidence:.0%}\n"
+            f"<b>URL:</b>        <code>{html.escape(url[:120])}</code>\n"
+        )
+        if rce_output:
+            text += f"<b>Output:</b>     <code>{html.escape(rce_output[:200])}</code>\n"
+        text += (
+            f"<b>Time:</b>       {datetime.now().strftime('%H:%M:%S')}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"#deser #{technique.replace(' ', '_')}"
+        )
+
+        await self._send_message(text)
+        self._log_finding("deserialization", url, _sev_label, _sev_score,
+                          {"technique": technique, "rce_confirmed": rce_confirmed})
+
+    async def report_smuggling(self, url: str, technique: str,
+                               server_info: str = "",
+                               desync_confirmed: bool = False,
+                               confidence: float = 0.0,
+                               evidence: str = "",
+                               severity: str = ""):
+        """Report HTTP request smuggling vulnerability."""
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="smuggling", data_found=desync_confirmed,
+        )
+
+        text = (
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"🚨 <b>HTTP REQUEST SMUGGLING</b>\n"
+            f"{_sev_emoji} Severity: {_sev_label} ({_sev_score}/10)\n\n"
+            f"<b>Technique:</b>  {html.escape(technique)}\n"
+            f"<b>Server:</b>     {html.escape(server_info or 'unknown')}\n"
+            f"<b>Desync:</b>     {'✅ CONFIRMED' if desync_confirmed else '⚠️ Timing-only'}\n"
+            f"<b>Confidence:</b> {confidence:.0%}\n"
+            f"<b>URL:</b>        <code>{html.escape(url[:120])}</code>\n"
+        )
+        if evidence:
+            text += f"<b>Evidence:</b>   {html.escape(evidence[:200])}\n"
+        text += (
+            f"<b>Time:</b>       {datetime.now().strftime('%H:%M:%S')}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"#smuggling #{technique.replace(' ', '_')}"
+        )
+
+        await self._send_message(text)
+        self._log_finding("smuggling", url, _sev_label, _sev_score,
+                          {"technique": technique, "desync_confirmed": desync_confirmed,
+                           "server": server_info})
+
     async def report_status(self, extra_info: Dict = None):
         """Send periodic status update.
         

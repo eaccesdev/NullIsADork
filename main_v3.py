@@ -4352,12 +4352,17 @@ class MadyDorkerPipeline:
                                 result["xxe"] = [
                                     {"technique": r.technique, "injection_point": r.injection_point,
                                      "exfiltrated": r.exfiltrated[:200] if r.exfiltrated else "",
-                                     "confidence": r.confidence}
+                                     "confidence": r.confidence,
+                                     "files_read": r.files_read[:10],
+                                     "secrets_found": len(r.secrets_found),
+                                     "severity": r.severity}
                                     for r in xxe_results
                                 ]
                                 for xr in xxe_results:
                                     _conf_bar = '█' * int(xr.confidence * 5) + '░' * (5 - int(xr.confidence * 5))
                                     _data_line = f"\n<b>Leaked:</b>  <code>{xr.exfiltrated[:100]}</code>" if xr.exfiltrated else ""
+                                    _files_line = f"\n<b>Files:</b>   {', '.join(xr.files_read[:5])}" if xr.files_read else ""
+                                    _secrets_line = f"\n<b>Secrets:</b> {len(xr.secrets_found)} extracted" if xr.secrets_found else ""
                                     await self._report_dedup(
                                         url, "xxe", f"{xr.technique}:{xr.injection_point}",
                                         f"━━━━━━━━━━━━━━━━━━━━\n"
@@ -4365,10 +4370,22 @@ class MadyDorkerPipeline:
                                         f"<b>Target:</b>    <code>{url[:100]}</code>\n"
                                         f"<b>Technique:</b> {xr.technique}\n"
                                         f"<b>Point:</b>     {xr.injection_point}"
-                                        f"{_data_line}\n\n"
+                                        f"{_data_line}{_files_line}{_secrets_line}\n\n"
                                         f"{_conf_bar} {xr.confidence:.0%} confidence\n"
                                         f"━━━━━━━━━━━━━━━━━━━━",
                                     )
+                                    # v7.5: Wire dedicated reporter method
+                                    if xr.vulnerable and self.reporter:
+                                        try:
+                                            await self.reporter.report_xxe(
+                                                url=url, param=xr.injection_point,
+                                                xxe_type=xr.technique,
+                                                payload=xr.payload_used,
+                                                data_extracted=xr.exfiltrated[:200],
+                                                confidence=xr.confidence,
+                                            )
+                                        except Exception:
+                                            pass
                         except Exception as e:
                             logger.debug(f"XXE scan error: {e}")
 
@@ -4434,21 +4451,40 @@ class MadyDorkerPipeline:
                             deser_results = await self.deser_scanner.scan(url, session)
                             if deser_results:
                                 result["deser"] = [
-                                    {"technique": r.technique, "payload_used": r.payload_used, "confidence": r.confidence}
+                                    {"technique": r.technique, "payload_used": r.payload_used,
+                                     "confidence": r.confidence,
+                                     "rce_confirmed": r.rce_confirmed,
+                                     "severity": r.severity}
                                     for r in deser_results
                                 ]
                                 for dr in deser_results:
                                     _conf_bar = '█' * int(dr.confidence * 5) + '░' * (5 - int(dr.confidence * 5))
+                                    _rce_line = "\n<b>RCE:</b>       ✅ CONFIRMED" if dr.rce_confirmed else ""
+                                    _out_line = f"\n<b>Output:</b>    <code>{dr.rce_output[:80]}</code>" if dr.rce_output else ""
                                     await self._report_dedup(
                                         url, "deser", dr.technique,
                                         f"━━━━━━━━━━━━━━━━━━━━\n"
                                         f"\U0001f4a3 <b>Deserialization — RCE Risk</b>\n\n"
                                         f"<b>Target:</b>    <code>{dr.url[:100]}</code>\n"
                                         f"<b>Technique:</b> {dr.technique}\n"
-                                        f"<b>Payload:</b>   <code>{dr.payload_used[:80]}</code>\n\n"
+                                        f"<b>Payload:</b>   <code>{dr.payload_used[:80]}</code>"
+                                        f"{_rce_line}{_out_line}\n\n"
                                         f"{_conf_bar} {dr.confidence:.0%} confidence\n"
                                         f"━━━━━━━━━━━━━━━━━━━━",
                                     )
+                                    # v7.5: Wire dedicated reporter method
+                                    if self.reporter:
+                                        try:
+                                            await self.reporter.report_deser(
+                                                url=url, technique=dr.technique,
+                                                payload=dr.payload_used,
+                                                rce_confirmed=dr.rce_confirmed,
+                                                rce_output=dr.rce_output,
+                                                confidence=dr.confidence,
+                                                severity=dr.severity,
+                                            )
+                                        except Exception:
+                                            pass
                         except Exception as e:
                             logger.debug(f"Deser scan error: {e}")
 
@@ -4488,21 +4524,39 @@ class MadyDorkerPipeline:
                             smuggle_results = await self.smuggling_scanner.scan(url, session)
                             if smuggle_results:
                                 result["smuggling"] = [
-                                    {"technique": r.technique, "server_info": r.server_info, "confidence": r.confidence}
+                                    {"technique": r.technique, "server_info": r.server_info,
+                                     "confidence": r.confidence,
+                                     "desync_confirmed": r.desync_confirmed,
+                                     "severity": r.severity}
                                     for r in smuggle_results
                                 ]
                                 for sr in smuggle_results:
                                     _conf_bar = '█' * int(sr.confidence * 5) + '░' * (5 - int(sr.confidence * 5))
+                                    _desync_line = "\n<b>Desync:</b>   ✅ CONFIRMED" if sr.desync_confirmed else ""
                                     await self._report_dedup(
                                         url, "smuggling", sr.technique,
                                         f"━━━━━━━━━━━━━━━━━━━━\n"
                                         f"\U0001f6a8 <b>HTTP Request Smuggling</b>\n\n"
                                         f"<b>Target:</b>    <code>{sr.url[:100]}</code>\n"
                                         f"<b>Technique:</b> {sr.technique}\n"
-                                        f"<b>Server:</b>    {sr.server_info}\n\n"
+                                        f"<b>Server:</b>    {sr.server_info}"
+                                        f"{_desync_line}\n\n"
                                         f"{_conf_bar} {sr.confidence:.0%} confidence\n"
                                         f"━━━━━━━━━━━━━━━━━━━━",
                                     )
+                                    # v7.5: Wire dedicated reporter method
+                                    if self.reporter:
+                                        try:
+                                            await self.reporter.report_smuggling(
+                                                url=url, technique=sr.technique,
+                                                server_info=sr.server_info,
+                                                desync_confirmed=sr.desync_confirmed,
+                                                confidence=sr.confidence,
+                                                evidence=sr.evidence[:200],
+                                                severity=sr.severity,
+                                            )
+                                        except Exception:
+                                            pass
                         except Exception as e:
                             logger.debug(f"Smuggling scan error: {e}")
 
