@@ -1208,6 +1208,111 @@ class TelegramReporter:
                           {"technique": technique, "desync_confirmed": desync_confirmed,
                            "server": server_info})
 
+    async def report_nosql(self, url: str, parameter: str, nosql_type: str,
+                           dbms: str = "", payload: str = "",
+                           data_leaked: str = "", evidence: str = "",
+                           confidence: float = 0.0, severity: str = ""):
+        """Report NoSQL injection vulnerability."""
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="nosql", data_found=bool(data_leaked),
+        )
+
+        text = (
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"🍃 <b>NOSQL INJECTION</b>\n"
+            f"{_sev_emoji} Severity: {_sev_label} ({_sev_score}/10)\n\n"
+            f"<b>Parameter:</b>  {html.escape(parameter)}\n"
+            f"<b>Type:</b>       {html.escape(nosql_type)}\n"
+            f"<b>DBMS:</b>       {html.escape(dbms or 'unknown')}\n"
+            f"<b>Confidence:</b> {confidence:.0%}\n"
+            f"<b>URL:</b>        <code>{html.escape(url[:120])}</code>\n"
+        )
+        if payload:
+            text += f"<b>Payload:</b>    <code>{html.escape(payload[:100])}</code>\n"
+        if data_leaked:
+            text += f"<b>Data:</b>       <code>{html.escape(data_leaked[:200])}</code>\n"
+        if evidence:
+            text += f"<b>Evidence:</b>   {html.escape(evidence[:200])}\n"
+        text += (
+            f"<b>Time:</b>       {datetime.now().strftime('%H:%M:%S')}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"#nosql #{dbms.replace(' ', '_') if dbms else 'unknown'}"
+        )
+
+        await self._send_message(text)
+        self._log_finding("nosql", url, _sev_label, _sev_score,
+                          {"parameter": parameter, "nosql_type": nosql_type,
+                           "dbms": dbms, "data_leaked": bool(data_leaked)})
+
+    async def report_prototype(self, url: str, technique: str,
+                               vector: str = "", rce_confirmed: bool = False,
+                               rce_output: str = "",
+                               privesc_confirmed: bool = False,
+                               confidence: float = 0.0, severity: str = ""):
+        """Report prototype pollution vulnerability."""
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="prototype", data_found=rce_confirmed or privesc_confirmed,
+            secret_key=rce_confirmed,
+        )
+
+        text = (
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"☢️ <b>PROTOTYPE POLLUTION</b>\n"
+            f"{_sev_emoji} Severity: {_sev_label} ({_sev_score}/10)\n\n"
+            f"<b>Technique:</b>  {html.escape(technique)}\n"
+            f"<b>Vector:</b>     {html.escape(vector[:150])}\n"
+            f"<b>RCE:</b>        {'✅ CONFIRMED' if rce_confirmed else '❌ Unconfirmed'}\n"
+            f"<b>Privesc:</b>    {'✅ CONFIRMED' if privesc_confirmed else '❌ Unconfirmed'}\n"
+            f"<b>Confidence:</b> {confidence:.0%}\n"
+            f"<b>URL:</b>        <code>{html.escape(url[:120])}</code>\n"
+        )
+        if rce_output:
+            text += f"<b>Output:</b>     <code>{html.escape(rce_output[:200])}</code>\n"
+        text += (
+            f"<b>Time:</b>       {datetime.now().strftime('%H:%M:%S')}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"#prototype_pollution #{technique.replace(' ', '_')[:30]}"
+        )
+
+        await self._send_message(text)
+        self._log_finding("prototype_pollution", url, _sev_label, _sev_score,
+                          {"technique": technique, "rce_confirmed": rce_confirmed,
+                           "privesc_confirmed": privesc_confirmed})
+
+    async def report_jwt(self, url: str, technique: str,
+                         forged_verified: bool = False,
+                         admin_escalated: bool = False,
+                         confidence: float = 0.0,
+                         details: str = "", severity: str = ""):
+        """Report JWT token vulnerability."""
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="jwt", data_found=forged_verified,
+            secret_key=admin_escalated,
+        )
+
+        text = (
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"🔑 <b>JWT TOKEN VULNERABILITY</b>\n"
+            f"{_sev_emoji} Severity: {_sev_label} ({_sev_score}/10)\n\n"
+            f"<b>Technique:</b>  {html.escape(technique)}\n"
+            f"<b>Verified:</b>   {'✅ TOKEN ACCEPTED' if forged_verified else '⚠️ Unverified'}\n"
+            f"<b>Admin:</b>      {'✅ ESCALATED' if admin_escalated else '❌ No escalation'}\n"
+            f"<b>Confidence:</b> {confidence:.0%}\n"
+            f"<b>URL:</b>        <code>{html.escape(url[:120])}</code>\n"
+        )
+        if details:
+            text += f"<b>Details:</b>   {html.escape(details[:200])}\n"
+        text += (
+            f"<b>Time:</b>       {datetime.now().strftime('%H:%M:%S')}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"#jwt #{technique.replace(' ', '_')[:30]}"
+        )
+
+        await self._send_message(text)
+        self._log_finding("jwt", url, _sev_label, _sev_score,
+                          {"technique": technique, "forged_verified": forged_verified,
+                           "admin_escalated": admin_escalated})
+
     async def report_status(self, extra_info: Dict = None):
         """Send periodic status update.
         

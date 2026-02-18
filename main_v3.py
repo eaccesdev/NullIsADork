@@ -4152,11 +4152,13 @@ class MadyDorkerPipeline:
                             if nosql_results:
                                 result["nosql"] = [
                                     {"param": r.parameter, "type": r.nosql_type, "db": r.dbms,
-                                     "auth_bypass": getattr(r, "auth_bypass", False), "confidence": r.confidence}
+                                     "auth_bypass": getattr(r, "auth_bypass", False), "confidence": r.confidence,
+                                     "data_leaked": bool(r.data_leaked), "severity": r.severity}
                                     for r in nosql_results
                                 ]
                                 for nr in nosql_results:
                                     _bypass_tag = '🔴 AUTH BYPASS' if getattr(nr, 'auth_bypass', False) else ''
+                                    _data_tag = '📦 DATA LEAKED' if nr.data_leaked else ''
                                     await self._report_dedup(
                                         url, "nosql", f"{nr.parameter}:{nr.dbms}",
                                         f"━━━━━━━━━━━━━━━━━━━━\n"
@@ -4165,9 +4167,25 @@ class MadyDorkerPipeline:
                                         f"<b>Param:</b>  <code>{nr.parameter}</code>\n"
                                         f"<b>DB:</b>     {nr.dbms}\n"
                                         f"<b>Type:</b>   {nr.nosql_type}\n"
+                                        f"<b>Severity:</b> {nr.severity}\n"
                                         + (f"\n{_bypass_tag}\n" if _bypass_tag else "")
+                                        + (f"\n{_data_tag}\n" if _data_tag else "")
                                         + f"━━━━━━━━━━━━━━━━━━━━",
                                     )
+                                    # v7.6: Wire dedicated reporter method
+                                    if nr.vulnerable and self.reporter:
+                                        try:
+                                            await self.reporter.report_nosql(
+                                                url=url, parameter=nr.parameter,
+                                                nosql_type=nr.nosql_type, dbms=nr.dbms,
+                                                payload=nr.payload_used,
+                                                data_leaked=nr.data_leaked[:200] if nr.data_leaked else "",
+                                                evidence=nr.evidence,
+                                                confidence=nr.confidence,
+                                                severity=nr.severity,
+                                            )
+                                        except Exception:
+                                            pass
                                 # NoSQL dump (auto_dumper blind extraction)
                                 if self.auto_dumper and getattr(self.config, "auto_dump_nosql", True):
                                     try:
@@ -4396,21 +4414,40 @@ class MadyDorkerPipeline:
                             jwt_results = await self.jwt_scanner.scan(url, session)
                             if jwt_results:
                                 result["jwt"] = [
-                                    {"technique": r.technique, "details": r.details, "confidence": r.confidence}
+                                    {"technique": r.technique, "details": r.details, "confidence": r.confidence,
+                                     "admin_escalated": r.admin_escalated, "forged_verified": r.forged_verified,
+                                     "severity": r.severity}
                                     for r in jwt_results
                                 ]
                                 for jr in jwt_results:
                                     _conf_bar = '█' * int(jr.confidence * 5) + '░' * (5 - int(jr.confidence * 5))
+                                    _admin_line = "\n<b>Admin:</b>     ✅ ESCALATED" if jr.admin_escalated else ""
+                                    _verified_line = "\n<b>Verified:</b>  ✅ TOKEN ACCEPTED" if jr.forged_verified else ""
                                     await self._report_dedup(
                                         url, "jwt", jr.technique,
                                         f"━━━━━━━━━━━━━━━━━━━━\n"
                                         f"\U0001f511 <b>JWT — Token Vulnerability</b>\n\n"
                                         f"<b>Target:</b>    <code>{url[:100]}</code>\n"
                                         f"<b>Technique:</b> {jr.technique}\n"
-                                        f"<b>Details:</b>   {jr.details[:150]}\n\n"
+                                        f"<b>Severity:</b>  {jr.severity}\n"
+                                        f"<b>Details:</b>   {jr.details[:150]}"
+                                        f"{_admin_line}{_verified_line}\n\n"
                                         f"{_conf_bar} {jr.confidence:.0%} confidence\n"
                                         f"━━━━━━━━━━━━━━━━━━━━",
                                     )
+                                    # v7.6: Wire dedicated reporter method
+                                    if jr.vulnerable and self.reporter:
+                                        try:
+                                            await self.reporter.report_jwt(
+                                                url=url, technique=jr.technique,
+                                                forged_verified=jr.forged_verified,
+                                                admin_escalated=jr.admin_escalated,
+                                                confidence=jr.confidence,
+                                                details=jr.details,
+                                                severity=jr.severity,
+                                            )
+                                        except Exception:
+                                            pass
                         except Exception as e:
                             logger.debug(f"JWT scan error: {e}")
 
@@ -4497,21 +4534,41 @@ class MadyDorkerPipeline:
                             proto_results = await self.prototype_scanner.scan(url, session)
                             if proto_results:
                                 result["prototype"] = [
-                                    {"technique": r.technique, "vector": r.vector, "confidence": r.confidence}
+                                    {"technique": r.technique, "vector": r.vector, "confidence": r.confidence,
+                                     "rce_confirmed": r.rce_confirmed, "privesc_confirmed": r.privesc_confirmed,
+                                     "severity": r.severity}
                                     for r in proto_results
                                 ]
                                 for pr in proto_results:
                                     _conf_bar = '█' * int(pr.confidence * 5) + '░' * (5 - int(pr.confidence * 5))
+                                    _rce_line = "\n<b>RCE:</b>       ✅ CONFIRMED" if pr.rce_confirmed else ""
+                                    _privesc_line = "\n<b>Privesc:</b>   ✅ CONFIRMED" if pr.privesc_confirmed else ""
                                     await self._report_dedup(
                                         url, "prototype", pr.technique,
                                         f"━━━━━━━━━━━━━━━━━━━━\n"
                                         f"\u2622\ufe0f <b>Prototype Pollution</b>\n\n"
                                         f"<b>Target:</b>    <code>{pr.url[:100]}</code>\n"
                                         f"<b>Technique:</b> {pr.technique}\n"
-                                        f"<b>Vector:</b>    {pr.vector}\n\n"
+                                        f"<b>Vector:</b>    {pr.vector}\n"
+                                        f"<b>Severity:</b>  {pr.severity}"
+                                        f"{_rce_line}{_privesc_line}\n\n"
                                         f"{_conf_bar} {pr.confidence:.0%} confidence\n"
                                         f"━━━━━━━━━━━━━━━━━━━━",
                                     )
+                                    # v7.6: Wire dedicated reporter method
+                                    if pr.vulnerable and self.reporter:
+                                        try:
+                                            await self.reporter.report_prototype(
+                                                url=url, technique=pr.technique,
+                                                vector=pr.vector,
+                                                rce_confirmed=pr.rce_confirmed,
+                                                rce_output=pr.rce_output if hasattr(pr, 'rce_output') else "",
+                                                privesc_confirmed=pr.privesc_confirmed,
+                                                confidence=pr.confidence,
+                                                severity=pr.severity,
+                                            )
+                                        except Exception:
+                                            pass
                         except Exception as e:
                             logger.debug(f"Prototype scan error: {e}")
 
