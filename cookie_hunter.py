@@ -525,7 +525,7 @@ class CookieHunter:
             # Report proxy success
             if proxy_info and self.proxy_manager:
                 latency = resp.headers.get("X-Response-Time", None)
-                self.proxy_manager.report_success(proxy_info, float(latency) if latency else None)
+                await self.proxy_manager.report_success(proxy_info, float(latency) if latency else None)
         
         return cookies_found, resp_headers, html_body
 
