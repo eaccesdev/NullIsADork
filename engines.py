@@ -4317,6 +4317,8 @@ class MultiSearch:
         self.browser_manager: Optional['BrowserManager'] = None
         self.browser_fallback_enabled: bool = False
         self.browser_engines: List[str] = ["google", "bing", "duckduckgo", "startpage"]
+        self.browser_as_primary: bool = True   # v8.2: run browser alongside HTTP, not just fallback
+        self.browser_parallel: bool = True      # v8.2: fire all browser engines simultaneously
 
         # v7.0: API-backed engine keys (set by pipeline after init)
         self.google_pse_api_key: str = ""  # Comma-separated for rotation
@@ -4385,20 +4387,29 @@ class MultiSearch:
         "bing", "yahoo", "aol", "ecosia", "dogpile", "oscobo",
         "naver", "daum", "nate", "rambler", "presearch", "sogou",
         "baidu", "seznam", "yandex", "zum", "yep", "you",
+        # v8.2: Regional portals (no operator support)
+        "haosou", "shenma", "petal", "goo_jp", "yahoo_jp",
+        "sapo", "virgilio", "onet", "interia", "centrum", "walla",
+        "kvasir", "rediff", "sanook", "cari", "uol", "ananzi",
+        "parsijoo", "fireball", "leit", "search_ch", "meta_ua", "najdi",
+        "mailru", "coccoc", "marginalia", "wiby", "alexandria",
+        "gibiru", "exalead",
         # Bing regional
         "bing_ae", "bing_ar", "bing_at", "bing_au", "bing_bd", "bing_be",
         "bing_br", "bing_ca", "bing_ch", "bing_cl", "bing_co", "bing_cz",
         "bing_de", "bing_dk", "bing_eg", "bing_es", "bing_fi", "bing_fr",
         "bing_gb", "bing_hk", "bing_hu", "bing_id", "bing_il", "bing_in",
         "bing_it", "bing_jp", "bing_ke", "bing_kr", "bing_mx", "bing_my",
-        "bing_ng", "bing_nl", "bing_no", "bing_nz", "bing_ph", "bing_pl",
-        "bing_pt", "bing_ro", "bing_ru", "bing_se", "bing_tw", "bing_ua",
-        "bing_za",
+        "bing_ng", "bing_nl", "bing_no", "bing_nz", "bing_pe", "bing_ph",
+        "bing_pk", "bing_pl", "bing_pt", "bing_ro", "bing_ru", "bing_sa",
+        "bing_se", "bing_sg", "bing_th", "bing_tr", "bing_tw", "bing_ua",
+        "bing_us", "bing_vn", "bing_za",
         # Yahoo regional
-        "yahoo_au", "yahoo_br", "yahoo_ca", "yahoo_es", "yahoo_fr",
-        "yahoo_hk", "yahoo_id", "yahoo_in", "yahoo_jp", "yahoo_mx",
-        "yahoo_my", "yahoo_nz", "yahoo_ph", "yahoo_sg", "yahoo_th",
-        "yahoo_tw", "yahoo_uk", "yahoo_vn",
+        "yahoo_ar", "yahoo_au", "yahoo_br", "yahoo_ca", "yahoo_de",
+        "yahoo_es", "yahoo_fr", "yahoo_hk", "yahoo_id", "yahoo_in",
+        "yahoo_it", "yahoo_jp", "yahoo_mx", "yahoo_my", "yahoo_nz",
+        "yahoo_ph", "yahoo_sg", "yahoo_th", "yahoo_tw", "yahoo_uk",
+        "yahoo_vn",
         # Yandex regional
         "yandex_by", "yandex_kz", "yandex_ru", "yandex_tr", "yandex_ua",
     })
@@ -4498,7 +4509,7 @@ class MultiSearch:
         return url, None
 
     async def search(self, query: str, num_results: int = 10,
-                     parallel_engines: int = 5,
+                     parallel_engines: int = 12,
                      randomize_page: bool = False) -> List[str]:
         self.search_count += 1
         
@@ -4552,6 +4563,25 @@ class MultiSearch:
                 if name == "you_api" and not self.you_api_key:
                     continue
                 _eligible.append(name)
+
+            # v8.2: Browser as PRIMARY — fire browser search in parallel with first HTTP batch
+            _browser_task = None
+            if (self.browser_as_primary and self.browser_fallback_enabled
+                    and self.browser_manager and _HAS_BROWSER
+                    and self.browser_manager.available):
+                async def _browser_search():
+                    try:
+                        browser_se = BrowserSearchEngine(
+                            browser_manager=self.browser_manager,
+                            captcha_solver=self.captcha_solver if _HAS_CAPTCHA_SOLVER else None,
+                            engines=self.browser_engines,
+                            parallel=self.browser_parallel,
+                        )
+                        return await browser_se.search(query, num_results)
+                    except Exception as e:
+                        logger.debug(f"[Browser] primary search error: {e}")
+                        return []
+                _browser_task = asyncio.create_task(_browser_search())
 
             # Process engines in parallel batches
             for batch_start in range(0, len(_eligible), parallel_engines):
@@ -4674,8 +4704,22 @@ class MultiSearch:
                         engine_results["firecrawl"] = f"ERROR: {str(e)[:50]}"
                         self.health.record_failure("firecrawl")
 
-            # Browser fallback: if all engines + Firecrawl returned 0
-            if (not all_results and self.browser_fallback_enabled
+            # v8.2: Collect browser primary results (was launched in parallel with HTTP engines)
+            if _browser_task is not None:
+                try:
+                    br_results = await _browser_task
+                    if br_results:
+                        all_results.extend(br_results)
+                        engine_results["browser"] = len(br_results)
+                        all_errored = False
+                    else:
+                        engine_results["browser"] = 0
+                except Exception as e:
+                    engine_results["browser"] = f"ERROR: {str(e)[:50]}"
+
+            # Browser fallback: if browser was NOT primary and all HTTP engines returned 0
+            if (_browser_task is None and not all_results
+                    and self.browser_fallback_enabled
                     and self.browser_manager and _HAS_BROWSER
                     and self.browser_manager.available):
                 try:

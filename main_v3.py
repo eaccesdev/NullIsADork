@@ -886,8 +886,11 @@ class MadyDorkerPipeline:
             self.searcher.browser_manager = self.browser_manager
             self.searcher.browser_fallback_enabled = True
             self.searcher.browser_engines = self.config.browser_engines
+            self.searcher.browser_as_primary = getattr(self.config, 'browser_as_primary', True)
+            self.searcher.browser_parallel = getattr(self.config, 'browser_parallel', True)
             engine_name = "Camoufox" if _HAS_CAMOUFOX else "Playwright/Chromium"
-            logger.info(f"🌐 Headless browser engine enabled ({engine_name})")
+            _mode = "PRIMARY+PARALLEL" if self.searcher.browser_as_primary else "FALLBACK"
+            logger.info(f"🌐 Headless browser engine enabled ({engine_name}, {_mode}, {self.config.browser_max_concurrent} tabs, {len(self.config.browser_engines)} engines)")
         elif self.config.browser_enabled and not (_HAS_PLAYWRIGHT or _HAS_CAMOUFOX):
             logger.warning(
                 "🌐 Browser engine requested but no browser backend installed: pip install camoufox || pip install playwright && playwright install chromium"

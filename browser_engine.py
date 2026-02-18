@@ -250,6 +250,40 @@ class SearchParser:
             urls.append(url)
         return _dedup(urls)
 
+    # v8.2: Additional browser engine parsers for throughput
+    @staticmethod
+    def ecosia(html: str) -> List[str]:
+        """Parse Ecosia search results (Bing-backed)."""
+        urls = []
+        for match in re.finditer(r'<a[^>]+class="[^"]*result-url[^"]*"[^>]+href="(https?://[^"]+)"', html):
+            url = match.group(1)
+            if not _is_search_domain(url):
+                urls.append(url)
+        for match in re.finditer(r'<a[^>]+href="(https?://[^"]+)"[^>]*class="[^"]*result__link', html):
+            url = match.group(1)
+            if not _is_search_domain(url):
+                urls.append(url)
+        # Generic fallback: any <a> inside result containers
+        for match in re.finditer(r'class="result[^"]*"[^>]*>.*?<a[^>]+href="(https?://[^"]+)"', html, re.DOTALL):
+            url = match.group(1)
+            if not _is_search_domain(url):
+                urls.append(url)
+        return _dedup(urls)
+
+    @staticmethod
+    def qwant(html: str) -> List[str]:
+        """Parse Qwant search results."""
+        urls = []
+        for match in re.finditer(r'<a[^>]+href="(https?://[^"]+)"[^>]+data-testid="[^"]*serp', html):
+            url = match.group(1)
+            if not _is_search_domain(url):
+                urls.append(url)
+        for match in re.finditer(r'"url"\s*:\s*"(https?://[^"]+)"', html):
+            url = match.group(1)
+            if not _is_search_domain(url):
+                urls.append(url)
+        return _dedup(urls)
+
 
 # Engines config: name → (search URL template, parser function, wait selector)
 BROWSER_ENGINES = {
@@ -288,6 +322,19 @@ BROWSER_ENGINES = {
         "parser": SearchParser.brave,
         "wait": "#results, .snippet",
         "captcha_indicators": ["captcha"],
+    },
+    # v8.2: Additional browser engines for throughput
+    "ecosia": {
+        "url": "https://www.ecosia.org/search?method=index&q={query}",
+        "parser": SearchParser.ecosia,
+        "wait": ".result, .mainline-results, .js-result",
+        "captcha_indicators": ["captcha", "robot"],
+    },
+    "qwant": {
+        "url": "https://www.qwant.com/?q={query}&t=web",
+        "parser": SearchParser.qwant,
+        "wait": "[data-testid], .is-web, .result",
+        "captcha_indicators": ["captcha", "robot"],
     },
 }
 
@@ -828,25 +875,42 @@ class BrowserManager:
 
     async def search_multi_engine(self, query: str, num_results: int = 15,
                                    engines: Optional[List[str]] = None,
-                                   captcha_solver: Optional['CaptchaSolver'] = None) -> List[str]:
+                                   captcha_solver: Optional['CaptchaSolver'] = None,
+                                   parallel: bool = True) -> List[str]:
         """
-        Try multiple engines in order, return first successful result set.
+        Search multiple engines. v8.2: parallel mode fires all engines at once.
         
-        Falls through engines until one returns results.
+        When parallel=True, all engines run concurrently (bounded by semaphore).
+        When parallel=False, falls through sequentially (legacy behavior).
         """
         engine_order = engines or ["google", "bing", "duckduckgo", "startpage", "brave"]
         
-        all_urls = []
-        for engine_name in engine_order:
-            urls = await self.search(engine_name, query, num_results, captcha_solver)
-            if urls:
+        if parallel:
+            # v8.2: Fire ALL engines simultaneously — semaphore limits concurrency
+            async def _search_one(engine_name: str) -> List[str]:
+                try:
+                    return await self.search(engine_name, query, num_results, captcha_solver)
+                except Exception as e:
+                    logger.debug(f"[Browser] {engine_name} parallel error: {e}")
+                    return []
+
+            tasks = [_search_one(name) for name in engine_order]
+            results_per_engine = await asyncio.gather(*tasks)
+            all_urls = []
+            for urls in results_per_engine:
                 all_urls.extend(urls)
-                if len(all_urls) >= num_results:
-                    break
-            # Delay between engine attempts
-            await asyncio.sleep(random.uniform(1.5, 3.0))
-        
-        return _dedup(all_urls)[:num_results]
+            return _dedup(all_urls)[:num_results]
+        else:
+            # Sequential fallback
+            all_urls = []
+            for engine_name in engine_order:
+                urls = await self.search(engine_name, query, num_results, captcha_solver)
+                if urls:
+                    all_urls.extend(urls)
+                    if len(all_urls) >= num_results:
+                        break
+                await asyncio.sleep(random.uniform(1.5, 3.0))
+            return _dedup(all_urls)[:num_results]
 
     # ==================== HUMAN SIMULATION ====================
 
@@ -2341,23 +2405,26 @@ class BrowserSearchEngine:
     """
     SearchEngine-compatible wrapper for BrowserManager.
     
-    Used in MultiSearch as a fallback when all HTTP-based engines fail.
-    Not in ENGINE_REGISTRY — called separately after all engines exhaust.
+    v8.2: Promoted from last-resort fallback to primary parallel engine.
+    Runs alongside HTTP scrapers for maximum throughput.
     """
     name = "browser"
 
     def __init__(self, browser_manager: BrowserManager,
                  captcha_solver=None,
-                 engines: Optional[List[str]] = None):
+                 engines: Optional[List[str]] = None,
+                 parallel: bool = True):
         self.browser = browser_manager
         self.captcha_solver = captcha_solver
-        self.engines = engines or ["google", "bing", "duckduckgo", "startpage"]
+        self.engines = engines or ["google", "bing", "duckduckgo", "startpage", "brave"]
+        self.parallel = parallel
 
     async def search(self, query: str, num_results: int = 15) -> List[str]:
-        """Search using the headless browser as last resort."""
+        """Search using the headless browser — parallel by default (v8.2)."""
         return await self.browser.search_multi_engine(
             query=query,
             num_results=num_results,
             engines=self.engines,
             captcha_solver=self.captcha_solver,
+            parallel=self.parallel,
         )
