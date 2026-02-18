@@ -63,6 +63,8 @@ class DomainProfile:
     open_ports: List[int] = field(default_factory=list)
     risk_score: float = 0.0         # 0-1, higher = more likely vulnerable
     scan_history: List[Dict[str, Any]] = field(default_factory=list)
+    asn_info: Dict[str, str] = field(default_factory=dict)   # asn, name, prefix, country
+    whois_info: Dict[str, str] = field(default_factory=dict)  # registrar, created, expires, org
 
     # -- Helpers -------------------------------------------------------------
     @property
@@ -75,6 +77,8 @@ class DomainProfile:
             f"CDN    : {self.cdn_provider or 'none'}",
             f"WAF    : {self.waf_name if self.has_waf else 'none'}",
             f"Tech   : {', '.join(self.technologies) or 'n/a'}",
+            f"ASN    : {self.asn_info.get('asn', 'n/a')} ({self.asn_info.get('name', '')})",
+            f"WHOIS  : {self.whois_info.get('registrar', 'n/a')} (created: {self.whois_info.get('created', '?')})",
             f"Risk   : {self.risk_score:.2f}",
         ]
         return "\n".join(parts)
@@ -445,6 +449,13 @@ class DomainIntel:
 
         # 9 -- Hosting provider guess ----------------------------------------
         profile.hosting_provider = self._guess_hosting(profile)
+
+        # 9b -- ASN / BGP lookup ---------------------------------------------
+        if profile.ip_addresses:
+            profile.asn_info = await self._lookup_asn(profile.ip_addresses[0])
+
+        # 9c -- WHOIS data ---------------------------------------------------
+        profile.whois_info = await self._lookup_whois(domain)
 
         # 10 -- Risk score ---------------------------------------------------
         sec_analysis = self._analyze_security_headers(headers_dict)
@@ -853,4 +864,116 @@ class DomainIntel:
         # CDN as fallback hosting hint
         if profile.cdn_provider:
             return profile.cdn_provider
+        # ASN name as last resort
+        if hasattr(profile, 'asn_info') and profile.asn_info.get('name'):
+            return profile.asn_info['name']
         return ""
+
+    # ------------------------------------------------------------------
+    #  ASN / BGP Lookup
+    # ------------------------------------------------------------------
+
+    async def _lookup_asn(self, ip: str) -> Dict[str, str]:
+        """Look up ASN info for an IP via Team Cymru DNS or whois.
+
+        Uses the DNS-based Team Cymru ASN lookup:
+          dig +short <reversed-ip>.origin.asn.cymru.com TXT
+        Returns: {"asn": "13335", "name": "CLOUDFLARENET", "prefix": "1.1.1.0/24", "country": "US"}
+        """
+        info: Dict[str, str] = {}
+        try:
+            # Reverse the IP octets for DNS query
+            if ":" in ip:
+                # IPv6 — skip for now (cymru uses ip6.arpa format which is complex)
+                return info
+            parts = ip.split(".")
+            reversed_ip = ".".join(reversed(parts))
+
+            # Step 1: Get ASN number + prefix
+            proc = await asyncio.create_subprocess_exec(
+                "dig", "+short", f"{reversed_ip}.origin.asn.cymru.com", "TXT",
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=8)
+            if stdout:
+                line = stdout.decode(errors="replace").strip().strip('"')
+                # Format: "15169 | 8.8.8.0/24 | US | arin | 2023-01-01"
+                fields = [f.strip() for f in line.split("|")]
+                if len(fields) >= 3:
+                    info["asn"] = fields[0]
+                    info["prefix"] = fields[1]
+                    info["country"] = fields[2]
+
+            # Step 2: Get ASN name
+            asn = info.get("asn", "")
+            if asn and asn.isdigit():
+                proc2 = await asyncio.create_subprocess_exec(
+                    "dig", "+short", f"AS{asn}.asn.cymru.com", "TXT",
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.DEVNULL,
+                )
+                stdout2, _ = await asyncio.wait_for(proc2.communicate(), timeout=8)
+                if stdout2:
+                    line2 = stdout2.decode(errors="replace").strip().strip('"')
+                    # Format: "15169 | US | arin | 2000-03-30 | GOOGLE, US"
+                    fields2 = [f.strip() for f in line2.split("|")]
+                    if len(fields2) >= 5:
+                        info["name"] = fields2[4]
+
+            if info:
+                logger.debug(f"[DomainIntel] ASN for {ip}: {info}")
+        except FileNotFoundError:
+            logger.debug("[DomainIntel] 'dig' not available for ASN lookup")
+        except Exception as exc:
+            logger.debug(f"[DomainIntel] ASN lookup failed for {ip}: {exc}")
+        return info
+
+    # ------------------------------------------------------------------
+    #  WHOIS Lookup
+    # ------------------------------------------------------------------
+
+    async def _lookup_whois(self, domain: str) -> Dict[str, str]:
+        """Look up WHOIS data for a domain via the 'whois' command.
+
+        Returns: {"registrar": "...", "created": "...", "expires": "...", "org": "..."}
+        """
+        info: Dict[str, str] = {}
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "whois", domain,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=15)
+            if not stdout:
+                return info
+
+            text = stdout.decode(errors="replace")
+
+            # Parse key fields (case-insensitive, handles different WHOIS formats)
+            patterns = {
+                "registrar": re.compile(r"registrar\s*:\s*(.+)", re.I),
+                "created": re.compile(r"(?:creation date|created|registered)\s*:\s*(.+)", re.I),
+                "expires": re.compile(r"(?:expir(?:ation|y) date|expires)\s*:\s*(.+)", re.I),
+                "org": re.compile(r"(?:registrant organization|org(?:anization)?)\s*:\s*(.+)", re.I),
+                "name_servers": re.compile(r"name server\s*:\s*(.+)", re.I),
+            }
+
+            for key, pat in patterns.items():
+                m = pat.search(text)
+                if m:
+                    info[key] = m.group(1).strip()
+
+            # Collect all name servers
+            ns_matches = patterns["name_servers"].findall(text)
+            if ns_matches:
+                info["name_servers"] = ", ".join(ns.strip().rstrip(".").lower() for ns in ns_matches[:4])
+
+            if info:
+                logger.debug(f"[DomainIntel] WHOIS for {domain}: {info}")
+        except FileNotFoundError:
+            logger.debug("[DomainIntel] 'whois' command not available")
+        except Exception as exc:
+            logger.debug(f"[DomainIntel] WHOIS lookup failed for {domain}: {exc}")
+        return info

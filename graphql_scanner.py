@@ -167,6 +167,16 @@ class GraphQLScanner:
             if partial_result:
                 results.append(partial_result)
 
+        # Step 12: Alias-based batching (bypasses array-batch limits)
+        alias_result = await self._test_alias_batching(gql_url, session)
+        if alias_result:
+            results.append(alias_result)
+
+        # Step 13: Fragment spread cycle (infinite loop DoS)
+        cycle_result = await self._test_fragment_cycle(gql_url, session)
+        if cycle_result:
+            results.append(cycle_result)
+
         return results
 
     async def _find_endpoint(self, url: str, session: aiohttp.ClientSession) -> Optional[str]:
@@ -939,5 +949,107 @@ class GraphQLScanner:
                 details=f"__type queries succeed despite introspection block: {'; '.join(leaked_types[:5])}",
                 sensitive_types=[t.split(":")[0] for t in leaked_types],
             )
+
+        return None
+
+    # ═══════════════════════════════════════════════════════════════
+    #   v7.3: ALIAS-BASED BATCHING ATTACK
+    # ═══════════════════════════════════════════════════════════════
+
+    async def _test_alias_batching(
+        self, url: str, session: aiohttp.ClientSession,
+    ) -> Optional[GraphQLResult]:
+        """Test alias-based batching which bypasses array-batch query limits.
+
+        Instead of [{query1}, {query2}] (array batching), uses:
+        { a1: __typename  a2: __typename ... a50: __typename }
+        Many rate-limiters and batch-query limits only block array batching.
+        """
+        # Build alias query with 50 aliases
+        aliases = " ".join(f"a{i}: __typename" for i in range(50))
+        query = {"query": f"{{ {aliases} }}"}
+
+        try:
+            data = await self._send_gql(url, session, query)
+            if data and "data" in data:
+                alias_count = len(data["data"])
+                if alias_count >= 25:
+                    return GraphQLResult(
+                        url=url, vulnerable=True,
+                        technique="GraphQL alias-based batching (rate-limit bypass)",
+                        confidence=0.80,
+                        details=f"Server executed {alias_count} aliased operations in single request "
+                                f"— bypasses array-batch limits for brute-force attacks",
+                    )
+        except Exception as e:
+            logger.debug(f"Alias batching test error: {e}")
+
+        return None
+
+    # ═══════════════════════════════════════════════════════════════
+    #   v7.3: FRAGMENT SPREAD CYCLE (DoS)
+    # ═══════════════════════════════════════════════════════════════
+
+    async def _test_fragment_cycle(
+        self, url: str, session: aiohttp.ClientSession,
+    ) -> Optional[GraphQLResult]:
+        """Test if server is vulnerable to fragment spread cycles.
+
+        Circular fragment references can cause infinite loops in poorly
+        implemented GraphQL servers:
+        { ...A } fragment A on Query { ...B } fragment B on Query { ...A }
+        """
+        import time as _time
+
+        cycle_query = {
+            "query": """
+                query CycleTest {
+                    ...FragA
+                }
+                fragment FragA on Query {
+                    __typename
+                    ...FragB
+                }
+                fragment FragB on Query {
+                    __typename
+                    ...FragA
+                }
+            """
+        }
+
+        try:
+            t0 = _time.monotonic()
+            data = await self._send_gql(url, session, cycle_query)
+            elapsed = _time.monotonic() - t0
+
+            if data:
+                errors = data.get("errors", [])
+                # If server catches cycle → returns error quickly (good)
+                # If it hangs or takes very long → vulnerable to DoS
+                if elapsed > 5.0:
+                    return GraphQLResult(
+                        url=url, vulnerable=True,
+                        technique="GraphQL fragment cycle DoS",
+                        confidence=0.80,
+                        details=f"Cyclic fragment query took {elapsed:.1f}s — "
+                                f"server may be vulnerable to infinite-loop DoS",
+                    )
+                # If no error and data returned → cycle wasn't detected
+                if not errors and data.get("data"):
+                    return GraphQLResult(
+                        url=url, vulnerable=True,
+                        technique="GraphQL fragment cycle not blocked",
+                        confidence=0.65,
+                        details="Cyclic fragment references processed without error",
+                    )
+        except asyncio.TimeoutError:
+            return GraphQLResult(
+                url=url, vulnerable=True,
+                technique="GraphQL fragment cycle DoS (timeout)",
+                confidence=0.85,
+                details="Cyclic fragment query caused request timeout — server DoS confirmed",
+            )
+        except Exception as e:
+            logger.debug(f"Fragment cycle test error: {e}")
 
         return None

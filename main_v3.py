@@ -346,7 +346,7 @@ class MemoryMonitor:
             return "warn"
         return "ok"
     
-    def trim_if_needed(self, caches: dict = None) -> bool:
+    def trim_if_needed(self, caches: Optional[dict] = None) -> bool:
         """Trim caches and run GC if memory is high. Returns True if trimmed."""
         status = self.check()
         if status == "ok":
@@ -549,7 +549,7 @@ class ResponseCache:
 class MadyDorkerPipeline:
     """The main v3.1 pipeline: Generate → Search → Detect → Exploit → Dump → Report."""
 
-    def __init__(self, config: DorkerConfig = None):
+    def __init__(self, config: Optional[DorkerConfig] = None):
         self.config = config or DorkerConfig()
         self.running = False
         self.skip_cycle = False
@@ -1706,7 +1706,7 @@ class MadyDorkerPipeline:
         content_hash = self._content_hash(content)
         return content_hash == fingerprint
 
-    def _track_error(self, category: str, msg: str, url: str = None):
+    def _track_error(self, category: str, msg: str, url: Optional[str] = None):
         """Track an error by category for cycle/lifetime summaries.
 
         Categories: search, precheck, waf, sqli, dump, export, db, network, timeout, unknown
@@ -1741,7 +1741,7 @@ class MadyDorkerPipeline:
         if not self._error_counts:
             return ""
         parts = []
-        for cat in sorted(self._error_counts, key=self._error_counts.get, reverse=True):
+        for cat in sorted(self._error_counts, key=lambda k: self._error_counts.get(k, 0), reverse=True):
             cnt = self._error_counts[cat]
             sample = self._error_samples.get(cat, "")
             parts.append(f"  {cat}: {cnt}x — {sample[:80]}")

@@ -119,27 +119,41 @@ class SubdomainEnumerator:
         # Run discovery sources in parallel
         crt_task = self._crt_sh(domain)
         dns_task = self._dns_brute(domain)
+        hackertarget_task = self._hackertarget(domain)
+        rapiddns_task = self._rapiddns(domain)
+        wayback_task = self._wayback_subdomains(domain)
         
         try:
-            crt_subs, dns_subs = await asyncio.gather(
-                crt_task, dns_task, return_exceptions=True
+            results = await asyncio.gather(
+                crt_task, dns_task, hackertarget_task,
+                rapiddns_task, wayback_task,
+                return_exceptions=True,
             )
             
-            if isinstance(crt_subs, set):
-                all_subs.update(crt_subs)
-                result.sources["crt.sh"] = len(crt_subs)
-            elif isinstance(crt_subs, Exception):
-                logger.debug(f"crt.sh failed for {domain}: {crt_subs}")
-            
-            if isinstance(dns_subs, set):
-                all_subs.update(dns_subs)
-                result.sources["dns_brute"] = len(dns_subs)
-            elif isinstance(dns_subs, Exception):
-                logger.debug(f"DNS brute failed for {domain}: {dns_subs}")
+            source_names = ["crt.sh", "dns_brute", "hackertarget", "rapiddns", "wayback"]
+            for name, subs in zip(source_names, results):
+                if isinstance(subs, set):
+                    all_subs.update(subs)
+                    result.sources[name] = len(subs)
+                elif isinstance(subs, Exception):
+                    logger.debug(f"{name} failed for {domain}: {subs}")
             
         except Exception as e:
             result.error = str(e)
             logger.error(f"Subdomain enumeration failed for {domain}: {e}")
+        
+        # AXFR zone transfer attempt (best-effort)
+        axfr_subs = await self._try_axfr(domain)
+        if axfr_subs:
+            all_subs.update(axfr_subs)
+            result.sources["axfr"] = len(axfr_subs)
+        
+        # Wildcard detection — remove false positives
+        has_wildcard = await self._detect_wildcard(domain)
+        if has_wildcard:
+            logger.info(f"[SubEnum] {domain} has wildcard DNS — filtering results")
+            # Remove subs that resolve to the wildcard IP
+            all_subs = await self._filter_wildcard(domain, all_subs)
         
         result.subdomains = sorted(all_subs)
         result.total_found = len(all_subs)
@@ -224,6 +238,185 @@ class SubdomainEnumerator:
         tasks = [_probe(sub) for sub in subdomains]
         await asyncio.gather(*tasks, return_exceptions=True)
         return live
+
+    # ------------------------------------------------------------------
+    # Additional enumeration sources
+    # ------------------------------------------------------------------
+
+    async def _hackertarget(self, domain: str) -> Set[str]:
+        """Query HackerTarget API for subdomains."""
+        subs = set()
+        try:
+            timeout = aiohttp.ClientTimeout(total=10)
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                url = f"https://api.hackertarget.com/hostsearch/?q={domain}"
+                async with session.get(url) as resp:
+                    if resp.status == 200:
+                        text = await resp.text()
+                        if "error" not in text.lower() and "API count exceeded" not in text:
+                            for line in text.strip().splitlines():
+                                parts = line.split(",")
+                                if parts:
+                                    sub = parts[0].strip().lower()
+                                    if sub.endswith(f".{domain}") or sub == domain:
+                                        subs.add(sub)
+        except Exception as e:
+            logger.debug(f"HackerTarget query failed: {e}")
+        return subs
+
+    async def _rapiddns(self, domain: str) -> Set[str]:
+        """Scrape RapidDNS for subdomains."""
+        import re as _re
+        subs = set()
+        try:
+            timeout = aiohttp.ClientTimeout(total=10)
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                url = f"https://rapiddns.io/subdomain/{domain}?full=1"
+                headers = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"}
+                async with session.get(url, headers=headers) as resp:
+                    if resp.status == 200:
+                        text = await resp.text()
+                        # Extract subdomains from table
+                        for m in _re.finditer(r'<td>([a-zA-Z0-9._-]+\.' + _re.escape(domain) + r')</td>', text):
+                            subs.add(m.group(1).lower())
+        except Exception as e:
+            logger.debug(f"RapidDNS query failed: {e}")
+        return subs
+
+    async def _wayback_subdomains(self, domain: str) -> Set[str]:
+        """Extract subdomains from Wayback Machine CDX API."""
+        subs = set()
+        try:
+            timeout = aiohttp.ClientTimeout(total=15)
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                url = (
+                    f"https://web.archive.org/cdx/search/cdx?"
+                    f"url=*.{domain}&output=json&fl=original&collapse=urlkey&limit=500"
+                )
+                async with session.get(url) as resp:
+                    if resp.status == 200:
+                        data = await resp.json(content_type=None)
+                        for row in data[1:] if len(data) > 1 else []:
+                            if row:
+                                try:
+                                    parsed = urlparse(row[0] if isinstance(row, list) else row)
+                                    host = parsed.hostname or ""
+                                    host = host.lower().rstrip(".")
+                                    if host.endswith(f".{domain}") or host == domain:
+                                        subs.add(host)
+                                except Exception:
+                                    pass
+        except Exception as e:
+            logger.debug(f"Wayback subdomain query failed: {e}")
+        return subs
+
+    async def _try_axfr(self, domain: str) -> Set[str]:
+        """Attempt DNS zone transfer (AXFR) against all NS servers.
+
+        Zone transfers are rarely allowed but when they work, they
+        reveal ALL records in the zone.
+        """
+        subs = set()
+        if not _HAS_DNSPYTHON:
+            return subs
+
+        try:
+            import dns.zone
+            import dns.query as dns_query
+
+            loop = asyncio.get_running_loop()
+            # Get nameservers
+            ns_answers = await loop.run_in_executor(
+                None, lambda: dns.resolver.resolve(domain, "NS"),
+            )
+
+            for ns_rdata in ns_answers:
+                ns_host = str(ns_rdata.target).rstrip(".")
+                try:
+                    # Resolve NS IP
+                    ns_ips = await loop.run_in_executor(
+                        None, lambda h=ns_host: socket.gethostbyname(h),
+                    )
+                    # Attempt AXFR
+                    zone = await asyncio.wait_for(
+                        loop.run_in_executor(
+                            None,
+                            lambda ip=ns_ips: dns.zone.from_xfr(
+                                dns_query.xfr(ip, domain, timeout=5),
+                            ),
+                        ),
+                        timeout=10,
+                    )
+                    for name, _node in zone.nodes.items():
+                        fqdn = f"{name}.{domain}".lower().rstrip(".")
+                        if fqdn != domain and not fqdn.startswith("*."):
+                            subs.add(fqdn)
+                    if subs:
+                        logger.success(f"[SubEnum] AXFR succeeded on {ns_host} for {domain}!")
+                        break  # One successful transfer is enough
+                except Exception as _exc:
+                    logger.debug(f"[SubEnum] AXFR failed on {ns_host}: {_exc}")
+                    continue
+        except Exception as e:
+            logger.debug(f"[SubEnum] AXFR setup failed for {domain}: {e}")
+        return subs
+
+    # ------------------------------------------------------------------
+    # Wildcard detection
+    # ------------------------------------------------------------------
+
+    async def _detect_wildcard(self, domain: str) -> bool:
+        """Check if *.domain has a wildcard DNS record."""
+        import random
+        import string
+        random_prefix = ''.join(random.choices(string.ascii_lowercase, k=12))
+        test_host = f"{random_prefix}.{domain}"
+        try:
+            loop = asyncio.get_running_loop()
+            await asyncio.wait_for(
+                loop.run_in_executor(None, socket.gethostbyname, test_host),
+                timeout=self.timeout,
+            )
+            return True  # Random subdomain resolved → wildcard
+        except (socket.gaierror, asyncio.TimeoutError, OSError):
+            return False
+
+    async def _filter_wildcard(self, domain: str, subs: Set[str]) -> Set[str]:
+        """Filter out subdomains that resolve to the wildcard IP."""
+        import random
+        import string
+        # Get wildcard IP
+        random_prefix = ''.join(random.choices(string.ascii_lowercase, k=12))
+        test_host = f"{random_prefix}.{domain}"
+        try:
+            loop = asyncio.get_running_loop()
+            wildcard_ip = await asyncio.wait_for(
+                loop.run_in_executor(None, socket.gethostbyname, test_host),
+                timeout=self.timeout,
+            )
+        except Exception:
+            return subs  # Can't determine wildcard IP, return all
+
+        # Filter: keep only subs that resolve to a DIFFERENT IP
+        filtered = set()
+
+        async def _check(sub: str):
+            async with self._sem:
+                try:
+                    loop = asyncio.get_running_loop()
+                    ip = await asyncio.wait_for(
+                        loop.run_in_executor(None, socket.gethostbyname, sub),
+                        timeout=self.timeout,
+                    )
+                    if ip != wildcard_ip:
+                        filtered.add(sub)
+                except (socket.gaierror, asyncio.TimeoutError, OSError):
+                    # Doesn't resolve at all — skip
+                    pass
+
+        await asyncio.gather(*[_check(s) for s in subs], return_exceptions=True)
+        logger.debug(f"[SubEnum] Wildcard filter: {len(subs)} → {len(filtered)} subs")
+        return filtered
 
     # ------------------------------------------------------------------
     # Subdomain takeover detection

@@ -1223,9 +1223,6 @@ class DorkerConfig:
     cards_only_reporting: bool = True
     # v7.2 C3: Load additional skip_domains from an external file (one domain per line)
     skip_domains_file: str = ""
-    # v7.2 Phase 7: Encrypt dump files at rest (requires: pip install cryptography)
-    encrypt_dumps: bool = False
-    dump_encryption_key: str = ""  # Optional Fernet key; auto-generated if empty
 
     def __post_init__(self):
         """Build optimized data structures after init."""

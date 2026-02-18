@@ -375,6 +375,120 @@ class WAFDetector:
             "cookies": [re.compile(r"D_[A-Z]", re.I)],
             "risk": "extreme",
         },
+
+        # === MISSING MODERN WAFs ===
+        "Google Cloud Armor": {
+            "headers": {
+                "x-goog-request-info": re.compile(r".+"),
+            },
+            "body": [
+                re.compile(r"Google Cloud Armor", re.I),
+                re.compile(r"denied by Google Cloud Armor", re.I),
+            ],
+            "cookies": [],
+            "risk": "high",
+        },
+        "Azure WAF": {
+            "headers": {
+                "x-azure-ref": re.compile(r".+"),
+                "x-ms-forbidden-ip": re.compile(r".+"),
+            },
+            "body": [
+                re.compile(r"Azure.*Application Gateway", re.I),
+                re.compile(r"azure front door", re.I),
+            ],
+            "cookies": [],
+            "risk": "high",
+        },
+        "Vercel": {
+            "headers": {
+                "x-vercel-id": re.compile(r".+"),
+                "server": re.compile(r"Vercel", re.I),
+                "x-vercel-cache": re.compile(r".+"),
+            },
+            "body": [],
+            "cookies": [],
+            "risk": "medium",
+        },
+        "Netlify": {
+            "headers": {
+                "x-nf-request-id": re.compile(r".+"),
+                "server": re.compile(r"Netlify", re.I),
+            },
+            "body": [],
+            "cookies": [],
+            "risk": "medium",
+        },
+        "Reblaze": {
+            "headers": {
+                "server": re.compile(r"Reblaze", re.I),
+                "rbzid": re.compile(r".+"),
+            },
+            "body": [
+                re.compile(r"reblaze", re.I),
+            ],
+            "cookies": [re.compile(r"rbzid|rbzsessionid", re.I)],
+            "risk": "high",
+        },
+        "AppTrana": {
+            "headers": {
+                "server": re.compile(r"AppTrana", re.I),
+            },
+            "body": [
+                re.compile(r"apptrana", re.I),
+                re.compile(r"indusface", re.I),
+            ],
+            "cookies": [],
+            "risk": "high",
+        },
+        "SiteLock": {
+            "headers": {
+                "server": re.compile(r"SiteLock", re.I),
+            },
+            "body": [
+                re.compile(r"sitelock", re.I),
+                re.compile(r"TrueShield", re.I),
+            ],
+            "cookies": [],
+            "risk": "high",
+        },
+        "BitNinja": {
+            "headers": {
+                "server": re.compile(r"BitNinja", re.I),
+            },
+            "body": [
+                re.compile(r"bitninja", re.I),
+            ],
+            "cookies": [],
+            "risk": "high",
+        },
+        "Edgecast / Verizon": {
+            "headers": {
+                "server": re.compile(r"ECAcc|ECS|ECD", re.I),
+                "x-ec-custom-error": re.compile(r".+"),
+            },
+            "body": [],
+            "cookies": [],
+            "risk": "medium",
+        },
+        "DDoS-Guard": {
+            "headers": {
+                "server": re.compile(r"DDoS-Guard", re.I),
+            },
+            "body": [
+                re.compile(r"ddos-guard", re.I),
+            ],
+            "cookies": [re.compile(r"__ddg", re.I)],
+            "risk": "high",
+        },
+        "Qrator": {
+            "headers": {
+                "x-qrator-requestid": re.compile(r".+"),
+            },
+            "body": [],
+            "cookies": [],
+            "risk": "high",
+        },
         "GeeTest": {
             "headers": {},
             "body": [
@@ -1061,4 +1175,186 @@ class WAFDetector:
             if _own_session:
                 await session.close()
         
+        return result
+
+    # ──────────────────────────────────────────────────────────
+    # Rate-limit detection
+    # ──────────────────────────────────────────────────────────
+
+    async def detect_rate_limit(
+        self, url: str, session: aiohttp.ClientSession = None,
+        burst: int = 10, proxy: str = None,
+    ) -> Dict:
+        """Send a burst of rapid requests to detect rate limiting.
+        
+        Returns:
+            {
+                'rate_limited': bool,
+                'threshold': int | None,  # request # where block occurred
+                'status_code': int | None,
+                'retry_after': str | None,
+                'headers': dict,  # rate-limit related headers
+            }
+        """
+        result = {
+            'rate_limited': False,
+            'threshold': None,
+            'status_code': None,
+            'retry_after': None,
+            'headers': {},
+        }
+
+        own_session = session is None
+        if own_session:
+            session = aiohttp.ClientSession(
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"},
+            )
+
+        try:
+            for i in range(1, burst + 1):
+                try:
+                    async with session.get(
+                        url, ssl=False, allow_redirects=False, proxy=proxy,
+                    ) as resp:
+                        status = resp.status
+                        hdrs = dict(resp.headers)
+
+                        # Collect rate-limit headers
+                        for h in ('X-RateLimit-Limit', 'X-RateLimit-Remaining',
+                                  'X-RateLimit-Reset', 'Retry-After',
+                                  'RateLimit-Limit', 'RateLimit-Remaining',
+                                  'RateLimit-Reset', 'X-Rate-Limit-Limit'):
+                            val = hdrs.get(h, hdrs.get(h.lower(), ''))
+                            if val:
+                                result['headers'][h] = val
+
+                        if status == 429 or status == 503:
+                            result['rate_limited'] = True
+                            result['threshold'] = i
+                            result['status_code'] = status
+                            result['retry_after'] = (
+                                hdrs.get('Retry-After', hdrs.get('retry-after'))
+                            )
+                            break
+                except Exception as e:
+                    logger.debug(f"[WAF] Rate-limit probe #{i} error: {e}")
+                    continue
+
+            # Even without 429, presence of rate-limit headers is informational
+            if result['headers'] and not result['rate_limited']:
+                remaining = result['headers'].get(
+                    'X-RateLimit-Remaining',
+                    result['headers'].get('RateLimit-Remaining', ''),
+                )
+                if remaining and remaining.isdigit() and int(remaining) < 10:
+                    result['rate_limited'] = True
+                    result['threshold'] = burst
+
+        finally:
+            if own_session:
+                await session.close()
+
+        return result
+
+    # ──────────────────────────────────────────────────────────
+    # Active WAF probing
+    # ──────────────────────────────────────────────────────────
+
+    async def active_probe(
+        self, url: str, session: aiohttp.ClientSession = None,
+    ) -> Dict:
+        """Actively probe WAF with known-malicious patterns to confirm
+        blocking behaviour and identify the blocking response signature.
+        
+        Returns:
+            {
+                'waf_active': bool,
+                'blocked_patterns': [str, ...],
+                'block_status': int | None,
+                'block_body_snippet': str,
+            }
+        """
+        result = {
+            'waf_active': False,
+            'blocked_patterns': [],
+            'block_status': None,
+            'block_body_snippet': '',
+        }
+
+        own_session = session is None
+        if own_session:
+            session = aiohttp.ClientSession(
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"},
+            )
+
+        from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
+        parsed = urlparse(url)
+        params = parse_qs(parsed.query, keep_blank_values=True)
+
+        # If no params, append a synthetic one
+        if not params:
+            test_base = url + ("&" if "?" in url else "?") + "testparam="
+        else:
+            test_base = None
+
+        probes = [
+            ("sqli", "' OR 1=1-- -"),
+            ("xss", "<script>alert(1)</script>"),
+            ("traversal", "../../../../etc/passwd"),
+            ("rce", "; cat /etc/passwd"),
+            ("union", "' UNION SELECT 1,2,3-- -"),
+        ]
+
+        # First get a clean baseline
+        try:
+            async with session.get(url, ssl=False, allow_redirects=True) as resp:
+                baseline_status = resp.status
+                baseline_len = len(await resp.text(errors='ignore'))
+        except Exception:
+            if own_session:
+                await session.close()
+            return result
+
+        try:
+            for probe_name, payload in probes:
+                try:
+                    if test_base:
+                        probe_url = test_base + payload
+                    else:
+                        # Inject into first param
+                        first_param = list(params.keys())[0]
+                        p = {k: (v[0] if isinstance(v, list) else v) for k, v in params.items()}
+                        p[first_param] = str(p[first_param]) + payload
+                        probe_url = urlunparse(parsed._replace(query=urlencode(p)))
+
+                    async with session.get(
+                        probe_url, ssl=False, allow_redirects=True,
+                    ) as resp:
+                        status = resp.status
+                        body = await resp.text(errors='ignore')
+
+                    # Blocked if: 403 when baseline was 200, or significant body difference
+                    if status in (403, 406, 418, 429, 501, 503) and baseline_status == 200:
+                        result['waf_active'] = True
+                        result['blocked_patterns'].append(probe_name)
+                        if not result['block_status']:
+                            result['block_status'] = status
+                            result['block_body_snippet'] = body[:300]
+                    elif (status == baseline_status and
+                          abs(len(body) - baseline_len) > baseline_len * 0.5 and
+                          baseline_len > 100):
+                        # Same status but very different body — WAF injected custom page
+                        result['waf_active'] = True
+                        result['blocked_patterns'].append(probe_name)
+
+                except Exception as _exc:
+                    logger.debug(f"Suppressed Exception: {_exc}")
+                    continue
+
+        finally:
+            if own_session:
+                await session.close()
+
         return result

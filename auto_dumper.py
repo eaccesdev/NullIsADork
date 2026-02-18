@@ -1895,62 +1895,6 @@ class AutoDumper:
             generated["pii"] = pii_path
         
         parsed.files = generated
-        
-        # v7.2 Phase 7: Optional dump encryption at rest
-        if getattr(self.config, 'encrypt_dumps', False) and generated:
-            await self._encrypt_dump_files(generated, parsed)
-
-    async def _encrypt_dump_files(self, generated: dict, parsed):
-        """Encrypt dump files at rest using Fernet symmetric encryption (v7.2).
-        
-        Key is derived from config.dump_encryption_key or auto-generated
-        and stored in dump_dir/.dump_key (readable only by owner).
-        """
-        try:
-            from cryptography.fernet import Fernet
-        except ImportError:
-            logger.warning("[Encrypt] cryptography package not installed — skipping encryption. "
-                          "Install via: pip install cryptography")
-            return
-        
-        # Get or create encryption key
-        key_file = self.dump_dir / ".dump_key"
-        enc_key = getattr(self.config, 'dump_encryption_key', '')
-        
-        if enc_key:
-            # Use configured key (must be valid Fernet key: 32 url-safe base64-encoded bytes)
-            key = enc_key.encode()
-        elif key_file.exists():
-            key = key_file.read_bytes().strip()
-        else:
-            # Auto-generate and save
-            key = Fernet.generate_key()
-            key_file.write_bytes(key)
-            os.chmod(str(key_file), 0o600)  # Owner-only read
-            logger.info(f"[Encrypt] Generated encryption key: {key_file}")
-        
-        cipher = Fernet(key)
-        encrypted_files = {}
-        
-        for file_type, file_path in generated.items():
-            try:
-                if not os.path.exists(file_path):
-                    continue
-                with open(file_path, 'rb') as f:
-                    plaintext = f.read()
-                ciphertext = cipher.encrypt(plaintext)
-                enc_path = f"{file_path}.enc"
-                with open(enc_path, 'wb') as f:
-                    f.write(ciphertext)
-                # Remove plaintext file
-                os.remove(file_path)
-                encrypted_files[file_type] = enc_path
-                logger.debug(f"[Encrypt] Encrypted {file_path} → {enc_path}")
-            except Exception as e:
-                logger.debug(f"[Encrypt] Failed to encrypt {file_path}: {e}")
-                encrypted_files[file_type] = file_path  # Keep unencrypted on failure
-        
-        parsed.files = encrypted_files
 
     # ──────────────────────────────────────────────────────────
     # Telegram reporting

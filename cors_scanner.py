@@ -128,6 +128,11 @@ class CORSScanner:
         if post_cors:
             results.append(post_cors)
 
+        # Test Private Network Access (CORS-RFC1918 / PNA)
+        pna_result = await self._test_private_network_access(url, session)
+        if pna_result:
+            results.append(pna_result)
+
         if results:
             logger.info(f"[CORS] Found {len(results)} CORS issues on {url[:60]}")
 
@@ -174,6 +179,14 @@ class CORSScanner:
         # HTTP when target is HTTPS (protocol downgrade)
         if scheme == "https":
             origins.append((f"http://{base}", "protocol_downgrade"))
+
+        # Non-HTTP scheme origins (file://, chrome-extension://, etc.)
+        origins.extend([
+            ("file://", "file_origin"),
+            ("chrome-extension://aabbccddeeff0011223344", "chrome_ext_origin"),
+            ("moz-extension://aabbccddeeff0011223344", "moz_ext_origin"),
+            ("ms-browser-extension://aabbccddeeff0011", "ms_ext_origin"),
+        ])
 
         return origins
 
@@ -270,7 +283,17 @@ class CORSScanner:
                 acao_header=acao, acac_header=acac,
                 confidence=0.75, severity="medium",
             )
-
+        # ── Non-HTTP scheme origin (file://, chrome-extension://, etc.) ──
+        if test_type in ("file_origin", "chrome_ext_origin", "moz_ext_origin", "ms_ext_origin"):
+            if acao == origin:
+                return CORSResult(
+                    url=url, vulnerable=True,
+                    cors_type=test_type,
+                    evidence=f"Non-HTTP scheme origin accepted: {origin}",
+                    payload_origin=origin,
+                    acao_header=acao, acac_header=acac,
+                    confidence=0.85, severity="high" if creds else "medium",
+                )
         return None
 
     async def _test_preflight(
@@ -374,3 +397,41 @@ class CORSScanner:
         a = domain_a.lower().rstrip('.')
         b = domain_b.lower().rstrip('.')
         return a == b or a.endswith(f".{b}")
+
+    # ── Private Network Access (CORS-RFC1918) ───────────────
+
+    async def _test_private_network_access(
+        self, url: str, session: aiohttp.ClientSession,
+    ) -> Optional[CORSResult]:
+        """Test if the server permits Private Network Access (PNA / CORS-RFC1918).
+
+        Sends a preflight with Access-Control-Request-Private-Network: true
+        to see if internal/local network resources can be accessed cross-origin.
+        """
+        async with self._semaphore:
+            try:
+                headers = {
+                    "Origin": "https://evil.com",
+                    "Access-Control-Request-Method": "GET",
+                    "Access-Control-Request-Private-Network": "true",
+                }
+                async with session.options(
+                    url, headers=headers, ssl=False,
+                    timeout=aiohttp.ClientTimeout(total=self.timeout),
+                ) as resp:
+                    acao = resp.headers.get("Access-Control-Allow-Origin", "")
+                    acapn = resp.headers.get("Access-Control-Allow-Private-Network", "")
+
+                    if acapn.lower() == "true" and acao:
+                        return CORSResult(
+                            url=url, vulnerable=True,
+                            cors_type="private_network_access",
+                            evidence=f"Private Network Access allowed from {acao} (PNA/CORS-RFC1918)",
+                            payload_origin="https://evil.com",
+                            acao_header=acao, acac_header=acapn,
+                            confidence=0.95, severity="critical",
+                        )
+            except Exception as e:
+                logger.debug(f"[CORS] PNA test error: {e}")
+        return None
+

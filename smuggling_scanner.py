@@ -23,6 +23,7 @@ import asyncio
 import ssl
 import time
 import re
+import base64
 import aiohttp
 from typing import Dict, List, Optional, Tuple
 from dataclasses import dataclass, field
@@ -169,6 +170,9 @@ class RequestSmugglingScanner:
             self._detect_te_te(host, port, use_tls, path, baseline),
             self._detect_cl_cl(host, port, use_tls, path, baseline),
             self._detect_h2_smuggling(host, port, path, session),
+            self._detect_request_line_injection(host, port, use_tls, path, baseline),
+            self._detect_websocket_smuggling(host, port, use_tls, path, baseline),
+            self._detect_header_newline_injection(host, port, use_tls, path, baseline),
         ]
 
         raw_results = await asyncio.gather(*detectors, return_exceptions=True)
@@ -823,6 +827,371 @@ class RequestSmugglingScanner:
             ),
             confidence=0.20,
         ))
+
+        return results
+
+    # ──────────────────────────────────────────────────────────
+    # Utility: response helpers
+    # ──────────────────────────────────────────────────────────
+
+    # ──────────────────────────────────────────────────────────
+    # Request-line injection
+    # ──────────────────────────────────────────────────────────
+
+    async def _detect_request_line_injection(
+        self,
+        host: str,
+        port: int,
+        use_tls: bool,
+        path: str,
+        baseline: float,
+    ) -> List[SmugglingResult]:
+        """
+        Request-line injection: inject spaces / CRLF into the request
+        line itself.  Some proxies split on the first space, others on
+        the last.  If front-end and back-end disagree on where the
+        request-line ends, the back-end may interpret the remainder as
+        a second request or extra headers.
+
+        Probes:
+        1. Space-in-URL: GET /path HTTP/1.1/../admin HTTP/1.1
+        2. Absolute-URI confusion: GET http://host/path HTTP/1.1
+           vs. relative path routing
+        3. HTTP version downgrade: HTTP/0.9 omits headers entirely
+        """
+        results: List[SmugglingResult] = []
+        logger.debug(f"[Smuggling] Testing request-line injection on {host}:{port}")
+
+        probes = [
+            # Space-in-path: if back-end treats space as end-of-URI it sees
+            # "HTTP/1.1" as the path's next token
+            (
+                "space_in_path",
+                f"GET {path} HTTP/1.1/../admin HTTP/1.1\r\n"
+                f"Host: {host}\r\n"
+                f"Connection: close\r\n"
+                f"\r\n",
+            ),
+            # Absolute-URI: some proxies forward absolute URI but back-end
+            # expects relative path -> different routing
+            (
+                "absolute_uri",
+                f"GET http://{host}{path} HTTP/1.1\r\n"
+                f"Host: evil.com\r\n"
+                f"Connection: close\r\n"
+                f"\r\n",
+            ),
+            # Version downgrade: HTTP/0.9 has no headers; if proxy
+            # forwards this, back-end may read following bytes as body
+            (
+                "http09_downgrade",
+                f"GET {path}\r\n",
+            ),
+            # Tab-separated method: some parsers accept \t as delimiter
+            (
+                "tab_method",
+                f"GET\t{path}\tHTTP/1.1\r\n"
+                f"Host: {host}\r\n"
+                f"Connection: close\r\n"
+                f"\r\n",
+            ),
+        ]
+
+        for probe_name, raw_str in probes:
+            try:
+                elapsed, data = await self._send_raw(
+                    host, port, use_tls, raw_str.encode("latin-1"),
+                    read_timeout=max(self.timeout, SMUGGLE_DELAY_HEADER),
+                )
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
+                continue
+
+            if not data:
+                continue
+
+            decoded = data.decode("latin-1", errors="replace")
+            status = self._parse_status_code(data)
+
+            # A 200 for absolute-URI with wrong Host is notable
+            if probe_name == "absolute_uri" and status == 200:
+                results.append(SmugglingResult(
+                    url="",
+                    technique="request_line_injection",
+                    evidence=(
+                        "Server returned 200 for absolute-URI request with "
+                        "conflicting Host header (evil.com). Proxy may route "
+                        "on Host while back-end uses absolute URI, enabling "
+                        "cache poisoning or routing desync."
+                    ),
+                    confidence=0.55,
+                ))
+
+            # Tab-separated request accepted
+            if probe_name == "tab_method" and status and 200 <= status < 500:
+                results.append(SmugglingResult(
+                    url="",
+                    technique="request_line_injection",
+                    evidence=(
+                        f"Server accepted tab-delimited request line "
+                        f"(status {status}). Non-standard delimiter "
+                        f"handling may allow request-line desync."
+                    ),
+                    confidence=0.40,
+                ))
+
+            # Timing anomaly on any probe
+            if self._is_timing_anomaly(elapsed, baseline):
+                results.append(SmugglingResult(
+                    url="",
+                    technique="request_line_injection",
+                    evidence=(
+                        f"Timing anomaly ({elapsed:.2f}s vs baseline "
+                        f"{baseline:.2f}s) with request-line injection "
+                        f"probe '{probe_name}'."
+                    ),
+                    confidence=min(0.75, 0.4 + (elapsed - baseline) / 20),
+                ))
+                break
+
+        return results
+
+    # ──────────────────────────────────────────────────────────
+    # WebSocket smuggling
+    # ──────────────────────────────────────────────────────────
+
+    async def _detect_websocket_smuggling(
+        self,
+        host: str,
+        port: int,
+        use_tls: bool,
+        path: str,
+        baseline: float,
+    ) -> List[SmugglingResult]:
+        """
+        WebSocket smuggling: if a reverse proxy sees a 101 Upgrade
+        response, it may stop inspecting the tunnel.  An attacker can
+        trigger a fake 101 from a co-operative back-end (or via header
+        injection) and then smuggle arbitrary HTTP traffic through the
+        now-opaque tunnel.
+
+        We probe for:
+        1. WebSocket upgrade acceptance (101) — the proxy tunnels
+        2. Non-101 response to Upgrade: websocket — proxy may still
+           treat connection as upgraded (parser differential)
+        3. h2c upgrade as tunnel vector
+        """
+        results: List[SmugglingResult] = []
+        logger.debug(f"[Smuggling] Testing WebSocket smuggling on {host}:{port}")
+
+        # Standard WebSocket upgrade
+        import hashlib
+        ws_key = base64.b64encode(b"smuggle-probe-key!").decode()
+        ws_upgrade = (
+            f"GET {path} HTTP/1.1\r\n"
+            f"Host: {host}\r\n"
+            f"Upgrade: websocket\r\n"
+            f"Connection: Upgrade\r\n"
+            f"Sec-WebSocket-Key: {ws_key}\r\n"
+            f"Sec-WebSocket-Version: 13\r\n"
+            f"\r\n"
+        )
+
+        try:
+            elapsed, data = await self._send_raw(
+                host, port, use_tls, ws_upgrade.encode(),
+                read_timeout=self.timeout,
+            )
+        except Exception as _exc:
+            logger.debug(f"Suppressed Exception: {_exc}")
+            return results
+
+        if data:
+            status = self._parse_status_code(data)
+
+            if status == 101:
+                results.append(SmugglingResult(
+                    url="",
+                    technique="websocket_smuggling",
+                    evidence=(
+                        "Server returned 101 Switching Protocols for "
+                        "WebSocket upgrade. If a reverse proxy tunnels "
+                        "the connection post-upgrade, arbitrary HTTP "
+                        "requests can be smuggled through the tunnel."
+                    ),
+                    confidence=0.50,
+                ))
+            elif status and 200 <= status < 400:
+                # Proxy might THINK it's upgraded even though back-end
+                # didn't return 101 — Varnish / HAProxy differential
+                results.append(SmugglingResult(
+                    url="",
+                    technique="websocket_smuggling",
+                    evidence=(
+                        f"Server returned {status} (not 101) for WebSocket "
+                        f"upgrade request. Some proxies may still treat the "
+                        f"connection as upgraded, enabling tunnel smuggling."
+                    ),
+                    confidence=0.30,
+                ))
+
+        # h2c upgrade tunnel probe — if proxy forwards h2c upgrade and
+        # opens a tunnel, HTTP/1.1 requests can be smuggled inside
+        h2c_upgrade = (
+            f"GET {path} HTTP/1.1\r\n"
+            f"Host: {host}\r\n"
+            f"Upgrade: h2c\r\n"
+            f"Connection: Upgrade, HTTP2-Settings\r\n"
+            f"HTTP2-Settings: AAMAAABkAAQCAAAAAAIAAAAA\r\n"
+            f"\r\n"
+        )
+
+        try:
+            elapsed2, data2 = await self._send_raw(
+                host, port, use_tls, h2c_upgrade.encode(),
+                read_timeout=self.timeout,
+            )
+        except Exception as _exc:
+            logger.debug(f"Suppressed Exception: {_exc}")
+            return results
+
+        if data2:
+            status2 = self._parse_status_code(data2)
+            if status2 == 101:
+                results.append(SmugglingResult(
+                    url="",
+                    technique="websocket_smuggling",
+                    evidence=(
+                        "Server returned 101 for h2c upgrade. If the "
+                        "reverse proxy forwards the upgrade and tunnels "
+                        "the connection, arbitrary HTTP/1.1 requests can "
+                        "be smuggled through the h2c tunnel."
+                    ),
+                    confidence=0.55,
+                ))
+
+        return results
+
+    # ──────────────────────────────────────────────────────────
+    # Header newline injection
+    # ──────────────────────────────────────────────────────────
+
+    async def _detect_header_newline_injection(
+        self,
+        host: str,
+        port: int,
+        use_tls: bool,
+        path: str,
+        baseline: float,
+    ) -> List[SmugglingResult]:
+        """
+        Header-based newline injection: inject \r\n sequences inside
+        header VALUES to terminate headers early and inject a second
+        request.  Differs from CRLF scanner (which checks for header
+        injection in the response); here we test whether the front-end
+        / back-end *parse* injected newlines differently, leading to
+        request splitting.
+        """
+        results: List[SmugglingResult] = []
+        logger.debug(f"[Smuggling] Testing header-newline injection on {host}:{port}")
+
+        # Inject a fake second request inside the X-Custom header value
+        second_request = (
+            "GET /header-inject-probe HTTP/1.1\r\n"
+            f"Host: {host}\r\n"
+            "Connection: close\r\n"
+            "\r\n"
+        )
+
+        probes = [
+            # Bare \r\n in header value
+            (
+                "crlf_in_header_value",
+                f"GET {path} HTTP/1.1\r\n"
+                f"Host: {host}\r\n"
+                f"X-Custom: test\r\n{second_request}",
+            ),
+            # Line folding (obs-fold): space after \r\n
+            # RFC 7230 deprecated but some servers still accept
+            (
+                "obs_fold",
+                f"GET {path} HTTP/1.1\r\n"
+                f"Host: {host}\r\n"
+                f"X-Custom: test\r\n CONTINUED_VALUE\r\n"
+                f"Connection: close\r\n"
+                f"\r\n",
+            ),
+            # Only \n (no \r) — some parsers treat bare LF as line ending
+            (
+                "bare_lf",
+                f"GET {path} HTTP/1.1\r\n"
+                f"Host: {host}\r\n"
+                f"X-Custom: test\nInjected: true\r\n"
+                f"Connection: close\r\n"
+                f"\r\n",
+            ),
+        ]
+
+        for probe_name, raw_str in probes:
+            try:
+                elapsed, data = await self._send_raw(
+                    host, port, use_tls, raw_str.encode("latin-1"),
+                    read_timeout=max(self.timeout, SMUGGLE_DELAY_HEADER),
+                )
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
+                continue
+
+            if not data:
+                continue
+
+            decoded = data.decode("latin-1", errors="replace")
+            status = self._parse_status_code(data)
+
+            # If we get two HTTP response status lines, the second
+            # request was parsed — smuggling confirmed
+            status_lines = re.findall(r"HTTP/1\.[01]\s+\d{3}", decoded)
+            if len(status_lines) >= 2:
+                results.append(SmugglingResult(
+                    url="",
+                    technique="header_newline_injection",
+                    evidence=(
+                        f"Got {len(status_lines)} HTTP response status lines "
+                        f"from probe '{probe_name}'. The injected newline "
+                        f"split the request, and the back-end processed the "
+                        f"smuggled second request."
+                    ),
+                    confidence=0.90,
+                ))
+                return results  # High-confidence — done
+
+            # obs-fold accepted means server handles deprecated line folding
+            if probe_name == "obs_fold" and status and 200 <= status < 400:
+                results.append(SmugglingResult(
+                    url="",
+                    technique="header_newline_injection",
+                    evidence=(
+                        f"Server accepted obs-fold (line folding) in header "
+                        f"value (status {status}). If front-end and back-end "
+                        f"handle obs-fold differently, header-based desync "
+                        f"is possible."
+                    ),
+                    confidence=0.35,
+                ))
+
+            # Timing anomaly
+            if self._is_timing_anomaly(elapsed, baseline):
+                results.append(SmugglingResult(
+                    url="",
+                    technique="header_newline_injection",
+                    evidence=(
+                        f"Timing anomaly ({elapsed:.2f}s vs baseline "
+                        f"{baseline:.2f}s) with header newline injection "
+                        f"probe '{probe_name}'."
+                    ),
+                    confidence=min(0.70, 0.4 + (elapsed - baseline) / 20),
+                ))
+                break
 
         return results
 

@@ -23,7 +23,7 @@ import re
 import random
 import time
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import urlparse, urljoin
 
 import aiohttp
@@ -359,7 +359,7 @@ class APIBruteforcer:
             results = await asyncio.gather(*tasks, return_exceptions=True)
 
             for probe in results:
-                if isinstance(probe, Exception) or probe is None:
+                if isinstance(probe, BaseException) or probe is None:
                     continue
                 result.endpoints_probed += 1
 
@@ -483,7 +483,7 @@ class APIBruteforcer:
 
             try:
                 start = time.monotonic()
-                kwargs = {"allow_redirects": False}
+                kwargs: Dict[str, Any] = {"allow_redirects": False}
                 if extra_headers:
                     kwargs["headers"] = extra_headers
                 if body:
