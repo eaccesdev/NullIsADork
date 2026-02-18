@@ -694,6 +694,74 @@ class SecretExtractor:
          re.compile(r'://[A-Za-z0-9._%+-]+:([^@\s]{8,})@[^\s"\']+'), 0.70),
         ("Environment Variable Leak", "config", "env_var_leak",
          re.compile(r'(?:SECRET|PASSWORD|TOKEN|API_KEY|APIKEY|ACCESS_KEY|PRIVATE_KEY|AUTH)\s*[=:]\s*["\']?([A-Za-z0-9/+=_-]{16,})', re.I), 0.55),
+
+        # =============== v8.0: ADDITIONAL HIGH-VALUE PATTERNS ===============
+
+        # ── AWS Session Tokens (temporary creds, often more powerful) ──
+        ("AWS Session Token (Prefix)", "cloud", "aws_session_prefix",
+         re.compile(r'(?:FwoGZXIvYXdzE|IQoJb3JpZ2luX)[A-Za-z0-9/+=]{100,600}'), 0.80),
+        ("AWS Temp Access Key", "cloud", "aws_temp_access",
+         re.compile(r'ASIA[0-9A-Z]{16}'), 0.92),
+
+        # ── Git Credentials in URLs ──
+        ("Git Credential URL", "credential", "git_cred_url",
+         re.compile(r'https?://[A-Za-z0-9._%+-]+:[A-Za-z0-9._%+-]+@(?:github|gitlab|bitbucket)\.[a-z]+'), 0.90),
+
+        # ── Docker / K8s ──
+        ("Docker Registry Auth", "credential", "docker_registry_auth",
+         re.compile(r'"auth"\s*:\s*"([A-Za-z0-9+/=]{20,})"'), 0.70),
+        ("K8s Service Account Token", "cloud", "k8s_sa_token",
+         re.compile(r'eyJhbGciOiJSUzI1NiIsImtpZCI6[A-Za-z0-9_-]{50,}'), 0.75),
+
+        # ── Terraform / Infrastructure State ──
+        ("Terraform State Secret", "credential", "tf_state_secret",
+         re.compile(r'"(?:password|secret_key|auth_token|access_key)"\s*:\s*"([^"]{8,})"'), 0.65),
+
+        # ── Webhook Secrets ──
+        ("GitHub Webhook Secret", "credential", "github_webhook_secret",
+         re.compile(r'(?:github|GITHUB)[._-]?WEBHOOK[._-]?SECRET["\s:=]+["\']?([A-Za-z0-9_-]{20,})', re.I), 0.85),
+
+        # ── Payment Intent Client Secrets (high value — can confirm/capture) ──
+        ("Stripe PI Client Secret", "gateway", "stripe_pi_client_secret",
+         re.compile(r'pi_[A-Za-z0-9]{24,50}_secret_[A-Za-z0-9]{24,50}'), 0.95),
+        ("Stripe SetupIntent Secret", "gateway", "stripe_seti_secret",
+         re.compile(r'seti_[A-Za-z0-9]{24,50}_secret_[A-Za-z0-9]{24,50}'), 0.95),
+        ("Stripe Client Secret in JSON", "gateway", "stripe_cs_json",
+         re.compile(r'"client[_-]?[Ss]ecret"\s*:\s*"((?:pi|seti)_[A-Za-z0-9_]+_secret_[A-Za-z0-9_]+)"'), 0.95),
+
+        # ── Tokenized Card Data (replayable in some configs) ──
+        ("Stripe Payment Method Token", "gateway", "stripe_pm_token",
+         re.compile(r'pm_[A-Za-z0-9]{24,50}'), 0.75),
+        ("Stripe Customer Token", "gateway", "stripe_cus_token",
+         re.compile(r'cus_[A-Za-z0-9]{14,30}'), 0.70),
+        ("Stripe Charge ID", "gateway", "stripe_charge",
+         re.compile(r'ch_[A-Za-z0-9]{24,50}'), 0.65),
+        ("Stripe Subscription ID", "gateway", "stripe_sub",
+         re.compile(r'sub_[A-Za-z0-9]{24,50}'), 0.60),
+        ("Braintree Payment Nonce", "gateway", "braintree_nonce",
+         re.compile(r'"(?:payment_method_nonce|nonce)"\s*:\s*"([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})"'), 0.80),
+        ("Square Payment Nonce", "gateway", "square_nonce",
+         re.compile(r'cnon:[A-Za-z0-9_-]{20,}'), 0.80),
+
+        # ── Masked PAN Detection (indicates live card DB) ──
+        ("Masked PAN (Asterisk)", "card", "masked_pan_asterisk",
+         re.compile(r'(?<![0-9])\d{4}[*]{4,8}\d{4}(?![0-9])'), 0.50),
+        ("Masked PAN (X)", "card", "masked_pan_x",
+         re.compile(r'(?<![0-9])\d{4}[Xx]{4,8}\d{4}(?![0-9])'), 0.50),
+        ("Last4 in JSON", "card", "last4_json",
+         re.compile(r'"(?:last4|last_four|card_last4)"\s*:\s*"?(\d{4})"?'), 0.45),
+
+        # ── Apple Pay / Google Pay Merchant Config ──
+        ("Apple Pay Merchant ID", "gateway", "apple_pay_merchant",
+         re.compile(r'merchant\.(?:com|net|org)\.[a-zA-Z0-9.-]+'), 0.65),
+        ("Google Pay Merchant ID", "gateway", "gpay_merchant",
+         re.compile(r'"merchantId"\s*:\s*"(BCR2DN[A-Z0-9]{10,})"'), 0.80),
+
+        # ── Neon / Upstash / Convex (modern serverless DB) ──
+        ("Upstash Redis Token", "database", "upstash_redis",
+         re.compile(r'(?:UPSTASH)[._-]?(?:REDIS[._-]?)?(?:REST[._-]?)?TOKEN["\s:=]+["\']?([A-Za-z0-9_=-]{20,})', re.I), 0.85),
+        ("Convex Deploy Key", "cloud", "convex_deploy",
+         re.compile(r'prod:[a-z0-9]{8}:[a-z0-9]{32,}'), 0.80),
     ]
     
     # False positive filters (skip matches containing these)
@@ -805,17 +873,28 @@ class SecretExtractor:
         if len(set(value)) < 4:
             return True
 
-        # ── Prefix-based identifier detection (sk_, pk_, rzp_) ──
-        # NOTE: pi_ (payment intents) and acct_ (connect accounts) are PUBLIC IDs,
-        # not secrets — they are suppressed at config level, but also skip FP bypass here.
-        _prefixes = ('sk_', 'pk_', 'pmc_', 'rzp_')
-        if value_lower.startswith(_prefixes):
+        # ── Prefix-based identifier detection ──
+        # Known-real prefixes from payment gateways & API services
+        _prefixes = ('sk_', 'pk_', 'pmc_', 'rzp_', 'sq0', 'FLWSECK', 'FLWPUBK',
+                     'whsec_', 'shpat_', 'shpss_', 'shpca_', 'shppa_',
+                     'ghp_', 'gho_', 'ghu_', 'ghs_', 'ghr_', 'glpat-',
+                     'test_', 'live_', 'sbp_', 're_')
+        if value_lower.startswith(_prefixes) or value.startswith(_prefixes):
             # Known-real prefixes that DO contain mixed case (Stripe live/test keys)
             _real_prefixes = (
                 'sk_live_', 'sk_test_', 'pk_live_', 'pk_test_',
                 'sk_sbox_', 'pk_sbox_',  # Checkout.com
                 'rk_live_', 'rk_test_',  # Stripe restricted keys
                 'rzp_live_', 'rzp_test_',  # Razorpay
+                'test_', 'live_',  # Adyen client keys
+                'sq0atp-', 'sq0csp-', 'sq0idp-',  # Square tokens
+                'FLWSECK-', 'FLWPUBK-',  # Flutterwave
+                'whsec_',  # Stripe webhook signing
+                'shpat_', 'shpss_', 'shpca_', 'shppa_',  # Shopify
+                'ghp_', 'gho_', 'ghu_', 'ghs_', 'ghr_',  # GitHub
+                'glpat-',  # GitLab
+                'sbp_',  # Supabase
+                're_',  # Resend
             )
             if value.startswith(_real_prefixes):
                 # This is a real key format — only reject if very obviously fake
@@ -1230,6 +1309,20 @@ class SecretExtractor:
         "/swagger/v1/swagger.json",
         # Political donation platforms
         "/actblue/", "/anedot/", "/winred/",
+        # v8.0: Git config leak probing
+        "/.git/config", "/.git/HEAD", "/.gitignore",
+        "/.env", "/.env.local", "/.env.production",
+        # v8.0: JS bundles & Service Workers (often contain embedded keys)
+        "/sw.js", "/service-worker.js", "/manifest.json",
+        "/asset-manifest.json", "/build-manifest.json",
+        # v8.0: Common config/debug endpoints
+        "/debug/", "/info", "/health", "/status",
+        "/server-status", "/server-info",
+        "/.well-known/openid-configuration",
+        "/wp-config.php.bak", "/web.config",
+        "/.htpasswd", "/.htaccess",
+        "/config.json", "/config.yml", "/config.yaml",
+        "/package.json", "/composer.json",
     ]
 
     async def deep_extract_site(self, url: str,

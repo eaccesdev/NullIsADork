@@ -63,7 +63,9 @@ def build_card_config() -> DorkerConfig:
     config.cookie_extraction_enabled = False # Session cookies = noise
     config.ecom_checker_enabled = False     # Ecom platform detection = noise
     config.key_validation_enabled = True    # Needed for /checkkey manual validation
-    config.secret_extraction_enabled = False # Disabled — was flooding Telegram feed
+    config.secret_extraction_enabled = True  # v8.0: Re-enabled — a Stripe SK found here gives
+                                              # access to ALL customer cards via API. Gateway keys
+                                              # on card-hunting sites are extremely high-value.
 
     # ── Keep useful features ──
     config.deep_crawl_enabled = True        # Crawl to find param URLs for SQLi

@@ -1,0 +1,53 @@
+# CMS/platform names for (CMS) placeholder dork patterns
+# v8.0: Used by dork_generator.py for CMS-specific dork generation
+wordpress
+woocommerce
+magento
+prestashop
+opencart
+shopify
+bigcommerce
+drupal
+joomla
+typo3
+concrete5
+craft cms
+expression engine
+squarespace
+wix
+weebly
+ghost
+hugo
+jekyll
+gatsby
+nextjs
+nuxtjs
+strapi
+directus
+contentful
+sanity.io
+saleor
+medusa
+sylius
+thirtybees
+zen cart
+oscommerce
+cs-cart
+x-cart
+ecwid
+volusion
+3dcart
+pinnacle cart
+nopcommerce
+kentico
+umbraco
+sitecore
+aem
+episerver
+sitefinity
+orchard cms
+miva merchant
+americommerce
+corecommerce
+foxycart
+snipcart

@@ -1,0 +1,59 @@
+# Gateway names for (GW) placeholder dork patterns
+# v8.0: Used by dork_generator.py for gateway-specific dork generation
+stripe
+paypal
+braintree
+adyen
+square
+authorize.net
+worldpay
+checkout.com
+2checkout
+nmi
+cybersource
+sagepay
+opayo
+klarna
+afterpay
+affirm
+sezzle
+eway
+mollie
+razorpay
+payu
+paystack
+flutterwave
+paygate
+wepay
+fastspring
+paddle
+gocardless
+chargebee
+recurly
+bluepay
+usaepay
+moneris
+bambora
+payeezy
+first data
+heartland
+global payments
+paysafe
+skrill
+neteller
+bitpay
+coinbase commerce
+nowpayments
+mercadopago
+pagseguro
+cielo
+redsys
+beanstream
+ippay
+transnational
+cardconnect
+paymentcloud
+durango merchant
+iats payments
+collect.js
+spreedly

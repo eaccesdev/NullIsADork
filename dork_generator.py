@@ -84,6 +84,18 @@ class DorkGenerator:
         'inurl:"search(PT)?q=" "(KW)" "add to cart"',
         'inurl:"search(PT)?keyword=" "(KW)" "price"',
         'inurl:"result(PT)?search=" "(KW)" "store"',
+
+        # ── v8.0: Gateway-specific injectable URL patterns ──
+        'inurl:"(PT)?(PP)=" "(GW)" "checkout" -github -docs',
+        'inurl:"(PT)?(PP)=" "(GW)" "payment" -github -docs',
+        'inurl:".php?(PP)=" "(GW)" "key" -github',
+        'inurl:".php?(PP)=" intext:"(GW)" "error" -github',
+        'filetype:env "(GW)" "secret" OR "key" -github',
+
+        # ── v8.0: CMS-specific injectable patterns ──
+        'inurl:"(PT)?(PP)=" "(CMS)" "shop" -github -docs',
+        '"powered by (CMS)" inurl:"(PT)?(PP)=" -github',
+        '"(CMS)" inurl:".php?(PP)=" "payment" -github',
     ]
 
     # v5.0: Full static dork arsenal — 1,500+ proven dorks (ACTIVE in generate_all)
@@ -1645,6 +1657,93 @@ class DorkGenerator:
         '"powered by prestashop" intext:"card" -github',
         'inurl:"/wp-content/" intext:"sk_live_" -github',
         'inurl:"/wp-includes/" intext:"pk_live_" -github',
+
+        # ═══════════════ v8.0: SQL ERROR MESSAGE DORKS (already-broken sites) ═══════════════
+        'intext:"SQLSTATE[" "checkout" -github -stackoverflow -docs',
+        'intext:"SQLSTATE[" "payment" -github -stackoverflow -docs',
+        'intext:"SQLSTATE[" "order" -github -stackoverflow -docs',
+        'intext:"mysql_fetch_array()" "card" -github -stackoverflow',
+        'intext:"mysql_fetch_array()" "login" -github -stackoverflow',
+        'intext:"pg_connect()" inurl:".php" -github -stackoverflow',
+        'intext:"pg_query()" "error" -github -stackoverflow',
+        'intext:"ORA-01756" -github -stackoverflow -docs',
+        'intext:"ORA-00933" -github -stackoverflow -docs',
+        'intext:"You have an error in your SQL syntax" "checkout" -github -stackoverflow',
+        'intext:"You have an error in your SQL syntax" "store" -github -stackoverflow',
+        'intext:"You have an error in your SQL syntax" inurl:"id=" -github -stackoverflow',
+        'intext:"Unclosed quotation mark" inurl:".asp" -github -stackoverflow',
+        'intext:"Microsoft OLE DB Provider for SQL Server" "error" -github -stackoverflow',
+        'intext:"ODBC SQL Server Driver" "error" -github -stackoverflow',
+        'intext:"supplied argument is not a valid MySQL" -github -stackoverflow',
+        'intext:"Warning: pg_" inurl:".php?id=" -github -stackoverflow',
+        'intext:"Syntax error" inurl:".php?id=" "shop" -github -stackoverflow',
+        'intext:"SQL command not properly ended" -github -stackoverflow -docs',
+        'intext:"unterminated quoted string" inurl:".php" -github -stackoverflow',
+
+        # ═══════════════ v8.0: CACHED PAGE DORKS (access removed content) ═══════════════
+        'cache:site:.gov "api_key" OR "password" OR "secret"',
+        'cache:site:.edu "mysql" "password" -docs',
+
+        # ═══════════════ v8.0: CI/CD PIPELINE LEAKS ═══════════════
+        'filetype:yml "STRIPE_SECRET_KEY" "deploy" -github',
+        'filetype:yml "AWS_SECRET_ACCESS_KEY" "deploy" -github',
+        'filetype:yaml "MYSQL_ROOT_PASSWORD" "deploy" -github',
+        '"circle.yml" "STRIPE" -github',
+        '"travis.yml" "API_KEY" -github',
+        '.github/workflows filetype:yml "sk_live_" -github',
+        'filetype:yml "env:" "secret:" "deploy" -github',
+        '"bitbucket-pipelines.yml" "password" -github',
+        '"Jenkinsfile" "credentials" "payment" -github -docs',
+
+        # ═══════════════ v8.0: MOBILE APP BACKEND LEAKS ═══════════════
+        '"x-api-key" filetype:json "payment" -github',
+        '"Authorization" "Bearer" filetype:json "stripe" -github',
+        'filetype:plist "stripe" "api" -github',
+        'filetype:plist "password" OR "secret" -github',
+        'inurl:"/api/v1/" intext:"sk_live_" -github',
+        'inurl:"/api/v2/" intext:"secret" -github',
+        'inurl:"graphql" intext:"mutation" "payment" -github -docs',
+
+        # ═══════════════ v8.0: INVOICE/RECEIPT/STATEMENT DORKS (card data in PDFs) ═══════════════
+        'filetype:pdf "invoice" "card ending in" -template',
+        'filetype:pdf "receipt" "visa" OR "mastercard" "total"',
+        'filetype:pdf "statement" "account number" "billing"',
+        'filetype:xls "card" "cvv" OR "expiry" -template',
+        'filetype:xlsx "credit card" "payment" -template',
+        'filetype:csv "card_number" OR "cc_number" -github',
+        'filetype:csv "pan" "expiry" "cvv" -template -github',
+
+        # ═══════════════ v8.0: WEBHOOK/CALLBACK ENDPOINTS ═══════════════
+        'inurl:"webhook" "stripe" -github -docs',
+        'inurl:"callback" "payment" "status" -github -docs',
+        'inurl:"ipn" "paypal" -github -docs',
+        'inurl:"/notify" "payment" "order" -github -docs',
+        'inurl:"webhook" "sk_live_" -github',
+        'inurl:"/api/webhook" inurl:"payment" -github',
+
+        # ═══════════════ v8.0: MODERN SAAS / SERVERLESS LEAKS ═══════════════
+        'filetype:env "SUPABASE_KEY" OR "SUPABASE_URL" -github',
+        'filetype:env "NEXT_PUBLIC_STRIPE" -github',
+        'filetype:env "NUXT_" "KEY" OR "SECRET" -github',
+        'filetype:env "VERCEL_" "token" -github',
+        'filetype:env "FIREBASE_" "KEY" -github',
+        'filetype:env "CLERK_SECRET_KEY" -github',
+        '"next.config" intext:"STRIPE" -github',
+        'inurl:"_next/static" intext:"pk_live_" -github',
+        'inurl:"/_nuxt/" intext:"pk_live_" -github',
+
+        # ═══════════════ v8.0: GIT/CONFIG EXPOSURE ═══════════════
+        'inurl:"/.git/" "refs/heads" -github',
+        'inurl:"/.git/config" "[remote" -github',
+        'inurl:"/.git/logs/HEAD" -github',
+        'intitle:"index of" ".git/config" -github',
+        'intitle:"index of" ".env.production" -github',
+        'intitle:"index of" "docker-compose" -github',
+
+        # ═══════════════ v8.0: NEGATIVE SPACE DORKS (exclude known-safe) ═══════════════
+        'inurl:".php?id=" intext:"payment" -github -stackoverflow -docs -medium -dev.to -tutorial',
+        'inurl:".php?id=" "checkout" "card" -github -stackoverflow -medium -tutorial -example',
+        'inurl:".asp?id=" "billing" "account" -github -stackoverflow -docs -tutorial',
     ]
 
 
@@ -1734,6 +1833,9 @@ class DorkGenerator:
             "(DE)": "de.txt",
             "(PF)": "pf.txt",
             "(SF)": "sf.txt",
+            # v8.0: Gateway and CMS wordlists for targeted dorks
+            "(GW)": "gw.txt",
+            "(CMS)": "cms.txt",
         }
         
         for prefix, filename in param_files.items():
@@ -1816,6 +1918,35 @@ class DorkGenerator:
     # ── v7.0 C.3: Dork Quality Filtering ─────────────────────────────────────
     # Regex-based quality gate applied after pool assembly to reject malformed
     # or low-quality dorks before they waste search engine quota.
+
+    # v8.0: Noise domain/site exclusions — these domains return documentation,
+    # tutorials, and discussion pages that waste engine quota and never have
+    # real vulnerabilities or secrets.
+    _NOISE_EXCLUSIONS = [
+        "-stackoverflow", "-medium.com", "-dev.to", "-tutorial",
+        "-example.com", "-w3schools", "-geeksforgeeks",
+    ]
+
+    @classmethod
+    def _inject_noise_exclusions(cls, dork: str) -> str:
+        """Append noise exclusions to dorks that don't already have enough.
+        
+        Only adds exclusions if the dork has fewer than 2 existing exclusions
+        and won't exceed the 256-char limit.
+        """
+        existing_exclusions = dork.count(" -")
+        if existing_exclusions >= 2:
+            return dork  # Already has enough exclusions
+        
+        # Pick 2-3 random exclusions to add variety and stay under limits
+        to_add = random.sample(cls._NOISE_EXCLUSIONS, min(3, len(cls._NOISE_EXCLUSIONS)))
+        result = dork
+        for excl in to_add:
+            candidate = f"{result} {excl}"
+            if len(candidate) > 250:  # Leave margin for engine
+                break
+            result = candidate
+        return result
 
     _DORK_OPERATOR_RE = re.compile(
         r'\b(inurl|intext|intitle|filetype|ext|site|allintitle|allinurl|allintext|cache)\s*:', re.I
@@ -2066,6 +2197,63 @@ class DorkGenerator:
                     f"from {len(top)} top scorers")
         return result
 
+    # ── v8.0: Time-Bombed Dork Generation ─────────────────────────────────
+    # Rolling date-window dorks surface recently-indexed content that hasn't
+    # been secured yet. Fresh .env files, config leaks, error pages.
+
+    @staticmethod
+    def _generate_time_bombed_dorks(max_dorks: int = 200) -> List[str]:
+        """Generate dorks with after: date operators for recent content.
+        
+        Uses rolling 7/14/30/90-day windows to find recently indexed leaks.
+        """
+        from datetime import datetime, timedelta
+        
+        now = datetime.utcnow()
+        windows = [
+            ("7d", now - timedelta(days=7)),
+            ("14d", now - timedelta(days=14)),
+            ("30d", now - timedelta(days=30)),
+            ("90d", now - timedelta(days=90)),
+        ]
+        
+        # Base dorks to apply time windows to
+        base_dorks = [
+            'filetype:env "STRIPE_SECRET" OR "sk_live_" -github',
+            'filetype:env "DB_PASSWORD" -github',
+            'filetype:env "AWS_SECRET_ACCESS_KEY" -github',
+            'filetype:sql "INSERT INTO" "card" OR "payment"',
+            'filetype:log "sk_live_" OR "pk_live_"',
+            'intitle:"index of" ".env" -github',
+            'intitle:"index of" ".git" -github',
+            'intitle:"index of" "backup.sql"',
+            'inurl:".env" intext:"STRIPE" -github -gitlab',
+            'inurl:".git/config" -github',
+            'inurl:"phpinfo.php"',
+            'filetype:json "client_secret" "client_id" -github -npm',
+            'filetype:yml "STRIPE_SECRET_KEY" -github',
+            'filetype:env "SUPABASE_KEY" -github',
+            'filetype:env "NEXT_PUBLIC_STRIPE" -github',
+            'filetype:csv "card_number" -github',
+            '"docker-compose" "MYSQL_ROOT_PASSWORD" -github',
+            'intext:"SQLSTATE[" "payment" -github -stackoverflow',
+            'filetype:pdf "invoice" "card ending in"',
+            'inurl:"webhook" "stripe" -github -docs',
+        ]
+        
+        dorks = []
+        for base in base_dorks:
+            if len(dorks) >= max_dorks:
+                break
+            # Pick a random window for each base dork
+            window_name, dt = random.choice(windows)
+            date_str = dt.strftime("%Y-%m-%d")
+            dork = f'{base} after:{date_str}'
+            dorks.append(dork)
+        
+        random.shuffle(dorks)
+        return dorks[:max_dorks]
+
     def generate_all(self, max_total: int = 1500000, max_per_pattern: int = 500,
                      priority_ratio: float = 0.0, dork_mode: str = "both",
                      dork_scorer=None) -> List[str]:
@@ -2126,6 +2314,18 @@ class DorkGenerator:
             except Exception as e:
                 logger.debug(f"[C.1] Smart dork generation failed: {e}")
         
+        # 0c. v8.0: Time-bombed dorks (fresh content within date windows)
+        time_bomb_count = 0
+        try:
+            time_bombs = self._generate_time_bombed_dorks(max_dorks=200)
+            for dork in time_bombs:
+                if _add_priority(dork):
+                    time_bomb_count += 1
+            if time_bomb_count:
+                logger.info(f"[v8.0] Added {time_bomb_count} time-bombed dorks")
+        except Exception as e:
+            logger.debug(f"[v8.0] Time-bombed dork generation failed: {e}")
+        
         # 1. Custom dorks (user-supplied pool) — always included
         custom_pool = self.custom_dorks.copy()
         random.shuffle(custom_pool)
@@ -2155,6 +2355,9 @@ class DorkGenerator:
                 for dork in generated:
                     if len(seen) >= max_total:
                         break
+                    # v8.0: Auto-inject noise exclusions for dynamic dorks
+                    # that don't already have enough exclusions
+                    dork = self._inject_noise_exclusions(dork)
                     _add_other(dork)
         else:
             logger.info(f"Skipping dynamic dorks (dork_mode={dork_mode})")
