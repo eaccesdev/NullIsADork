@@ -284,6 +284,122 @@ class SearchParser:
                 urls.append(url)
         return _dedup(urls)
 
+    # v8.3: Browser-only engine parsers (sites that block HTTP scraping / require JS)
+    @staticmethod
+    def swisscows(html: str) -> List[str]:
+        """Parse Swisscows search results (Next.js SPA — must be browser-rendered)."""
+        urls = []
+        # Swisscows renders results as article/div elements after JS hydration
+        for match in re.finditer(r'<a[^>]+href="(https?://[^"]+)"[^>]*class="[^"]*web-results', html):
+            url = match.group(1)
+            if not _is_search_domain(url) and "swisscows" not in url:
+                urls.append(url)
+        # Fallback: any external link inside result-like containers
+        for match in re.finditer(r'<article[^>]*>.*?<a[^>]+href="(https?://[^"]+)"', html, re.DOTALL):
+            url = match.group(1)
+            if not _is_search_domain(url) and "swisscows" not in url:
+                urls.append(url)
+        # Generic: links with cite or URL-like text
+        for match in re.finditer(r'<a[^>]+href="(https?://[^"]+)"[^>]*>[^<]*(?:\.com|\.org|\.net|\.io)', html):
+            url = match.group(1)
+            if not _is_search_domain(url) and "swisscows" not in url:
+                urls.append(url)
+        # Last resort: all external links with meaningful text
+        for match in re.finditer(r'<a[^>]+href="(https?://[^"]+)"[^>]*>(.{10,80}?)</a>', html, re.DOTALL):
+            url = match.group(1)
+            if not _is_search_domain(url) and "swisscows" not in url:
+                urls.append(url)
+        return _dedup(urls)
+
+    @staticmethod
+    def mojeek(html: str) -> List[str]:
+        """Parse Mojeek search results (own UK index, blocks HTTP scrapers)."""
+        urls = []
+        # Primary: result list items
+        for match in re.finditer(r'<li[^>]+class="[^"]*results-standard[^"]*"[^>]*>.*?<a[^>]+href="(https?://[^"]+)"', html, re.DOTALL):
+            url = match.group(1)
+            if "mojeek" not in url:
+                urls.append(url)
+        # Organic block links
+        for match in re.finditer(r'<a[^>]+class="[^"]*ob[^"]*"[^>]+href="(https?://[^"]+)"', html):
+            url = match.group(1)
+            if "mojeek" not in url:
+                urls.append(url)
+        # Generic result links
+        for match in re.finditer(r'<a[^>]+href="(https?://[^"]+)"[^>]*>(.{10,80}?)</a>', html, re.DOTALL):
+            url = match.group(1)
+            text = match.group(2)
+            if "mojeek" not in url and not _is_search_domain(url):
+                urls.append(url)
+        return _dedup(urls)
+
+    @staticmethod
+    def dogpile(html: str) -> List[str]:
+        """Parse Dogpile search results (Cloudflare-protected, needs browser)."""
+        urls = []
+        # Dogpile organic: web-bing result blocks
+        for match in re.finditer(r'<a[^>]+class="[^"]*web-bing__title[^"]*"[^>]+href="(https?://[^"]+)"', html):
+            url = match.group(1)
+            if "dogpile.com" not in url and "infospace.com" not in url:
+                urls.append(url)
+        # Result links
+        for match in re.finditer(r'<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="(https?://[^"]+)"', html):
+            url = match.group(1)
+            if "dogpile.com" not in url:
+                urls.append(url)
+        # Fallback: any external link
+        for match in re.finditer(r'<a[^>]+href="(https?://[^"]+)"[^>]*>(.{10,80}?)</a>', html, re.DOTALL):
+            url = match.group(1)
+            if "dogpile.com" not in url and "infospace.com" not in url and not _is_search_domain(url):
+                urls.append(url)
+        return _dedup(urls)
+
+    @staticmethod
+    def ask(html: str) -> List[str]:
+        """Parse Ask.com search results (needs browser rendering)."""
+        urls = []
+        for match in re.finditer(r'<a[^>]+class="[^"]*PartialSearchResults-item-title-link[^"]*"[^>]+href="(https?://[^"]+)"', html):
+            url = match.group(1)
+            if "ask.com" not in url:
+                urls.append(url)
+        for match in re.finditer(r'<a[^>]+class="[^"]*result-link[^"]*"[^>]+href="(https?://[^"]+)"', html):
+            url = match.group(1)
+            if "ask.com" not in url:
+                urls.append(url)
+        for match in re.finditer(r'<a[^>]+href="(https?://[^"]+)"[^>]*>(.{10,80}?)</a>', html, re.DOTALL):
+            url = match.group(1)
+            if "ask.com" not in url and not _is_search_domain(url) and "/web?" not in url:
+                urls.append(url)
+        return _dedup(urls)
+
+    @staticmethod
+    def metager(html: str) -> List[str]:
+        """Parse MetaGer search results (German meta-search)."""
+        urls = []
+        for match in re.finditer(r'<a[^>]+class="[^"]*result-title[^"]*"[^>]+href="(https?://[^"]+)"', html):
+            url = match.group(1)
+            if "metager" not in url:
+                urls.append(url)
+        for match in re.finditer(r'<a[^>]+href="(https?://[^"]+)"[^>]*>(.{10,80}?)</a>', html, re.DOTALL):
+            url = match.group(1)
+            if "metager" not in url and not _is_search_domain(url):
+                urls.append(url)
+        return _dedup(urls)
+
+    @staticmethod
+    def searxng(html: str) -> List[str]:
+        """Parse SearXNG search results (meta-search, multiple instances)."""
+        urls = []
+        for match in re.finditer(r'<a[^>]+href="(https?://[^"]+)"[^>]*class="[^"]*result[^"]*"', html):
+            url = match.group(1)
+            if not _is_search_domain(url):
+                urls.append(url)
+        for match in re.finditer(r'<h[34][^>]*>.*?<a[^>]+href="(https?://[^"]+)"', html, re.DOTALL):
+            url = match.group(1)
+            if not _is_search_domain(url):
+                urls.append(url)
+        return _dedup(urls)
+
 
 # Engines config: name → (search URL template, parser function, wait selector)
 BROWSER_ENGINES = {
@@ -336,6 +452,37 @@ BROWSER_ENGINES = {
         "wait": "[data-testid], .is-web, .result",
         "captcha_indicators": ["captcha", "robot"],
     },
+    # v8.3: Browser-only engines (block HTTP scraping, need JS rendering)
+    "swisscows": {
+        "url": "https://swisscows.com/en/web?query={query}",
+        "parser": SearchParser.swisscows,
+        "wait": "article, .web-results, [class*='result']",
+        "captcha_indicators": ["captcha", "robot"],
+    },
+    "mojeek": {
+        "url": "https://www.mojeek.com/search?q={query}",
+        "parser": SearchParser.mojeek,
+        "wait": ".results-standard, .result, ul.results",
+        "captcha_indicators": ["automated queries", "captcha", "robot"],
+    },
+    "dogpile": {
+        "url": "https://www.dogpile.com/serp?q={query}",
+        "parser": SearchParser.dogpile,
+        "wait": ".web-bing__result, .result, .organic",
+        "captcha_indicators": ["captcha", "challenge", "moment"],
+    },
+    "ask": {
+        "url": "https://www.ask.com/web?q={query}",
+        "parser": SearchParser.ask,
+        "wait": ".PartialSearchResults, .result, .algo",
+        "captcha_indicators": ["captcha", "robot"],
+    },
+    "metager": {
+        "url": "https://metager.org/meta/meta.ger3?eingabe={query}",
+        "parser": SearchParser.metager,
+        "wait": ".result, .result-title, #results",
+        "captcha_indicators": ["captcha", "robot"],
+    },
 }
 
 
@@ -345,6 +492,8 @@ SEARCH_DOMAINS = {
     "google.com", "google.co", "bing.com", "duckduckgo.com",
     "startpage.com", "yahoo.com", "brave.com", "ecosia.org",
     "qwant.com", "aol.com", "msn.com", "yandex.com",
+    "swisscows.com", "mojeek.com", "dogpile.com", "ask.com",
+    "metager.org", "infospace.com", "searx.me",
 }
 
 def _is_search_domain(url: str) -> bool:

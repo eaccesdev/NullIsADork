@@ -494,6 +494,7 @@ class DuckDuckGoSearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -558,6 +559,7 @@ class BingSearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -600,6 +602,7 @@ class StartpageSearch(SearchEngine):
                 async with session.post("https://www.startpage.com/sp/search", headers=self.headers,
                                         data=data, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, "https://www.startpage.com/sp/search")
@@ -643,6 +646,7 @@ class YahooSearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -683,6 +687,7 @@ class EcosiaSearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -728,6 +733,7 @@ class QwantSearch(SearchEngine):
             try:
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     data = await resp.json()
                     results = []
@@ -762,6 +768,7 @@ class BraveSearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -805,6 +812,7 @@ class AOLSearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -845,6 +853,7 @@ class YandexSearch(SearchEngine):
                 headers["Accept-Language"] = "en-US,en;q=0.9,ru;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -909,6 +918,7 @@ class AskSearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -963,6 +973,7 @@ class DogpileSearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -1121,6 +1132,7 @@ class YouSearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -1195,6 +1207,7 @@ class MojeekSearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -1260,6 +1273,7 @@ class NaverSearch(SearchEngine):
                 headers["Accept-Language"] = "en-US,en;q=0.9,ko;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -1507,6 +1521,7 @@ class BingRegionalSearch(SearchEngine):
                                 proxy_to_use = None  # retry direct
                                 continue
                             if resp.status != 200:
+                                logger.debug(f"[{self.name}] HTTP {resp.status}")
                                 return []
                             html = await resp.text()
                             self._detect_captcha_in_response(resp.status, html, url)
@@ -1580,6 +1595,7 @@ class YahooJPSearch(SearchEngine):
                 headers["Accept-Language"] = "ja,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -1618,6 +1634,7 @@ class BaiduSearch(SearchEngine):
                 headers["Accept-Language"] = "zh-CN,zh;q=0.9,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -1665,6 +1682,7 @@ class SogouSearch(SearchEngine):
                 headers["Accept-Language"] = "zh-CN,zh;q=0.9,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -1703,6 +1721,7 @@ class SeznamSearch(SearchEngine):
                 headers["Accept-Language"] = "cs,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -1741,6 +1760,7 @@ class CocCocSearch(SearchEngine):
                 headers["Accept-Language"] = "vi,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -1777,6 +1797,7 @@ class YandexRUSearch(SearchEngine):
                 headers["Accept-Language"] = "ru,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -1824,6 +1845,7 @@ class YandexTRSearch(SearchEngine):
                 headers["Accept-Language"] = "tr,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -1862,6 +1884,7 @@ class GooSearch(SearchEngine):
                 headers["Accept-Language"] = "ja,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -1900,6 +1923,7 @@ class DaumSearch(SearchEngine):
                 headers["Accept-Language"] = "ko,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -1943,6 +1967,7 @@ class QwantLiteSearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -1989,6 +2014,7 @@ class SwisscowsSearch(SearchEngine):
                 headers["Accept-Language"] = "en,de;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2037,6 +2063,7 @@ class ExalidSearch(SearchEngine):
                 headers["Accept-Language"] = "fr,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2071,6 +2098,7 @@ class GibiruSearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2110,6 +2138,7 @@ class MetagerSearch(SearchEngine):
                 headers["Accept-Language"] = "de,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2146,6 +2175,7 @@ class PresearchSearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2190,6 +2220,7 @@ class YepSearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2227,6 +2258,7 @@ class AlexandriaNLSearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2266,6 +2298,7 @@ class MailRuSearch(SearchEngine):
                 headers["Accept-Language"] = "ru,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2311,6 +2344,7 @@ class RamblerSearch(SearchEngine):
                 headers["Accept-Language"] = "ru,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2356,6 +2390,7 @@ class HaosouSearch(SearchEngine):
                 headers["Accept-Language"] = "zh-CN,zh;q=0.9,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2404,6 +2439,7 @@ class ShenmaSearch(SearchEngine):
                 headers["User-Agent"] = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2442,6 +2478,7 @@ class PetalSearch(SearchEngine):
                 headers["Accept-Language"] = "en,zh;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2480,6 +2517,7 @@ class ZumSearch(SearchEngine):
                 headers["Accept-Language"] = "ko,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2518,6 +2556,7 @@ class NateSearch(SearchEngine):
                 headers["Accept-Language"] = "ko,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2563,6 +2602,7 @@ class ParsijooSearch(SearchEngine):
                 headers["Accept-Language"] = "fa,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2601,6 +2641,7 @@ class NajdiSearch(SearchEngine):
                 headers["Accept-Language"] = "sl,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2639,6 +2680,7 @@ class SearchChSearch(SearchEngine):
                 headers["Accept-Language"] = "de,fr;q=0.8,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2677,6 +2719,7 @@ class SapoSearch(SearchEngine):
                 headers["Accept-Language"] = "pt,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2715,6 +2758,7 @@ class VirgilioSearch(SearchEngine):
                 headers["Accept-Language"] = "it,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2753,6 +2797,7 @@ class FireballSearch(SearchEngine):
                 headers["Accept-Language"] = "de,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2791,6 +2836,7 @@ class WallaSearch(SearchEngine):
                 headers["Accept-Language"] = "he,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2829,6 +2875,7 @@ class KvasirSearch(SearchEngine):
                 headers["Accept-Language"] = "no,nb;q=0.9,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2867,6 +2914,7 @@ class LeitSearch(SearchEngine):
                 headers["Accept-Language"] = "is,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2905,6 +2953,7 @@ class OnetSearch(SearchEngine):
                 headers["Accept-Language"] = "pl,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2943,6 +2992,7 @@ class InteriaSearch(SearchEngine):
                 headers["Accept-Language"] = "pl,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -2981,6 +3031,7 @@ class CentrumSearch(SearchEngine):
                 headers["Accept-Language"] = "cs,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -3019,6 +3070,7 @@ class MetaUaSearch(SearchEngine):
                 headers["Accept-Language"] = "uk,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -3057,6 +3109,7 @@ class SanookSearch(SearchEngine):
                 headers["Accept-Language"] = "th,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -3095,6 +3148,7 @@ class CariSearch(SearchEngine):
                 headers["Accept-Language"] = "ms,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -3133,6 +3187,7 @@ class RediffSearch(SearchEngine):
                 headers["Accept-Language"] = "en-IN,en;q=0.9,hi;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -3171,6 +3226,7 @@ class UolBuscaSearch(SearchEngine):
                 headers["Accept-Language"] = "pt-BR,pt;q=0.9,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -3209,6 +3265,7 @@ class AnanziSearch(SearchEngine):
                 headers["Accept-Language"] = "en-ZA,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -3245,6 +3302,7 @@ class MarginaliaSearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -3281,6 +3339,7 @@ class WibySearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -3319,6 +3378,7 @@ class EgerinSearch(SearchEngine):
                 headers["Accept-Language"] = "ku,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -3357,6 +3417,7 @@ class YongzinSearch(SearchEngine):
                 headers["Accept-Language"] = "bo,zh;q=0.5,en;q=0.3"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -3401,6 +3462,7 @@ class YahooRegionalSearch(SearchEngine):
                 headers["Accept-Language"] = "en-US,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -3496,6 +3558,7 @@ class YandexUASearch(SearchEngine):
                 headers["Accept-Language"] = "uk,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -3543,6 +3606,7 @@ class YandexKZSearch(SearchEngine):
                 headers["Accept-Language"] = "kk,ru;q=0.8,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -3590,6 +3654,7 @@ class YandexBYSearch(SearchEngine):
                 headers["Accept-Language"] = "be,ru;q=0.8,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -3639,6 +3704,7 @@ class ExciteJPSearch(SearchEngine):
                 headers["Accept-Language"] = "ja,en;q=0.5"
                 async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -3682,6 +3748,7 @@ class GigablastSearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -3727,6 +3794,7 @@ class LukolSearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -3763,6 +3831,7 @@ class OscoboSearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -3799,6 +3868,7 @@ class InfinitySearch(SearchEngine):
             try:
                 async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
                     if resp.status != 200:
+                        logger.debug(f"[{self.name}] HTTP {resp.status}")
                         return []
                     html = await resp.text()
                     self._detect_captcha_in_response(resp.status, html, url)
@@ -3887,6 +3957,7 @@ class GooglePSESearch(SearchEngine):
                         pass
                     raise RateLimitError("Google PSE API key invalid or quota exceeded")
                 if resp.status != 200:
+                    logger.debug(f"[{self.name}] HTTP {resp.status}")
                     return []
                 data = await resp.json(content_type=None)
                 results = []
@@ -3953,6 +4024,7 @@ class BingAPISearch(SearchEngine):
                 if resp.status in (401, 403):
                     raise RateLimitError("Bing API key invalid or quota exceeded")
                 if resp.status != 200:
+                    logger.debug(f"[{self.name}] HTTP {resp.status}")
                     return []
                 data = await resp.json(content_type=None)
                 results = []
@@ -4445,32 +4517,32 @@ class MultiSearch:
         Bing, Yahoo, Naver, etc. don't support `inurl:` — they treat it as literal
         text, returning pages ABOUT dork syntax instead of actual matching URLs.
         
-        For these engines, we strip `inurl:"..."` and keep just the quoted content
-        phrases, which makes the engine search for actual page content.
+        For these engines, we strip ALL dork operators and keep just the quoted
+        content phrases, which makes the engine search for actual page content.
+        
+        Returns empty string if sanitization leaves nothing useful (caller should skip).
         """
         if engine_name not in MultiSearch._NO_INURL_ENGINES:
             return query
         
         import re
-        # Strip inurl:"..." — extract the literal content if useful
-        # e.g. inurl:"product.php?id=" "add to cart" → "product.php?id=" "add to cart"
-        sanitized = re.sub(r'\binurl:"[^"]*"', '', query)
-        sanitized = re.sub(r"\binurl:'[^']*'", '', sanitized)
-        sanitized = re.sub(r'\binurl:\S+', '', sanitized)
-        
-        # Strip intitle:"..." for non-Google engines  
-        sanitized = re.sub(r'\bintitle:"[^"]*"', '', sanitized)
-        sanitized = re.sub(r'\bintitle:\S+', '', sanitized)
+        # Strip ALL dork operators — inurl, intitle, intext, filetype, ext, allin*
+        sanitized = re.sub(r'\b(?:inurl|intitle|intext|allintitle|allinurl|allintext):"[^"]*"', '', query)
+        sanitized = re.sub(r"\b(?:inurl|intitle|intext|allintitle|allinurl|allintext):'[^']*'", '', sanitized)
+        sanitized = re.sub(r'\b(?:inurl|intitle|intext|allintitle|allinurl|allintext):\S+', '', sanitized)
         
         # Strip ext: / filetype: operators
         sanitized = re.sub(r'\b(?:ext|filetype):\S+', '', sanitized)
         
+        # Strip after:/before: date operators (not supported by most engines)
+        sanitized = re.sub(r'\b(?:after|before):\S+', '', sanitized)
+        
         # Clean up extra whitespace
         sanitized = ' '.join(sanitized.split())
         
-        # If stripping left us with almost nothing, return original
+        # If stripping left us with almost nothing, return empty (caller should skip)
         if len(sanitized.strip()) < 10:
-            return query
+            return ''
         
         return sanitized.strip()
 
@@ -4544,12 +4616,15 @@ class MultiSearch:
             if randomize_page:
                 _start_page = random.randint(0, 4)
 
-            # v6.2: Query engines in PARALLEL batches of N instead of sequentially
-            # Filter to engines that can handle this query
-            _eligible = []
+            # v8.3: Query ALL engines — operator engines first, then non-operator
+            # with sanitized queries. Previous versions gated out non-operator engines
+            # entirely for operator-heavy dorks, but since ALL Western operator engines
+            # are dead/blocked, this starved the pipeline. Now we use a two-phase
+            # approach: operator engines run first, then non-operator engines with
+            # sanitized (operator-stripped) queries fill the gap.
+            _operator_eligible = []
+            _nonop_eligible = []
             for name in available:
-                if _query_needs_operators and not self._engine_supports_operators(name):
-                    continue
                 if not self.health.is_available(name):
                     continue
                 if name == "firecrawl":
@@ -4562,7 +4637,16 @@ class MultiSearch:
                     continue
                 if name == "you_api" and not self.you_api_key:
                     continue
-                _eligible.append(name)
+                # v8.3: Split into operator vs non-operator pools
+                if _query_needs_operators and not self._engine_supports_operators(name):
+                    # Non-operator engine — only include if sanitization keeps something useful
+                    sanitized = self._sanitize_query_for_engine(query, name)
+                    if sanitized:  # Non-empty = enough content phrases survived
+                        _nonop_eligible.append(name)
+                else:
+                    _operator_eligible.append(name)
+            # Operator engines first, then non-operator engines as supplemental
+            _eligible = _operator_eligible + _nonop_eligible
 
             # v8.2: Browser as PRIMARY — fire browser search in parallel with first HTTP batch
             _browser_task = None
@@ -4633,6 +4717,9 @@ class MultiSearch:
                         engine = engine_cls(proxy=ep, session=session)
 
                     engine_query = self._sanitize_query_for_engine(query, name)
+                    if not engine_query:
+                        # v8.3: Sanitization stripped everything — skip this engine
+                        return (name, [], None)
                     results = []
                     for pg in range(_start_page, _start_page + self.max_pages):
                         try:

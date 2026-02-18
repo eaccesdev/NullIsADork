@@ -223,6 +223,11 @@ class DorkerConfig:
             "startpage",
             "yahoo",         # v8.2: Yahoo via Playwright
             "brave",         # v8.2: Brave via Playwright (own index)
+            "swisscows",     # v8.3: JS SPA — needs browser to render
+            "mojeek",        # v8.3: IP-blocked for HTTP, browser with fingerprint works
+            "dogpile",       # v8.3: Cloudflare-gated — browser only
+            "ask",           # v8.3: HTTP returns 400, browser renders fine
+            "metager",       # v8.3: Rate-limits HTTP, browser avoids
         ]
     )  # Engines to try in headless mode
 
