@@ -601,18 +601,8 @@ class MadyDorkerPipeline:
             except Exception as e:
                 logger.debug(f"[INIT] Recon pipeline init failed: {e}")
 
-        # v7.0: Credential tester & breach lookup
+        # v7.0: Credential tester — deferred init (needs self.reporter & self.db)
         self.credential_tester = None
-        if HAS_CREDENTIAL_TESTER:
-            try:
-                self.credential_tester = CredentialTester(
-                    config=self.config,
-                    reporter=self.reporter,
-                    db=self.db,
-                )
-                logger.info("[INIT] Credential tester ready")
-            except Exception as e:
-                logger.debug(f"[INIT] Credential tester init failed: {e}")
 
         # v3.3: Payment site discovery engine
         self.payment_discoverer = None  # Initialized after proxy_manager is set up
@@ -812,6 +802,18 @@ class MadyDorkerPipeline:
                 self.searcher.dork_scorer.warm_start(_dork_rows)
         except Exception as e:
             logger.debug(f"DorkScorer warm-start failed: {e}")
+
+        # v7.0: Credential tester & breach lookup (after reporter+db are ready)
+        if HAS_CREDENTIAL_TESTER:
+            try:
+                self.credential_tester = CredentialTester(
+                    config=self.config,
+                    reporter=self.reporter,
+                    db=self.db,
+                )
+                logger.info("[INIT] Credential tester ready")
+            except Exception as e:
+                logger.debug(f"[INIT] Credential tester init failed: {e}")
 
         # v3.3: Initialize payment discovery engine (after DB is ready)
         if HAS_PAYMENT_DISCOVERY:
@@ -1085,6 +1087,7 @@ class MadyDorkerPipeline:
 
         # In-memory state (synced to DB)
         self.seen_domains: Set[str] = set()
+        self.seen_urls: Set[str] = set()
         self.vulnerable_urls: List[Dict] = []
         self.found_gateways: List[Dict] = []
         self.found_secrets: List[Dict] = []
@@ -1991,6 +1994,7 @@ class MadyDorkerPipeline:
             "api_bruteforce": None,
             "subdomains": [],
             "dir_fuzz": [],
+            "vulns": [],
             "mady_fed": 0,
         }
 
