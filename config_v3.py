@@ -368,6 +368,17 @@ class DorkerConfig:
     subdomain_enum_enabled: bool = True  # Subdomain discovery via crt.sh + DNS brute
     dir_fuzz_enabled: bool = True  # Directory/file fuzzing for sensitive paths
 
+    # =============== v7.4: SCANNER EXPLOITATION CHAIN CONFIG ===============
+    dir_fuzz_wordlist_path: str = ""  # External wordlist for dir fuzzer (empty = built-in)
+    dir_fuzz_recursive: bool = True   # Recursive directory discovery
+    dir_fuzz_max_depth: int = 3       # Max recursion depth for dir fuzzer
+    lfi_auto_read: bool = True        # Auto-read high-value files on confirmed LFI
+    ssrf_auto_chain: bool = True      # Auto-chain SSRF (credential theft, port scan)
+    ssti_auto_exploit: bool = True    # Auto-exploit chain on confirmed SSTI+RCE
+    xss_polyglot_mode: bool = True    # Enable polyglot/mXSS generation
+    xss_csp_analysis: bool = True     # Analyze CSP headers for bypass opportunities
+    xss_mutation_fuzz: bool = True    # Mutation-based XSS fuzzing for WAF bypass
+
     # =============== PER-STAGE TIMEOUTS (v4.2.1 — speed tuning) ===============
     # Each pipeline stage gets a hard asyncio timeout so no single step can
     # blow the entire url_process_timeout budget.  Values in seconds.

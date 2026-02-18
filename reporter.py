@@ -58,7 +58,7 @@ _VULN_BASE_SCORES: Dict[str, float] = {
     "cors": 5.3, "crlf": 6.1, "redirect": 4.3, "open_redirect": 4.3,
     "smuggling": 9.8, "deserialization": 9.8,
     "nosql": 8.5, "graphql": 7.5, "jwt": 7.5,
-    "prototype": 7.5, "default": 5.0,
+    "prototype": 7.5, "dir_fuzz": 4.5, "default": 5.0,
 }
 
 # Injection-type multipliers
@@ -929,6 +929,218 @@ class TelegramReporter:
         await self._send_message(text)
         self._log_finding("secret", url, _sev_label, _sev_score,
                           {"type": secret_type, "category": category})
+
+    # ──────────────────────────────────────────────────────────
+    # v7.4: Vulnerability-specific reporters
+    # ──────────────────────────────────────────────────────────
+
+    async def report_xss(self, url: str, param: str, xss_type: str,
+                         context: str, payload: str, confidence: float,
+                         evidence: str = "", waf_bypassed: str = ""):
+        """Report XSS vulnerability."""
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="xss", waf_bypassed=bool(waf_bypassed),
+        )
+
+        type_icons = {
+            "reflected": "🪞", "dom": "🌐", "stored": "💾", "blind": "👁️",
+        }
+        icon = type_icons.get(xss_type, "⚡")
+
+        text = (
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"{icon} <b>XSS VULNERABILITY</b>\n"
+            f"{_sev_emoji} Severity: {_sev_label} ({_sev_score}/10)\n\n"
+            f"<b>Type:</b>       {html.escape(xss_type.upper())}\n"
+            f"<b>Context:</b>    {html.escape(context)}\n"
+            f"<b>Parameter:</b>  <code>{html.escape(param)}</code>\n"
+            f"<b>Payload:</b>    <code>{html.escape(payload[:100])}</code>\n"
+            f"<b>Confidence:</b> {confidence:.0%}\n"
+            f"<b>URL:</b>        <code>{html.escape(url[:120])}</code>\n"
+        )
+        if waf_bypassed:
+            text += f"<b>WAF Bypass:</b> {html.escape(waf_bypassed)}\n"
+        if evidence:
+            text += f"<b>Evidence:</b>   <code>{html.escape(evidence[:150])}</code>\n"
+        text += (
+            f"<b>Time:</b>       {datetime.now().strftime('%H:%M:%S')}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"#xss #{xss_type} #{context}"
+        )
+
+        await self._send_message(text)
+        self._log_finding("xss", url, _sev_label, _sev_score,
+                          {"type": xss_type, "param": param, "context": context})
+
+    async def report_ssrf(self, url: str, param: str, ssrf_type: str,
+                          payload: str, evidence: str = "",
+                          cloud_provider: str = "", target_reached: str = "",
+                          confidence: float = 0.0):
+        """Report SSRF vulnerability."""
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="ssrf", data_found=bool(cloud_provider),
+        )
+
+        type_icons = {
+            "cloud_meta": "☁️", "aws_cred_theft": "🔑", "gcp_token_theft": "🔑",
+            "gopher_redis": "🗄️", "internal_portscan": "🔍", "dns_rebinding": "🌐",
+        }
+        icon = type_icons.get(ssrf_type, "🎯")
+
+        text = (
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"{icon} <b>SSRF VULNERABILITY</b>\n"
+            f"{_sev_emoji} Severity: {_sev_label} ({_sev_score}/10)\n\n"
+            f"<b>Type:</b>       {html.escape(ssrf_type)}\n"
+            f"<b>Parameter:</b>  <code>{html.escape(param)}</code>\n"
+            f"<b>Payload:</b>    <code>{html.escape(payload[:100])}</code>\n"
+            f"<b>Target:</b>     {html.escape(target_reached[:80])}\n"
+        )
+        if cloud_provider:
+            text += f"<b>Cloud:</b>      {html.escape(cloud_provider.upper())}\n"
+        text += (
+            f"<b>Confidence:</b> {confidence:.0%}\n"
+            f"<b>URL:</b>        <code>{html.escape(url[:120])}</code>\n"
+        )
+        if evidence:
+            text += f"<b>Evidence:</b>   <code>{html.escape(evidence[:200])}</code>\n"
+        text += (
+            f"<b>Time:</b>       {datetime.now().strftime('%H:%M:%S')}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"#ssrf #{ssrf_type}"
+        )
+
+        await self._send_message(text)
+        self._log_finding("ssrf", url, _sev_label, _sev_score,
+                          {"type": ssrf_type, "param": param, "cloud": cloud_provider})
+
+    async def report_ssti(self, url: str, param: str, engine: str,
+                          payload: str, rce_possible: bool = False,
+                          rce_output: str = "", confidence: float = 0.0):
+        """Report SSTI vulnerability."""
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="ssti", data_found=rce_possible,
+        )
+
+        text = (
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"🧪 <b>SSTI VULNERABILITY</b>\n"
+            f"{_sev_emoji} Severity: {_sev_label} ({_sev_score}/10)\n\n"
+            f"<b>Engine:</b>     {html.escape(engine)}\n"
+            f"<b>Parameter:</b>  <code>{html.escape(param)}</code>\n"
+            f"<b>RCE:</b>        {'✅ CONFIRMED' if rce_possible else '❌ Not confirmed'}\n"
+            f"<b>Payload:</b>    <code>{html.escape(payload[:100])}</code>\n"
+            f"<b>Confidence:</b> {confidence:.0%}\n"
+            f"<b>URL:</b>        <code>{html.escape(url[:120])}</code>\n"
+        )
+        if rce_output:
+            text += f"<b>RCE Output:</b> <code>{html.escape(rce_output[:200])}</code>\n"
+        text += (
+            f"<b>Time:</b>       {datetime.now().strftime('%H:%M:%S')}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"#ssti #{engine} {'#rce' if rce_possible else ''}"
+        )
+
+        await self._send_message(text)
+        self._log_finding("ssti", url, _sev_label, _sev_score,
+                          {"engine": engine, "rce": rce_possible, "param": param})
+
+    async def report_lfi(self, url: str, param: str, lfi_type: str,
+                         payload: str, files_read: int = 0,
+                         secrets_found: int = 0, evidence: str = "",
+                         confidence: float = 0.0):
+        """Report LFI/Path Traversal vulnerability."""
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="lfi", data_found=files_read > 0, secret_key=secrets_found > 0,
+        )
+
+        text = (
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"📂 <b>LFI / PATH TRAVERSAL</b>\n"
+            f"{_sev_emoji} Severity: {_sev_label} ({_sev_score}/10)\n\n"
+            f"<b>Type:</b>       {html.escape(lfi_type)}\n"
+            f"<b>Parameter:</b>  <code>{html.escape(param)}</code>\n"
+            f"<b>Payload:</b>    <code>{html.escape(payload[:100])}</code>\n"
+            f"<b>Files Read:</b> {files_read}\n"
+            f"<b>Secrets:</b>    {secrets_found}\n"
+            f"<b>Confidence:</b> {confidence:.0%}\n"
+            f"<b>URL:</b>        <code>{html.escape(url[:120])}</code>\n"
+        )
+        if evidence:
+            text += f"<b>Evidence:</b>   <code>{html.escape(evidence[:200])}</code>\n"
+        text += (
+            f"<b>Time:</b>       {datetime.now().strftime('%H:%M:%S')}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"#lfi #{lfi_type}"
+        )
+
+        await self._send_message(text)
+        self._log_finding("lfi", url, _sev_label, _sev_score,
+                          {"type": lfi_type, "param": param, "files_read": files_read,
+                           "secrets": secrets_found})
+
+    async def report_xxe(self, url: str, param: str, xxe_type: str,
+                         payload: str, data_extracted: str = "",
+                         confidence: float = 0.0):
+        """Report XXE vulnerability."""
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="xxe", data_found=bool(data_extracted),
+        )
+
+        text = (
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"📋 <b>XXE VULNERABILITY</b>\n"
+            f"{_sev_emoji} Severity: {_sev_label} ({_sev_score}/10)\n\n"
+            f"<b>Type:</b>       {html.escape(xxe_type)}\n"
+            f"<b>Parameter:</b>  <code>{html.escape(param)}</code>\n"
+            f"<b>Payload:</b>    <code>{html.escape(payload[:100])}</code>\n"
+            f"<b>Confidence:</b> {confidence:.0%}\n"
+            f"<b>URL:</b>        <code>{html.escape(url[:120])}</code>\n"
+        )
+        if data_extracted:
+            text += f"<b>Data:</b>       <code>{html.escape(data_extracted[:200])}</code>\n"
+        text += (
+            f"<b>Time:</b>       {datetime.now().strftime('%H:%M:%S')}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"#xxe #{xxe_type}"
+        )
+
+        await self._send_message(text)
+        self._log_finding("xxe", url, _sev_label, _sev_score,
+                          {"type": xxe_type, "param": param})
+
+    async def report_dir_fuzz(self, url: str, hits: int,
+                              sensitive: int = 0, api_specs: int = 0,
+                              secrets_found: int = 0, technology: str = ""):
+        """Report directory fuzzing results."""
+        if hits == 0:
+            return
+
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="dir_fuzz", data_found=sensitive > 0, secret_key=secrets_found > 0,
+        )
+
+        text = (
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"📁 <b>DIRECTORY FUZZING</b>\n"
+            f"{_sev_emoji} Severity: {_sev_label} ({_sev_score}/10)\n\n"
+            f"<b>Total Hits:</b>  {hits}\n"
+            f"<b>Sensitive:</b>   {sensitive}\n"
+            f"<b>API Specs:</b>   {api_specs}\n"
+            f"<b>Secrets:</b>     {secrets_found}\n"
+        )
+        if technology:
+            text += f"<b>Technology:</b>  {html.escape(technology)}\n"
+        text += (
+            f"<b>Target:</b>      <code>{html.escape(url[:120])}</code>\n"
+            f"<b>Time:</b>        {datetime.now().strftime('%H:%M:%S')}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"#dirfuzz"
+        )
+
+        await self._send_message(text)
+        self._log_finding("dir_fuzz", url, _sev_label, _sev_score,
+                          {"hits": hits, "sensitive": sensitive, "secrets": secrets_found})
 
     async def report_status(self, extra_info: Dict = None):
         """Send periodic status update.

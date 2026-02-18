@@ -3194,7 +3194,11 @@ class MadyDorkerPipeline:
                     if getattr(self.config, "dir_fuzz_enabled", True) and not _has_query_params:
                         try:
                             dir_result = await asyncio.wait_for(
-                                fuzz_directories(url, session=session, timeout=5.0),
+                                fuzz_directories(
+                                    url, session=session, timeout=5.0,
+                                    wordlist_path=getattr(self.config, "dir_fuzz_wordlist_path", ""),
+                                    recursive=getattr(self.config, "dir_fuzz_recursive", True),
+                                ),
                                 timeout=self.config.stage_timeout_dir_fuzz,
                             )
                             if dir_result.hits:
@@ -3204,6 +3208,8 @@ class MadyDorkerPipeline:
                                     "sensitive": len(dir_result.sensitive_files),
                                     "backups": len(dir_result.backup_files),
                                     "configs": len(dir_result.config_files),
+                                    "api_specs": len(getattr(dir_result, 'api_specs', [])),
+                                    "technology": getattr(dir_result, 'technology', ''),
                                 }
 
                                 # Feed discovered paths with query params into SQLi pool
@@ -3238,6 +3244,22 @@ class MadyDorkerPipeline:
                                             df_msg += f"  [{cf.status}] <code>{cf.url[-60:]}</code>\n"
 
                                     await self._report_dedup(url, "dir_fuzz", url[:60], df_msg)
+                                    # v7.4: Use new dedicated reporter
+                                    if self.reporter:
+                                        try:
+                                            _secrets = sum(
+                                                len(getattr(h, 'secrets_found', []))
+                                                for h in dir_result.hits
+                                            )
+                                            await self.reporter.report_dir_fuzz(
+                                                url, dir_result.total_found,
+                                                sensitive=len(dir_result.sensitive_files),
+                                                api_specs=len(getattr(dir_result, 'api_specs', [])),
+                                                secrets_found=_secrets,
+                                                technology=getattr(dir_result, 'technology', ''),
+                                            )
+                                        except Exception:
+                                            pass
                                     logger.info(
                                         f"[DirFuzz] {url[:50]} → {dir_result.total_found} hits "
                                         f"({len(dir_result.sensitive_files)} sensitive)"
@@ -4068,6 +4090,16 @@ class MadyDorkerPipeline:
                                         f"{_conf_bar} {xr.confidence:.0%} confidence\n"
                                         f"━━━━━━━━━━━━━━━━━━━━",
                                     )
+                                    # v7.4: Use new dedicated reporter
+                                    if self.reporter:
+                                        try:
+                                            await self.reporter.report_xss(
+                                                url, xr.parameter, xr.xss_type,
+                                                xr.context, xr.payload_used, xr.confidence,
+                                                evidence=xr.evidence, waf_bypassed=xr.waf_bypassed,
+                                            )
+                                        except Exception:
+                                            pass
                         except Exception as e:
                             logger.debug(f"XSS scan error: {e}")
 
@@ -4099,6 +4131,16 @@ class MadyDorkerPipeline:
                                         f"{_conf_bar} {sr.confidence:.0%} confidence\n"
                                         f"━━━━━━━━━━━━━━━━━━━━",
                                     )
+                                    # v7.4: Use new dedicated reporter
+                                    if self.reporter:
+                                        try:
+                                            await self.reporter.report_ssti(
+                                                url, sr.parameter, sr.engine,
+                                                sr.payload_used, sr.rce_possible,
+                                                sr.rce_output, sr.confidence,
+                                            )
+                                        except Exception:
+                                            pass
                         except Exception as e:
                             logger.debug(f"SSTI scan error: {e}")
 
@@ -4169,6 +4211,20 @@ class MadyDorkerPipeline:
                                         f"{_conf_bar} {lr.confidence:.0%} confidence\n"
                                         f"━━━━━━━━━━━━━━━━━━━━",
                                     )
+                                    # v7.4: Use new dedicated reporter
+                                    if self.reporter:
+                                        try:
+                                            _files_read = len(getattr(lr, 'auto_read_files', {}))
+                                            _secrets = len(getattr(lr, 'secrets_found', []))
+                                            await self.reporter.report_lfi(
+                                                url, lr.parameter, lr.lfi_type,
+                                                lr.payload_used if hasattr(lr, 'payload_used') else "",
+                                                files_read=_files_read, secrets_found=_secrets,
+                                                evidence=lr.evidence if hasattr(lr, 'evidence') else "",
+                                                confidence=lr.confidence,
+                                            )
+                                        except Exception:
+                                            pass
                         except Exception as e:
                             logger.debug(f"LFI scan error: {e}")
 
@@ -4197,6 +4253,18 @@ class MadyDorkerPipeline:
                                         f"{_cloud}\n"
                                         f"━━━━━━━━━━━━━━━━━━━━",
                                     )
+                                    # v7.4: Use new dedicated reporter
+                                    if self.reporter:
+                                        try:
+                                            await self.reporter.report_ssrf(
+                                                url, sr.parameter, sr.ssrf_type,
+                                                sr.payload_used, evidence=sr.evidence,
+                                                cloud_provider=sr.cloud_provider,
+                                                target_reached=sr.target_reached,
+                                                confidence=sr.confidence,
+                                            )
+                                        except Exception:
+                                            pass
                         except Exception as e:
                             logger.debug(f"SSRF scan error: {e}")
 
