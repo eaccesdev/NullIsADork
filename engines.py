@@ -4025,8 +4025,8 @@ class YouAPISearch(SearchEngine):
             ) as resp:
                 if resp.status == 429:
                     raise RateLimitError("You.com API rate limited")
-                if resp.status in (401, 403):
-                    raise RateLimitError("You.com API key invalid or quota exceeded")
+                if resp.status in (401, 402, 403):
+                    raise RateLimitError("You.com API key invalid / credits exhausted / quota exceeded")
                 if resp.status != 200:
                     logger.warning(f"[YouAPI] HTTP {resp.status}")
                     return []
