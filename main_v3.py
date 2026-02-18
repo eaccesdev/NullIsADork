@@ -3923,8 +3923,25 @@ class MadyDorkerPipeline:
                                         "channel": oob_result.channel,
                                         "extraction": oob_result.extraction,
                                         "callbacks": oob_result.callbacks_received,
+                                        "severity": oob_result.severity,
+                                        "creds_dumped": oob_result.creds_dumped[:10] if oob_result.creds_dumped else [],
+                                        "files_read": oob_result.files_read[:5] if oob_result.files_read else [],
                                     }
                                 )
+                                # v7.7: Wire dedicated reporter method
+                                if self.reporter:
+                                    try:
+                                        await self.reporter.report_oob(
+                                            url=url, dbms=oob_result.dbms,
+                                            channel=oob_result.channel,
+                                            creds_dumped=bool(oob_result.creds_dumped),
+                                            files_read=bool(oob_result.files_read),
+                                            severity=oob_result.severity,
+                                            confidence=0.90,
+                                            details=oob_result.extraction[:200] if oob_result.extraction else "",
+                                        )
+                                    except Exception:
+                                        pass
                         except Exception as e:
                             logger.debug(f"OOB SQLi test failed: {e}")
 
@@ -4294,7 +4311,10 @@ class MadyDorkerPipeline:
                             if cors_results:
                                 result["cors"] = [
                                     {"type": r.cors_type, "origin": r.payload_origin,
-                                     "acao": r.acao_header, "creds": r.acac_header}
+                                     "acao": r.acao_header, "creds": r.acac_header,
+                                     "severity": r.severity,
+                                     "poc_html": bool(r.poc_html),
+                                     "sensitive_endpoint": r.sensitive_endpoint}
                                     for r in cors_results
                                 ]
                                 for cr in cors_results:
@@ -4308,6 +4328,19 @@ class MadyDorkerPipeline:
                                         f"<b>Creds:</b>  {cr.acac_header}\n"
                                         f"━━━━━━━━━━━━━━━━━━━━",
                                     )
+                                    # v7.7: Wire dedicated reporter method
+                                    if cr.vulnerable and self.reporter:
+                                        try:
+                                            await self.reporter.report_cors(
+                                                url=url, cors_type=cr.cors_type,
+                                                poc_html=bool(cr.poc_html),
+                                                sensitive_endpoint=cr.sensitive_endpoint,
+                                                severity=cr.severity,
+                                                confidence=cr.confidence,
+                                                details=cr.evidence[:200],
+                                            )
+                                        except Exception:
+                                            pass
                         except Exception as e:
                             logger.debug(f"CORS scan error: {e}")
 
@@ -4320,7 +4353,10 @@ class MadyDorkerPipeline:
                             redir_results = await self.redirect_scanner.scan(url, session, waf_name=waf_name)
                             if redir_results:
                                 result["redirects"] = [
-                                    {"param": r.parameter, "type": r.redirect_type, "final_url": r.final_url}
+                                    {"param": r.parameter, "type": r.redirect_type, "final_url": r.final_url,
+                                     "severity": r.severity,
+                                     "ssrf_confirmed": r.ssrf_confirmed,
+                                     "token_theft": r.token_theft}
                                     for r in redir_results
                                 ]
                                 for rr in redir_results:
@@ -4333,6 +4369,19 @@ class MadyDorkerPipeline:
                                         f"<b>Leads to:</b>  <code>{rr.final_url[:100]}</code>\n"
                                         f"━━━━━━━━━━━━━━━━━━━━",
                                     )
+                                    # v7.7: Wire dedicated reporter method
+                                    if rr.vulnerable and self.reporter:
+                                        try:
+                                            await self.reporter.report_redirect(
+                                                url=url, redirect_type=rr.redirect_type,
+                                                ssrf_confirmed=rr.ssrf_confirmed,
+                                                token_theft=rr.token_theft,
+                                                severity=rr.severity,
+                                                confidence=rr.confidence,
+                                                details=rr.payload_used[:200] if rr.payload_used else "",
+                                            )
+                                        except Exception:
+                                            pass
                         except Exception as e:
                             logger.debug(f"Redirect scan error: {e}")
 
@@ -4343,7 +4392,11 @@ class MadyDorkerPipeline:
                             crlf_results = await self.crlf_scanner.scan(url, session, waf_name=waf_name)
                             if crlf_results:
                                 result["crlf"] = [
-                                    {"param": r.parameter, "type": r.crlf_type, "header": r.injected_header}
+                                    {"param": r.parameter, "type": r.crlf_type, "header": r.injected_header,
+                                     "severity": r.severity,
+                                     "xss_confirmed": r.xss_confirmed,
+                                     "session_fixation": r.session_fixation,
+                                     "cache_poisoned": r.cache_poisoned}
                                     for r in crlf_results
                                 ]
                                 for cr in crlf_results:
@@ -4356,6 +4409,20 @@ class MadyDorkerPipeline:
                                         f"<b>Injected:</b> <code>{cr.injected_header}</code>\n"
                                         f"━━━━━━━━━━━━━━━━━━━━",
                                     )
+                                    # v7.7: Wire dedicated reporter method
+                                    if cr.vulnerable and self.reporter:
+                                        try:
+                                            await self.reporter.report_crlf(
+                                                url=url, crlf_type=cr.crlf_type,
+                                                xss_confirmed=cr.xss_confirmed,
+                                                session_fixation=cr.session_fixation,
+                                                cache_poisoned=cr.cache_poisoned,
+                                                severity=cr.severity,
+                                                confidence=cr.confidence,
+                                                details=cr.injected_header[:200],
+                                            )
+                                        except Exception:
+                                            pass
                         except Exception as e:
                             logger.debug(f"CRLF scan error: {e}")
 
@@ -4461,7 +4528,9 @@ class MadyDorkerPipeline:
                             if gql_results:
                                 result["graphql"] = [
                                     {"technique": r.technique, "details": r.details,
-                                     "sensitive_types": r.sensitive_types, "confidence": r.confidence}
+                                     "sensitive_types": r.sensitive_types, "confidence": r.confidence,
+                                     "severity": r.severity,
+                                     "data_dumped": r.data_dumped[:10] if r.data_dumped else []}
                                     for r in gql_results
                                 ]
                                 for gr in gql_results:
@@ -4478,6 +4547,18 @@ class MadyDorkerPipeline:
                                         f"{_conf_bar} {gr.confidence:.0%} confidence\n"
                                         f"━━━━━━━━━━━━━━━━━━━━",
                                     )
+                                    # v7.7: Wire dedicated reporter method
+                                    if gr.vulnerable and self.reporter:
+                                        try:
+                                            await self.reporter.report_graphql(
+                                                url=url, vuln_type=gr.technique,
+                                                data_dumped=bool(gr.data_dumped),
+                                                severity=gr.severity,
+                                                confidence=gr.confidence,
+                                                details=gr.details[:200],
+                                            )
+                                        except Exception:
+                                            pass
                         except Exception as e:
                             logger.debug(f"GraphQL scan error: {e}")
 

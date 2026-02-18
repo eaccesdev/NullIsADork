@@ -1313,6 +1313,183 @@ class TelegramReporter:
                           {"technique": technique, "forged_verified": forged_verified,
                            "admin_escalated": admin_escalated})
 
+    # ═══════════════════════════════════════════════════════════════
+    #   v7.7 Phase 3: GraphQL / CRLF / OOB / Redirect / CORS
+    # ═══════════════════════════════════════════════════════════════
+
+    async def report_graphql(self, url: str, vuln_type: str,
+                             data_dumped: bool = False,
+                             severity: str = "", confidence: float = 0.0,
+                             details: str = ""):
+        """Report GraphQL vulnerability with v2.0 exploitation context."""
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="graphql", data_found=data_dumped,
+            dump_success=data_dumped,
+        )
+        text = (
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"🔮 <b>GRAPHQL VULNERABILITY</b>\n"
+            f"{_sev_emoji} Severity: {severity.upper() or _sev_label} ({_sev_score}/10)\n\n"
+            f"<b>Type:</b>       {html.escape(vuln_type)}\n"
+            f"<b>Data Dump:</b>  {'✅ DATA EXTRACTED' if data_dumped else '❌ No dump'}\n"
+            f"<b>Confidence:</b> {confidence:.0%}\n"
+            f"<b>URL:</b>        <code>{html.escape(url[:120])}</code>\n"
+        )
+        if details:
+            text += f"<b>Details:</b>   {html.escape(details[:300])}\n"
+        text += (
+            f"<b>Time:</b>       {datetime.now().strftime('%H:%M:%S')}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"#graphql #{vuln_type.replace(' ', '_')[:30]}"
+        )
+        await self._send_message(text)
+        self._log_finding("graphql", url, severity or _sev_label, _sev_score,
+                          {"vuln_type": vuln_type, "data_dumped": data_dumped})
+
+    async def report_crlf(self, url: str, crlf_type: str,
+                          xss_confirmed: bool = False,
+                          session_fixation: bool = False,
+                          cache_poisoned: bool = False,
+                          severity: str = "", confidence: float = 0.0,
+                          details: str = ""):
+        """Report CRLF injection with v2.0 exploitation chains."""
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="crlf", data_found=xss_confirmed,
+            secret_key=session_fixation,
+        )
+        chains = []
+        if xss_confirmed:
+            chains.append("XSS ✅")
+        if session_fixation:
+            chains.append("SESSION-FIX ✅")
+        if cache_poisoned:
+            chains.append("CACHE-POISON ✅")
+        chain_str = " | ".join(chains) if chains else "None"
+
+        text = (
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"💉 <b>CRLF INJECTION</b>\n"
+            f"{_sev_emoji} Severity: {severity.upper() or _sev_label} ({_sev_score}/10)\n\n"
+            f"<b>Type:</b>       {html.escape(crlf_type)}\n"
+            f"<b>Chains:</b>     {chain_str}\n"
+            f"<b>Confidence:</b> {confidence:.0%}\n"
+            f"<b>URL:</b>        <code>{html.escape(url[:120])}</code>\n"
+        )
+        if details:
+            text += f"<b>Details:</b>   {html.escape(details[:300])}\n"
+        text += (
+            f"<b>Time:</b>       {datetime.now().strftime('%H:%M:%S')}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"#crlf #{crlf_type.replace(' ', '_')[:30]}"
+        )
+        await self._send_message(text)
+        self._log_finding("crlf", url, severity or _sev_label, _sev_score,
+                          {"crlf_type": crlf_type, "xss": xss_confirmed,
+                           "session_fix": session_fixation, "cache_poison": cache_poisoned})
+
+    async def report_oob(self, url: str, dbms: str, channel: str,
+                         creds_dumped: bool = False,
+                         files_read: bool = False,
+                         severity: str = "", confidence: float = 0.0,
+                         details: str = ""):
+        """Report OOB SQLi with v2.0 credential dump / file-read context."""
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="oob", data_found=creds_dumped,
+            dump_success=creds_dumped, secret_key=files_read,
+        )
+        text = (
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"🌐 <b>OOB SQL INJECTION</b>\n"
+            f"{_sev_emoji} Severity: {severity.upper() or _sev_label} ({_sev_score}/10)\n\n"
+            f"<b>DBMS:</b>       {html.escape(dbms)}\n"
+            f"<b>Channel:</b>    {html.escape(channel)}\n"
+            f"<b>Cred Dump:</b>  {'✅ CREDENTIALS EXTRACTED' if creds_dumped else '❌ No creds'}\n"
+            f"<b>File Read:</b>  {'✅ FILES READ' if files_read else '❌ No files'}\n"
+            f"<b>Confidence:</b> {confidence:.0%}\n"
+            f"<b>URL:</b>        <code>{html.escape(url[:120])}</code>\n"
+        )
+        if details:
+            text += f"<b>Details:</b>   {html.escape(details[:300])}\n"
+        text += (
+            f"<b>Time:</b>       {datetime.now().strftime('%H:%M:%S')}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"#oob_sqli #{dbms.replace(' ', '_')[:20]} #{channel.replace(' ', '_')[:20]}"
+        )
+        await self._send_message(text)
+        self._log_finding("oob_sqli", url, severity or _sev_label, _sev_score,
+                          {"dbms": dbms, "channel": channel,
+                           "creds_dumped": creds_dumped, "files_read": files_read})
+
+    async def report_redirect(self, url: str, redirect_type: str,
+                              ssrf_confirmed: bool = False,
+                              token_theft: bool = False,
+                              severity: str = "", confidence: float = 0.0,
+                              details: str = ""):
+        """Report open redirect with v2.0 SSRF / OAuth token-theft chains."""
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="redirect", data_found=ssrf_confirmed,
+            secret_key=token_theft,
+        )
+        chains = []
+        if ssrf_confirmed:
+            chains.append("SSRF ✅")
+        if token_theft:
+            chains.append("TOKEN-THEFT ✅")
+        chain_str = " | ".join(chains) if chains else "None"
+
+        text = (
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"↪️ <b>OPEN REDIRECT</b>\n"
+            f"{_sev_emoji} Severity: {severity.upper() or _sev_label} ({_sev_score}/10)\n\n"
+            f"<b>Type:</b>       {html.escape(redirect_type)}\n"
+            f"<b>Chains:</b>     {chain_str}\n"
+            f"<b>Confidence:</b> {confidence:.0%}\n"
+            f"<b>URL:</b>        <code>{html.escape(url[:120])}</code>\n"
+        )
+        if details:
+            text += f"<b>Details:</b>   {html.escape(details[:300])}\n"
+        text += (
+            f"<b>Time:</b>       {datetime.now().strftime('%H:%M:%S')}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"#redirect #{redirect_type.replace(' ', '_')[:30]}"
+        )
+        await self._send_message(text)
+        self._log_finding("redirect", url, severity or _sev_label, _sev_score,
+                          {"redirect_type": redirect_type, "ssrf": ssrf_confirmed,
+                           "token_theft": token_theft})
+
+    async def report_cors(self, url: str, cors_type: str,
+                          poc_html: bool = False,
+                          sensitive_endpoint: str = "",
+                          severity: str = "", confidence: float = 0.0,
+                          details: str = ""):
+        """Report CORS misconfiguration with v2.0 PoC / sensitive-endpoint context."""
+        _sev_score, _sev_label, _sev_emoji = vuln_score(
+            vuln_type="cors", data_found=bool(sensitive_endpoint),
+            secret_key=(cors_type in ("preflight_auth_leak", "wildcard_creds")),
+        )
+        text = (
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"🌍 <b>CORS MISCONFIGURATION</b>\n"
+            f"{_sev_emoji} Severity: {severity.upper() or _sev_label} ({_sev_score}/10)\n\n"
+            f"<b>Type:</b>       {html.escape(cors_type)}\n"
+            f"<b>PoC HTML:</b>   {'✅ Generated' if poc_html else '❌ N/A'}\n"
+            f"<b>Sens.EP:</b>    {html.escape(sensitive_endpoint[:60]) if sensitive_endpoint else 'N/A'}\n"
+            f"<b>Confidence:</b> {confidence:.0%}\n"
+            f"<b>URL:</b>        <code>{html.escape(url[:120])}</code>\n"
+        )
+        if details:
+            text += f"<b>Details:</b>   {html.escape(details[:300])}\n"
+        text += (
+            f"<b>Time:</b>       {datetime.now().strftime('%H:%M:%S')}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"#cors #{cors_type.replace(' ', '_')[:30]}"
+        )
+        await self._send_message(text)
+        self._log_finding("cors", url, severity or _sev_label, _sev_score,
+                          {"cors_type": cors_type, "poc_html": poc_html,
+                           "sensitive_endpoint": sensitive_endpoint})
+
     async def report_status(self, extra_info: Dict = None):
         """Send periodic status update.
         
