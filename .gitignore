@@ -56,3 +56,19 @@ Thumbs.db
 test_*.py
 !test_example.py
 *.bak.*
+*.bak
+
+# ==================== LEGACY / STALE ====================
+dorker.py
+dorker_fast.py
+config.py
+validator.py
+notifier.py
+config.example.json
+requirements.txt
+requirements_v3.txt
+payment_discovery.py.v1.bak
+scan_*.txt
+de.txt
+pf.txt
+## GitHub Copilot Chat*

@@ -1,12 +1,12 @@
 """
-MadyDorker v7.0 — Autonomous Web Security Scanner
+MadyDorker v7.8 — Autonomous Web Security Scanner
 """
 
 from engines import MultiSearch
 
 # v3+ modules (import lazily to avoid hard failures)
 try:
-    from config_v3 import DorkerConfig, DorkerConfig as PipelineConfig  # PipelineConfig is legacy alias
+    from config_v3 import DorkerConfig, DorkerConfig as PipelineConfig
 except ImportError:
     DorkerConfig = None  # type: ignore
     PipelineConfig = None  # type: ignore
@@ -20,18 +20,6 @@ try:
     from persistence import DorkerDB
 except ImportError:
     DorkerDB = None  # type: ignore
-
-# Legacy aliases (backwards compat)
-try:
-    from notifier import TelegramNotifier
-except ImportError:
-    TelegramNotifier = None  # type: ignore
-
-try:
-    from validator import SiteValidator, SiteInfo
-except ImportError:
-    SiteValidator = None  # type: ignore
-    SiteInfo = None  # type: ignore
 
 # v7.0 Phase 4 modules
 try:
@@ -66,9 +54,6 @@ __all__ = [
     "PipelineConfig",
     "TelegramReporter",
     "DorkerDB",
-    "TelegramNotifier",
-    "SiteValidator",
-    "SiteInfo",
     "NucleiRunner",
     "NucleiScanResult",
     "ReconPipeline",
