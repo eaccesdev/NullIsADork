@@ -420,6 +420,12 @@ class CookieHunter:
             result.error = str(e)
             self.stats.errors += 1
             logger.debug(f"CookieHunter connection error: {url}: {e}")
+        except TypeError as e:
+            # aiohttp internals can raise TypeError when content_length is
+            # None and compared to an int — harmless, treat like a network blip
+            result.error = str(e)
+            self.stats.errors += 1
+            logger.debug(f"CookieHunter type error (aiohttp): {url}: {e}")
         except Exception as e:
             result.error = str(e)
             self.stats.errors += 1
