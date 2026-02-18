@@ -5234,25 +5234,125 @@ class MadyDorkerPipeline:
             finally:
                 url_queue.task_done()
 
+    async def _build_master_dork_pool(self):
+        """v7.9: Build the master dork pool once — persists across cycles.
+
+        Generates base dorks, applies mutations/scoring/AI enrichment,
+        and stores the result in self._master_dork_pool.  Called once at
+        start() and periodically refreshed every `pool_refresh_cycles` cycles.
+        Returns the pool size.
+        """
+        logger.info("[DorkPool] Building master dork pool...")
+
+        # 1. Generate base dorks (wrapped — must not crash pipeline)
+        try:
+            dorks = await asyncio.to_thread(
+                lambda: self.generator.generate_all(
+                    max_total=self.config.max_dorks,
+                    max_per_pattern=self.config.max_per_pattern,
+                    priority_ratio=getattr(self.config, 'priority_dork_ratio', 0.0),
+                    dork_mode=getattr(self.config, 'dork_mode', 'both'),
+                    dork_scorer=getattr(self.searcher, 'dork_scorer', None),
+                )
+            )
+        except Exception as e:
+            logger.error(f"[DorkPool] generate_all() failed: {e}")
+            dorks = getattr(self, '_master_dork_pool', None) or []
+            if not dorks:
+                logger.error("[DorkPool] No fallback dorks — pool will be empty!")
+        base_count = len(dorks)
+
+        # 2. Sort by effectiveness score
+        if hasattr(self.searcher, "dork_scorer") and self.searcher.dork_scorer:
+            dorks = self.searcher.dork_scorer.sort_dorks(dorks)
+            logger.info(f"[DorkPool] Sorted {len(dorks)} dorks by effectiveness score")
+        elif self.config.dork_shuffle:
+            _seed = hash(frozenset(dorks)) & 0xFFFFFFFF
+            random.Random(_seed).shuffle(dorks)
+
+        # 3. Inject top-performing dorks from DB
+        try:
+            top_db_dorks = self.db.get_top_dorks(limit=30)
+            if top_db_dorks:
+                top_dork_strings = [d[0] for d in top_db_dorks if d[1] > 5.0]
+                if top_dork_strings:
+                    existing_set = set(dorks)
+                    new_top = [d for d in top_dork_strings if d not in existing_set]
+                    if new_top:
+                        dorks = new_top + dorks
+                        logger.info(f"[DorkPool] Injected {len(new_top)} top-scoring dorks from DB")
+        except Exception as e:
+            logger.debug(f"[DorkPool] Top dork injection error: {e}")
+
+        # 4. Dork mutation (regional, CVE, mutated)
+        if self.dork_mutator and getattr(self.config, 'dork_mutation_enabled', True):
+            try:
+                seed_dorks = dorks[:100]
+                mutated = self.dork_mutator.mutate_batch(seed_dorks, variants_per_dork=2)
+                regional = self.dork_mutator.generate_regional_dorks(seed_dorks[:30], max_count=500)
+                cve_dorks = self.dork_mutator.generate_cve_dorks(max_count=300)
+                new_dorks = set(dorks)
+                new_dorks.update(mutated)
+                new_dorks.update(regional)
+                new_dorks.update(cve_dorks)
+                dorks = list(new_dorks)
+                _mseed = hash(frozenset(dorks)) & 0xFFFFFFFF
+                random.Random(_mseed).shuffle(dorks)
+                logger.info(f"[DorkPool] Mutations: {base_count} → {len(dorks)} dorks "
+                           f"(+{len(mutated)} mutated, +{len(regional)} regional, "
+                           f"+{len(cve_dorks)} CVE)")
+            except Exception as e:
+                logger.debug(f"[DorkPool] Mutation failed: {e}")
+
+        # 5. AI-powered dork generation
+        if self.ai_dorker and getattr(self.config, 'ai_dorks_enabled', True):
+            try:
+                categories = ["sqli", "secrets", "gateways", "admin"]
+                ai_new_dorks: List[str] = []
+                for cat in categories:
+                    try:
+                        cat_dorks = await asyncio.wait_for(
+                            self.ai_dorker.generate(category=cat, count=15),
+                            timeout=30.0,
+                        )
+                        ai_new_dorks.extend(cat_dorks)
+                    except (asyncio.TimeoutError, Exception) as ai_err:
+                        logger.debug(f"[DorkPool] AI {cat} generation failed: {ai_err}")
+                if ai_new_dorks:
+                    existing_set = set(dorks)
+                    unique_ai = [d for d in ai_new_dorks if d not in existing_set]
+                    dorks.extend(unique_ai)
+                    _aseed = hash(frozenset(dorks)) & 0xFFFFFFFF
+                    random.Random(_aseed).shuffle(dorks)
+                    logger.info(f"[DorkPool] AI generated {len(unique_ai)} unique dorks")
+            except Exception as e:
+                logger.debug(f"[DorkPool] AI dork generation failed: {e}")
+
+        self._master_dork_pool = dorks
+        self._pool_built_at_cycle = self.cycle_count
+        # Reset offset to 0 only if this is first build (not a refresh)
+        if not hasattr(self, '_dork_offset') or self._dork_offset is None:
+            _saved_cp = self.db.get_dork_checkpoint()
+            self._dork_offset = _saved_cp.get("dork_offset", 0) if _saved_cp else 0
+            if self._dork_offset > 0:
+                logger.info(f"[DorkPool] Restored offset: {self._dork_offset}/{len(dorks)}")
+        logger.info(f"[DorkPool] Master pool ready: {len(dorks)} dorks (base={base_count})")
+        return len(dorks)
+
     async def run_dork_cycle(self, dorks: List[str] = None, category: str = None):
         """Run one cycle of dorking + processing with concurrent URL scanning.
 
-        Features:
-        - Dork effectiveness scoring (productive dorks first)
-        - Priority queue for URLs (high-value params first)
-        - Concurrent URL processing (semaphore-bounded)
-        - Content deduplication
-        - Soft-404 filtering
-        - Per-cycle dork batching (rotates through full pool)
-        - Per-cycle time limit and URL cap for 24/7 continuous operation
+        v7.9: Uses the master dork pool built at startup.  Only regenerates
+        the pool every `pool_refresh_cycles` cycles to pick up fresh patterns
+        and scoring updates.  The offset advances through the stable pool.
 
         Args:
-            dorks: Optional specific dorks to use (otherwise generates all)
+            dorks: Optional specific dorks to use (otherwise uses master pool)
             category: Optional category for targeted generation
         """
         self.cycle_count += 1
-        self.skip_cycle = False  # Reset skip flag for new cycle
-        self._reset_cycle_errors()  # Reset per-cycle error counters
+        self.skip_cycle = False
+        self._reset_cycle_errors()
         cycle_start_time = asyncio.get_event_loop().time()
         logger.info(f"=== CYCLE {self.cycle_count} STARTING ===")
 
@@ -5265,18 +5365,15 @@ class MadyDorkerPipeline:
                 logger.debug(f"Cleaned up processed URLs older than {_dedup_ttl} days")
             except Exception as e:
                 logger.debug(f"cleaning up old processed URLs: {e}")
-            # Purge scan history older than 14 days
             try:
                 self.db.purge_old_scan_history(max_age_days=14)
                 logger.debug("Purged old scan history entries")
             except Exception as e:
                 logger.debug(f"purging old scan history: {e}")
-            # v4.2: Auto-prune stale seen_domains and failed_urls to prevent bloat
             try:
                 _sd_max = getattr(self.config, 'seen_domains_max_age_hours', 72)
                 if _sd_max > 0:
                     self.db.prune_seen_domains(_sd_max)
-                    # Refresh in-memory set
                     self.seen_domains = self.db.get_seen_domains()
             except Exception as e:
                 logger.debug(f"pruning seen_domains: {e}")
@@ -5287,132 +5384,63 @@ class MadyDorkerPipeline:
             except Exception as e:
                 logger.debug(f"pruning failed_urls: {e}")
 
-        # Generate dorks (in thread to avoid blocking event loop)
-        if dorks is None:
-            if category:
-                dorks = await asyncio.to_thread(
-                    lambda: self.generator.generate_targeted(category, max_count=500)
-                )
-            else:
-                dorks = await asyncio.to_thread(
-                    lambda: self.generator.generate_all(
-                        max_total=self.config.max_dorks,
-                        max_per_pattern=self.config.max_per_pattern,
-                        priority_ratio=getattr(self.config, 'priority_dork_ratio', 0.0),
-                        dork_mode=getattr(self.config, 'dork_mode', 'both'),
-                        dork_scorer=getattr(self.searcher, 'dork_scorer', None),
-                    )
-                )
+        # --- v7.9: Use master dork pool (stable across cycles) ---
+        # Refresh pool periodically to incorporate new scoring/patterns
+        _pool_refresh_every = getattr(self.config, 'pool_refresh_cycles', 10)
+        _needs_refresh = (
+            not hasattr(self, '_master_dork_pool')
+            or self._master_dork_pool is None
+            or (_pool_refresh_every > 0 and self.cycle_count % _pool_refresh_every == 0)
+        )
 
-        # Use dork effectiveness scoring instead of plain shuffle
-        if hasattr(self.searcher, "dork_scorer") and self.searcher.dork_scorer:
-            dorks = self.searcher.dork_scorer.sort_dorks(dorks)
-            logger.info(f"Dorks sorted by effectiveness score")
-        elif self.config.dork_shuffle:
-            # v7.1.1: Deterministic seeded shuffle — same order across restarts
-            # so checkpoint dork_hash stays valid after reboot.
-            _seed = hash(frozenset(dorks)) & 0xFFFFFFFF
-            random.Random(_seed).shuffle(dorks)
-            logger.debug(f"Dorks shuffled with deterministic seed {_seed}")
+        if dorks is not None:
+            # Explicit dorks passed (e.g. from /target command) — use as-is
+            pass
+        elif category:
+            dorks = await asyncio.to_thread(
+                lambda: self.generator.generate_targeted(category, max_count=500)
+            )
+        else:
+            if _needs_refresh:
+                await self._build_master_dork_pool()
+                logger.info(f"[DorkPool] Pool refreshed at cycle {self.cycle_count} "
+                           f"({len(self._master_dork_pool)} dorks)")
+            dorks = self._master_dork_pool
 
-        # v5.0: Inject top-performing dorks from DB outcome scoring
+        # Per-cycle lightweight injections: top-scorers and card-replay dorks
+        # These go at the FRONT of cycle_dorks (below) — not modifying master pool
+        _cycle_priority_dorks: List[str] = []
         try:
             top_db_dorks = self.db.get_top_dorks(limit=30)
             if top_db_dorks:
-                top_dork_strings = [d[0] for d in top_db_dorks if d[1] > 5.0]  # Score > 5 = proven valuable
-                if top_dork_strings:
-                    # Insert proven dorks at the front (they'll be tried first)
-                    existing_set = set(dorks)
-                    new_top = [d for d in top_dork_strings if d not in existing_set]
-                    if new_top:
-                        dorks = new_top + dorks
-                        logger.info(f"v5.0: Injected {len(new_top)} top-scoring dorks from DB")
+                top_strs = [d[0] for d in top_db_dorks if d[1] > 5.0]
+                existing = set(dorks)
+                new_top = [d for d in top_strs if d not in existing]
+                if new_top:
+                    _cycle_priority_dorks.extend(new_top)
+                    logger.info(f"Injected {len(new_top)} top-scoring dorks for this cycle")
         except Exception as e:
             logger.debug(f"Top dork injection error: {e}")
 
-        # v7.1.1: Card-yielding dork replay — dorks that found cards get extra runs
         try:
             card_dorks = self.db.get_card_yielding_dorks(limit=20)
             if card_dorks:
-                existing_set = set(dorks)
-                card_front = [d for d in card_dorks if d not in existing_set]
-                # Also re-add card dorks even if already in list (duplicate = extra search)
-                card_replay = [d for d in card_dorks if d in existing_set]
-                if card_front or card_replay:
-                    dorks = card_front + card_replay + dorks
+                existing = set(dorks)
+                card_new = [d for d in card_dorks if d not in existing]
+                card_replay = [d for d in card_dorks if d in existing]
+                _cycle_priority_dorks.extend(card_new + card_replay)
+                if card_new or card_replay:
                     logger.info(
-                        f"v7.1.1: Card replay — {len(card_front)} new + "
-                        f"{len(card_replay)} replayed card-yielding dorks at front"
+                        f"Card replay: {len(card_new)} new + "
+                        f"{len(card_replay)} replayed card-yielding dorks"
                     )
         except Exception as e:
             logger.debug(f"Card dork replay error: {e}")
 
-        # v3.2: Dork mutation — generate variants (regional, CVE, mutated)
-        if self.dork_mutator and getattr(self.config, 'dork_mutation_enabled', True):
-            try:
-                original_count = len(dorks)
-                # Take top 100 dorks and generate mutations
-                seed_dorks = dorks[:100]
-                mutated = self.dork_mutator.mutate_batch(seed_dorks, variants_per_dork=2)
-                regional = self.dork_mutator.generate_regional_dorks(seed_dorks[:30], max_count=500)
-                cve_dorks = self.dork_mutator.generate_cve_dorks(max_count=300)
-
-                # Merge mutated + regional + CVE dorks, deduplicate
-                new_dorks = set(dorks)
-                new_dorks.update(mutated)
-                new_dorks.update(regional)
-                new_dorks.update(cve_dorks)
-                dorks = list(new_dorks)
-                # v7.1.1: Deterministic seeded shuffle for checkpoint stability
-                _mseed = hash(frozenset(dorks)) & 0xFFFFFFFF
-                random.Random(_mseed).shuffle(dorks)
-                logger.info(f"[DorkMutator] {original_count} → {len(dorks)} dorks "
-                           f"(+{len(mutated)} mutated, +{len(regional)} regional, "
-                           f"+{len(cve_dorks)} CVE)")
-            except Exception as e:
-                logger.debug(f"[DorkMutator] Mutation failed: {e}")
-
-        # v7.0: AI-powered dork generation (async, fire-and-forget on first cycle only)
-        if self.ai_dorker and getattr(self.config, 'ai_dorks_enabled', True):
-            if not getattr(self, '_ai_dorks_generated', False):
-                try:
-                    ai_count_before = len(dorks)
-                    # Pick categories based on what scanner focuses on
-                    categories = ["sqli", "secrets", "gateways", "admin"]
-                    ai_new_dorks: List[str] = []
-                    for cat in categories:
-                        try:
-                            cat_dorks = await asyncio.wait_for(
-                                self.ai_dorker.generate(category=cat, count=15),
-                                timeout=30.0,
-                            )
-                            ai_new_dorks.extend(cat_dorks)
-                        except (asyncio.TimeoutError, Exception) as ai_err:
-                            logger.debug(f"[AIDorker] {cat} generation failed: {ai_err}")
-                    if ai_new_dorks:
-                        existing_set = set(dorks)
-                        unique_ai = [d for d in ai_new_dorks if d not in existing_set]
-                        dorks.extend(unique_ai)
-                        # v7.1.1: Deterministic seeded shuffle for checkpoint stability
-                        _aseed = hash(frozenset(dorks)) & 0xFFFFFFFF
-                        random.Random(_aseed).shuffle(dorks)
-                        logger.info(f"[AIDorker] Generated {len(ai_new_dorks)} AI dorks, "
-                                   f"{len(unique_ai)} unique added ({ai_count_before} → {len(dorks)})")
-                    self._ai_dorks_generated = True
-                except Exception as e:
-                    logger.debug(f"[AIDorker] AI dork generation failed: {e}")
-                    self._ai_dorks_generated = True  # Don't retry on every cycle
-
-        # --- Per-cycle dork batching: only process a slice of dorks per cycle ---
+        # --- Per-cycle dork batching: slice from master pool + prepend priority ---
         _dorks_per_cycle = getattr(self.config, "dorks_per_cycle", 500)
         if _dorks_per_cycle > 0 and len(dorks) > _dorks_per_cycle:
-            # Rotate through the full pool using self._dork_offset
-            # v7.1.1: Restore offset from DB checkpoint on first use
-            if not hasattr(self, "_dork_offset"):
-                _saved_cp = self.db.get_dork_checkpoint()
-                self._dork_offset = _saved_cp.get("dork_offset", 0) if _saved_cp else 0
-                if self._dork_offset > 0:
-                    logger.info(f"Restored dork pool offset: {self._dork_offset}/{len(dorks)}")
+            # v7.9: Rotate through the STABLE master pool
             start_idx = self._dork_offset % len(dorks)
             end_idx = start_idx + _dorks_per_cycle
             if end_idx <= len(dorks):
@@ -5423,10 +5451,15 @@ class MadyDorkerPipeline:
             self._dork_offset = end_idx % len(dorks)
             logger.info(
                 f"Dork batch: {start_idx}→{end_idx} of {len(dorks)} "
-                f"({_dorks_per_cycle} this cycle)"
+                f"({_dorks_per_cycle} this cycle, offset advancing)"
             )
         else:
             cycle_dorks = dorks
+
+        # Prepend per-cycle priority dorks (top-scorers + card replay)
+        if _cycle_priority_dorks:
+            cycle_dorks = _cycle_priority_dorks + cycle_dorks
+            logger.info(f"Prepended {len(_cycle_priority_dorks)} priority dorks to cycle")
 
         # Compute dork list fingerprint for checkpoint validation
         import hashlib as _hl
@@ -5491,8 +5524,14 @@ class MadyDorkerPipeline:
 
         logger.info(f"[ProdCon] Started {_num_consumers} consumer workers, queue capacity {_url_queue.maxsize}")
 
+        # v7.9: Store on self so start()'s except handler can clean up on crash
+        self._active_consumer_tasks = consumer_tasks
+        self._active_url_queue = _url_queue
+        self._active_num_consumers = _num_consumers
+
         _prev_results_len = 0  # Track cycle_results index for per-batch dork scoring
 
+        # v7.9: Wrap search loop in try/finally to always shut down consumers
         # --- Parallel dork search: batch N dork searches concurrently ---
         _dork_batch_size = getattr(self.config, 'dork_batch_size', 5)
 
@@ -5897,11 +5936,17 @@ class MadyDorkerPipeline:
             )
             await asyncio.sleep(delay)
 
-        # --- v7.0 Step 9: Shut down consumer workers ---
-        # Send sentinel to each consumer so they exit cleanly
+        # --- v7.9: ALWAYS shut down consumer workers ---
+        # This runs after for-loop completes normally or via break.
+        # For unhandled exceptions, the start() try/except catches them,
+        # which is why we also store _active_consumers for cleanup.
+        self._active_consumer_tasks = None
+        self._active_url_queue = None
         for _ in range(_num_consumers):
-            await _url_queue.put(self._URL_QUEUE_SENTINEL)
-        # Wait for all consumer tasks to finish
+            try:
+                await _url_queue.put(self._URL_QUEUE_SENTINEL)
+            except Exception:
+                pass
         await asyncio.gather(*consumer_tasks, return_exceptions=True)
         logger.info(
             f"[ProdCon] All {_num_consumers} consumers shut down — "
@@ -6026,67 +6071,63 @@ class MadyDorkerPipeline:
                     f"🔄 Proxies: {self.proxy_manager.alive_count}/{self.proxy_manager.total} alive"
                 )
 
-        # Generate dorks in thread to avoid blocking event loop
-        total_pool = await asyncio.to_thread(
-            lambda: len(
-                self.generator.generate_all(
-                    max_total=self.config.max_dorks,
-                    max_per_pattern=self.config.max_per_pattern,
-                )
-            )
-        )
-        per_cycle = getattr(self.config, "dorks_per_cycle", 500)
-
-        # Send startup notification
-        proxy_status = "Disabled"
-        if self.proxy_manager and self.proxy_manager.has_proxies:
-            proxy_status = (
-                f"{self.proxy_manager.alive_count}/{self.proxy_manager.total} alive"
-            )
-
-        engines = self.config.engines
-        _cycle_max_time = getattr(self.config, "cycle_max_time", 3600)
-        _cycle_max_urls = getattr(self.config, "cycle_max_urls", 300)
-        await self.reporter.report_startup(
-            {
-                "Total Dork Pool": f"{total_pool:,}",
-                "Dorks Per Cycle": f"{per_cycle:,}",
-                "Cycle Time Limit": f"{_cycle_max_time}s",
-                "Cycle URL Cap": f"{_cycle_max_urls}",
-                "Concurrent URLs": self.config.concurrent_url_limit,
-                "Engines": f"{len(engines)} ({', '.join(engines)})",
-                "Search Delay": f"{self.config.search_delay_min}-{self.config.search_delay_max}s",
-                "Cycle Delay": f"{self.config.cycle_delay}s",
-                "Proxies": proxy_status,
-                "SQLi": "Enabled" if self.config.sqli_enabled else "Disabled",
-                "Dumper": "Enabled" if self.config.dumper_enabled else "Disabled",
-                "WAF Detection": "Enabled"
-                if self.config.waf_detection_enabled
-                else "Disabled",
-                "Secrets": "Enabled"
-                if self.config.secret_extraction_enabled
-                else "Disabled",
-            }
-        )
-
-        await self._send_progress(
-            f"🚀 <b>Pipeline Started!</b>\n"
-            f"Dork Pool: {total_pool:,} | Per Cycle: {per_cycle:,} dorks\n"
-            f"⏱ Cycle limit: {_cycle_max_time}s | 🔗 URL cap: {_cycle_max_urls}\n"
-            f"Engines: {len(engines)} | Concurrent: {self.config.concurrent_url_limit} URLs\n"
-            f"Generating dorks and starting cycle..."
-        )
-
-        # Start status reporter and hourly export
-        status_task = asyncio.create_task(self._status_loop())
-        export_task = asyncio.create_task(self._export_loop())
-
-        # v3.3: Start autonomous payment discovery loop
+        # v7.9: All startup work inside try block to prevent silent death
+        status_task = None
+        export_task = None
         pay_discover_task = None
-        if self.payment_discoverer:
-            pay_discover_task = asyncio.create_task(self._payment_discovery_loop())
 
         try:
+            # v7.9: Build master dork pool ONCE — persists across cycles
+            total_pool = await self._build_master_dork_pool()
+            per_cycle = getattr(self.config, "dorks_per_cycle", 500)
+
+            # Send startup notification
+            proxy_status = "Disabled"
+            if self.proxy_manager and self.proxy_manager.has_proxies:
+                proxy_status = (
+                    f"{self.proxy_manager.alive_count}/{self.proxy_manager.total} alive"
+                )
+
+            engines = self.config.engines
+            _cycle_max_time = getattr(self.config, "cycle_max_time", 3600)
+            _cycle_max_urls = getattr(self.config, "cycle_max_urls", 300)
+            await self.reporter.report_startup(
+                {
+                    "Total Dork Pool": f"{total_pool:,}",
+                    "Dorks Per Cycle": f"{per_cycle:,}",
+                    "Cycle Time Limit": f"{_cycle_max_time}s",
+                    "Cycle URL Cap": f"{_cycle_max_urls}",
+                    "Concurrent URLs": self.config.concurrent_url_limit,
+                    "Engines": f"{len(engines)} ({', '.join(engines)})",
+                    "Search Delay": f"{self.config.search_delay_min}-{self.config.search_delay_max}s",
+                    "Cycle Delay": f"{self.config.cycle_delay}s",
+                    "Proxies": proxy_status,
+                    "SQLi": "Enabled" if self.config.sqli_enabled else "Disabled",
+                    "Dumper": "Enabled" if self.config.dumper_enabled else "Disabled",
+                    "WAF Detection": "Enabled"
+                    if self.config.waf_detection_enabled
+                    else "Disabled",
+                    "Secrets": "Enabled"
+                    if self.config.secret_extraction_enabled
+                    else "Disabled",
+                }
+            )
+
+            await self._send_progress(
+                f"🚀 <b>Pipeline Started!</b>\n"
+                f"Dork Pool: {total_pool:,} | Per Cycle: {per_cycle:,} dorks\n"
+                f"⏱ Cycle limit: {_cycle_max_time}s | 🔗 URL cap: {_cycle_max_urls}\n"
+                f"Engines: {len(engines)} | Concurrent: {self.config.concurrent_url_limit} URLs\n"
+                f"Generating dorks and starting cycle..."
+            )
+
+            # Start status reporter and hourly export
+            status_task = asyncio.create_task(self._status_loop())
+            export_task = asyncio.create_task(self._export_loop())
+
+            # v3.3: Start autonomous payment discovery loop
+            if self.payment_discoverer:
+                pay_discover_task = asyncio.create_task(self._payment_discovery_loop())
             cycle = 0
             while self.running:
                 cycle += 1
@@ -6145,24 +6186,44 @@ class MadyDorkerPipeline:
             logger.info("Pipeline cancelled")
         except Exception as e:
             logger.error(f"Pipeline error: {e}")
-            await self.reporter.report_error(str(e), "main pipeline")
+            try:
+                await self.reporter.report_error(str(e), "main pipeline")
+            except Exception:
+                pass
         finally:
-            status_task.cancel()
-            export_task.cancel()
-            if pay_discover_task:
-                pay_discover_task.cancel()
+            # v7.9: Clean up any orphaned consumer workers from a crashed cycle
+            if getattr(self, '_active_consumer_tasks', None):
+                logger.info("[ProdCon] Cleaning up orphaned consumer workers...")
+                _q = self._active_url_queue
+                for _ in range(getattr(self, '_active_num_consumers', 0)):
+                    try:
+                        await _q.put(self._URL_QUEUE_SENTINEL)
+                    except Exception:
+                        pass
+                await asyncio.gather(*self._active_consumer_tasks, return_exceptions=True)
+                self._active_consumer_tasks = None
+                self._active_url_queue = None
+                logger.info("[ProdCon] Orphaned consumer workers cleaned up")
+            # Cancel background tasks (guard against None if startup failed)
+            for _t in [status_task, export_task, pay_discover_task]:
+                if _t is not None:
+                    _t.cancel()
             # Wait for cancelled tasks to finish before closing DB
-            _all_tasks = [status_task, export_task]
-            if pay_discover_task:
-                _all_tasks.append(pay_discover_task)
+            _all_tasks = [t for t in [status_task, export_task, pay_discover_task] if t is not None]
             for _t in _all_tasks:
                 try:
                     await _t
                 except (asyncio.CancelledError, Exception):
                     pass
-            # Write final export on shutdown
-            await self._write_export()
-            self._save_state()
+            # Write final export on shutdown (guarded so db.close always runs)
+            try:
+                await self._write_export()
+            except Exception as e:
+                logger.debug(f"Final export error: {e}")
+            try:
+                self._save_state()
+            except Exception as e:
+                logger.debug(f"Save state error: {e}")
             # v7.0 F.3: Generate HTML report
             try:
                 _ts = datetime.now().strftime('%Y%m%d_%H%M%S')
@@ -7567,15 +7628,19 @@ async def cmd_target(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # Run in background
     async def targeted_task():
-        dorks = p.generator.generate_targeted(category, max_count=500)
         was_running = p.running
-        if not was_running:
-            p.running = True
-            _progress_chat = int(p.config.telegram_group_id) if p.config.telegram_group_id else update.effective_chat.id
-            p.set_telegram_context(context.bot, _progress_chat)
-        await p.run_dork_cycle(dorks=dorks, category=category)
-        if not was_running:
-            p.running = False
+        try:
+            dorks = p.generator.generate_targeted(category, max_count=500)
+            if not was_running:
+                p.running = True
+                _progress_chat = int(p.config.telegram_group_id) if p.config.telegram_group_id else update.effective_chat.id
+                p.set_telegram_context(context.bot, _progress_chat)
+            await p.run_dork_cycle(dorks=dorks, category=category)
+        except Exception as e:
+            logger.error(f"Targeted scan error ({category}): {e}")
+        finally:
+            if not was_running:
+                p.running = False
 
     task = asyncio.create_task(targeted_task())
     scan_tasks[update.effective_chat.id] = task

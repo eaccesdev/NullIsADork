@@ -418,6 +418,7 @@ class DorkerConfig:
     dorks_per_cycle: int = 600  # BEAST MODE: doubled — 600 dorks per cycle
     cycle_max_time: int = 7200  # BEAST MODE: 2 hour cycles
     cycle_max_urls: int = 5000  # BEAST MODE: 5000 URLs per cycle
+    pool_refresh_cycles: int = 10  # v7.9: Rebuild master dork pool every N cycles
     url_process_timeout: int = 60  # BEAST MODE: 60s per URL — more time for deep analysis
 
     # =============== STORAGE ===============
