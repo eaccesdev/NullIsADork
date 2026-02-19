@@ -4607,19 +4607,30 @@ class MadyDorkerPipeline:
                                     _conf_bar = '█' * int(dr.confidence * 5) + '░' * (5 - int(dr.confidence * 5))
                                     _rce_line = "\n<b>RCE:</b>       ✅ CONFIRMED" if dr.rce_confirmed else ""
                                     _out_line = f"\n<b>Output:</b>    <code>{dr.rce_output[:80]}</code>" if dr.rce_output else ""
-                                    await self._report_dedup(
-                                        url, "deser", dr.technique,
-                                        f"━━━━━━━━━━━━━━━━━━━━\n"
-                                        f"\U0001f4a3 <b>Deserialization — RCE Risk</b>\n\n"
-                                        f"<b>Target:</b>    <code>{dr.url[:100]}</code>\n"
-                                        f"<b>Technique:</b> {dr.technique}\n"
-                                        f"<b>Payload:</b>   <code>{dr.payload_used[:80]}</code>"
-                                        f"{_rce_line}{_out_line}\n\n"
-                                        f"{_conf_bar} {dr.confidence:.0%} confidence\n"
-                                        f"━━━━━━━━━━━━━━━━━━━━",
-                                    )
+                                    # v8.4.1: Only Telegram-report deser with RCE confirmed
+                                    # or high confidence — plain YAML unsafe loads on random
+                                    # content sites are noise (0 RCE, floods Telegram 429)
+                                    _is_noteworthy_deser = dr.rce_confirmed or dr.confidence >= 0.80
+                                    if _is_noteworthy_deser:
+                                        await self._report_dedup(
+                                            url, "deser", dr.technique,
+                                            f"━━━━━━━━━━━━━━━━━━━━\n"
+                                            f"\U0001f4a3 <b>Deserialization — RCE Risk</b>\n\n"
+                                            f"<b>Target:</b>    <code>{dr.url[:100]}</code>\n"
+                                            f"<b>Technique:</b> {dr.technique}\n"
+                                            f"<b>Payload:</b>   <code>{dr.payload_used[:80]}</code>"
+                                            f"{_rce_line}{_out_line}\n\n"
+                                            f"{_conf_bar} {dr.confidence:.0%} confidence\n"
+                                            f"━━━━━━━━━━━━━━━━━━━━",
+                                        )
+                                    else:
+                                        logger.info(
+                                            f"[DESER] {dr.technique} on {url[:80]} — "
+                                            f"{dr.confidence:.0%} conf, no RCE (skipping Telegram)"
+                                        )
                                     # v7.5: Wire dedicated reporter method
-                                    if self.reporter:
+                                    # v8.4.1: Only for noteworthy findings
+                                    if _is_noteworthy_deser and self.reporter:
                                         try:
                                             await self.reporter.report_deser(
                                                 url=url, technique=dr.technique,
@@ -4699,19 +4710,25 @@ class MadyDorkerPipeline:
                                 for sr in smuggle_results:
                                     _conf_bar = '█' * int(sr.confidence * 5) + '░' * (5 - int(sr.confidence * 5))
                                     _desync_line = "\n<b>Desync:</b>   ✅ CONFIRMED" if sr.desync_confirmed else ""
-                                    await self._report_dedup(
-                                        url, "smuggling", sr.technique,
-                                        f"━━━━━━━━━━━━━━━━━━━━\n"
-                                        f"\U0001f6a8 <b>HTTP Request Smuggling</b>\n\n"
-                                        f"<b>Target:</b>    <code>{sr.url[:100]}</code>\n"
-                                        f"<b>Technique:</b> {sr.technique}\n"
-                                        f"<b>Server:</b>    {sr.server_info}"
-                                        f"{_desync_line}\n\n"
-                                        f"{_conf_bar} {sr.confidence:.0%} confidence\n"
-                                        f"━━━━━━━━━━━━━━━━━━━━",
-                                    )
+                                    # v8.4.1: Only Telegram-report smuggling with confirmed
+                                    # desync or high confidence — unconfirmed timing-only
+                                    # results flood Telegram with 429s
+                                    _is_noteworthy_smuggle = sr.desync_confirmed or sr.confidence >= 0.60
+                                    if _is_noteworthy_smuggle:
+                                        await self._report_dedup(
+                                            url, "smuggling", sr.technique,
+                                            f"━━━━━━━━━━━━━━━━━━━━\n"
+                                            f"\U0001f6a8 <b>HTTP Request Smuggling</b>\n\n"
+                                            f"<b>Target:</b>    <code>{sr.url[:100]}</code>\n"
+                                            f"<b>Technique:</b> {sr.technique}\n"
+                                            f"<b>Server:</b>    {sr.server_info}"
+                                            f"{_desync_line}\n\n"
+                                            f"{_conf_bar} {sr.confidence:.0%} confidence\n"
+                                            f"━━━━━━━━━━━━━━━━━━━━",
+                                        )
                                     # v7.5: Wire dedicated reporter method
-                                    if self.reporter:
+                                    # v8.4.1: Only for noteworthy findings
+                                    if _is_noteworthy_smuggle and self.reporter:
                                         try:
                                             await self.reporter.report_smuggling(
                                                 url=url, technique=sr.technique,
