@@ -407,9 +407,42 @@ body {
   .log-body { height: 160px; }
 }
 
-/* Masked values */
-.masked { cursor: pointer; }
-.masked::after { content: " tap to reveal"; font-size: 9px; color: var(--text-dim); margin-left: 6px; }
+/* Masked / Reveal / Copy */
+.secret-val {
+  cursor: pointer; user-select: none;
+  font-family: 'SF Mono', 'Fira Code', Consolas, monospace;
+  font-size: 12px; word-break: break-all; line-height: 1.4;
+}
+.secret-val.hidden-val {
+  color: transparent; text-shadow: 0 0 8px var(--text-dim);
+  position: relative;
+}
+.secret-val.hidden-val::after {
+  content: "tap to reveal"; position: absolute; left: 0; top: 0;
+  color: var(--text-dim); font-size: 10px; font-family: -apple-system, sans-serif;
+  text-shadow: none;
+}
+.secret-val.revealed {
+  color: var(--text); user-select: text; text-shadow: none;
+}
+.secret-val.revealed::after {
+  content: " 📋 copy"; font-size: 9px; color: var(--lavender-dark);
+  font-family: -apple-system, sans-serif; margin-left: 6px;
+  text-shadow: none; position: static;
+}
+.copy-flash { animation: copyPop 0.5s ease; }
+@keyframes copyPop { 0% { background: rgba(168,230,207,0.3); } 100% { background: transparent; } }
+.field-label {
+  font-size: 10px; font-weight: 700; color: var(--lavender-dark);
+  text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 2px;
+}
+.field-row {
+  display: flex; flex-direction: column; gap: 1px; padding: 3px 0;
+}
+.explain-text {
+  font-size: 11px; color: var(--text-light); font-style: italic;
+  padding: 4px 0 2px; line-height: 1.4;
+}
 </style>
 </head>
 <body>
@@ -838,18 +871,22 @@ function renderCards(cards) {
   var list = document.getElementById('cardsList');
   if (!cards.length) { list.innerHTML = '<div class="empty-state"><div class="empty-icon">💳</div><p>No card data found yet</p></div>'; return; }
   list.innerHTML = cards.map(function(c) {
+    var num = escHtml(c.card_number || '');
+    var cvv = escHtml(c.cvv || '');
     return '<div class="data-item">' +
       '<div class="data-item-top">' +
-        '<span class="data-item-main masked" onclick="this.classList.remove(\'masked\')">' + maskCard(c.card_number) + '</span>' +
         '<span class="data-item-badge badge-card">' + (c.source || 'found') + '</span>' +
       '</div>' +
-      '<div class="data-item-sub">' +
-        (c.expiry ? '<span>📅 ' + escHtml(c.expiry) + '</span>' : '') +
-        (c.cvv ? '<span class="masked" onclick="this.classList.remove(\'masked\')">🔒 ***</span>' : '') +
-        (c.cardholder ? '<span>👤 ' + escHtml(c.cardholder) + '</span>' : '') +
+      '<div class="explain-text">Payment Card — credit/debit card data extracted from page</div>' +
+      '<div class="field-row">' +
+        '<span class="field-label">Card Number</span>' +
+        '<span class="secret-val hidden-val" data-full="' + num + '" onclick="revealVal(this)">' + num + '</span>' +
       '</div>' +
-      '<span class="data-item-url">' + escHtml(c.url) + '</span>' +
-      (c.found_at ? '<div class="data-item-sub"><span>🕐 ' + escHtml(c.found_at) + '</span></div>' : '') +
+      (c.expiry ? '<div class="field-row"><span class="field-label">Expiry Date</span><span>' + escHtml(c.expiry) + '</span></div>' : '') +
+      (c.cvv ? '<div class="field-row"><span class="field-label">CVV / Security Code</span><span class="secret-val hidden-val" data-full="' + cvv + '" onclick="revealVal(this)">' + cvv + '</span></div>' : '') +
+      (c.cardholder ? '<div class="field-row"><span class="field-label">Cardholder Name</span><span>' + escHtml(c.cardholder) + '</span></div>' : '') +
+      '<div class="field-row" style="margin-top:4px"><span class="field-label">Source URL</span><span class="data-item-url">' + escHtml(c.url) + '</span></div>' +
+      (c.found_at ? '<div class="data-item-sub" style="margin-top:4px"><span>🕐 ' + escHtml(c.found_at) + '</span></div>' : '') +
     '</div>';
   }).join('');
 }
@@ -890,17 +927,22 @@ function renderSecrets(secrets) {
     });
   }
   list.innerHTML = filtered.map(function(s) {
+    var val = escHtml(s.value || '');
+    var desc = describeSecret(s.secret_type);
     return '<div class="data-item">' +
       '<div class="data-item-top">' +
-        '<span class="data-item-main masked" onclick="this.classList.remove(\'masked\')" style="font-size:11px">' + escHtml(truncate(s.value, 80)) + '</span>' +
-        '<span class="data-item-badge badge-secret">' + (s.secret_type || 'unknown') + '</span>' +
+        '<span class="data-item-badge badge-secret">' + escHtml(s.secret_type || 'unknown') + '</span>' +
+        (s.confidence ? '<span class="data-item-badge badge-info">' + (s.confidence * 100).toFixed(0) + '% conf</span>' : '') +
       '</div>' +
-      '<div class="data-item-sub">' +
-        (s.category ? '<span>📁 ' + escHtml(s.category) + '</span>' : '') +
-        (s.confidence ? '<span>📊 ' + (s.confidence * 100).toFixed(0) + '%</span>' : '') +
+      '<div class="explain-text">' + escHtml(desc) + '</div>' +
+      (s.key_name ? '<div class="field-row"><span class="field-label">Key Name / Variable</span><span style="font-family:monospace;font-size:12px">' + escHtml(s.key_name) + '</span></div>' : '') +
+      '<div class="field-row">' +
+        '<span class="field-label">Secret Value</span>' +
+        '<span class="secret-val hidden-val" data-full="' + val + '" onclick="revealVal(this)">' + val + '</span>' +
       '</div>' +
-      '<span class="data-item-url">' + escHtml(s.url) + '</span>' +
-      (s.found_at ? '<div class="data-item-sub"><span>🕐 ' + escHtml(s.found_at) + '</span></div>' : '') +
+      (s.category ? '<div class="field-row"><span class="field-label">Category</span><span>' + escHtml(s.category) + '</span></div>' : '') +
+      '<div class="field-row" style="margin-top:4px"><span class="field-label">Found On</span><span class="data-item-url">' + escHtml(s.url) + '</span></div>' +
+      (s.found_at ? '<div class="data-item-sub" style="margin-top:4px"><span>🕐 ' + escHtml(s.found_at) + '</span></div>' : '') +
     '</div>';
   }).join('');
 }
@@ -939,17 +981,21 @@ function renderKeys(keys) {
   var list = document.getElementById('keysList');
   if (!keys.length) { list.innerHTML = '<div class="empty-state"><div class="empty-icon">🗝️</div><p>No gateway keys found yet</p></div>'; return; }
   list.innerHTML = keys.map(function(k) {
+    var val = escHtml(k.key_value || '');
+    var desc = describeKey(k.key_type);
     return '<div class="data-item">' +
       '<div class="data-item-top">' +
-        '<span class="data-item-main masked" onclick="this.classList.remove(\'masked\')" style="font-size:11px">' + maskKey(k.key_value) + '</span>' +
-        '<span class="data-item-badge badge-key">' + (k.source || k.key_type || 'key') + '</span>' +
+        '<span class="data-item-badge badge-key">' + escHtml(k.key_type || 'key') + '</span>' +
+        (k.source ? '<span class="data-item-badge badge-info">' + escHtml(k.source) + '</span>' : '') +
+        (k.confidence ? '<span class="data-item-badge" style="background:rgba(168,230,207,0.2);color:var(--mint-dark)">' + (k.confidence * 100).toFixed(0) + '%</span>' : '') +
       '</div>' +
-      '<div class="data-item-sub">' +
-        (k.key_type ? '<span>🏷️ ' + escHtml(k.key_type) + '</span>' : '') +
-        (k.confidence ? '<span>📊 ' + (k.confidence * 100).toFixed(0) + '% conf</span>' : '') +
+      '<div class="explain-text">' + escHtml(desc) + '</div>' +
+      '<div class="field-row">' +
+        '<span class="field-label">Key Value</span>' +
+        '<span class="secret-val hidden-val" data-full="' + val + '" onclick="revealVal(this)">' + val + '</span>' +
       '</div>' +
-      '<span class="data-item-url">' + escHtml(k.url) + '</span>' +
-      (k.found_at ? '<div class="data-item-sub"><span>🕐 ' + escHtml(k.found_at) + '</span></div>' : '') +
+      '<div class="field-row" style="margin-top:4px"><span class="field-label">Found On</span><span class="data-item-url">' + escHtml(k.url) + '</span></div>' +
+      (k.found_at ? '<div class="data-item-sub" style="margin-top:4px"><span>🕐 ' + escHtml(k.found_at) + '</span></div>' : '') +
     '</div>';
   }).join('');
 }
@@ -981,18 +1027,23 @@ function renderVulns(vulns) {
   var list = document.getElementById('vulnsList');
   if (!vulns.length) { list.innerHTML = '<div class="empty-state"><div class="empty-icon">⚡</div><p>No vulnerabilities found yet</p></div>'; return; }
   list.innerHTML = vulns.map(function(v) {
+    var desc = describeVuln(v.injection_type || v.technique);
+    var payloadVal = escHtml(v.payload_used || '');
     return '<div class="data-item">' +
       '<div class="data-item-top">' +
-        '<span class="data-item-badge badge-vuln">' + (v.injection_type || 'vuln') + '</span>' +
+        '<span class="data-item-badge badge-vuln">' + escHtml(v.injection_type || 'vuln') + '</span>' +
         (v.dbms && v.dbms !== 'unknown' ? '<span class="data-item-badge badge-info">' + escHtml(v.dbms) + '</span>' : '') +
         (v.confidence ? '<span class="data-item-badge" style="background:rgba(168,230,207,0.2);color:var(--mint-dark)">' + (v.confidence * 100).toFixed(0) + '%</span>' : '') +
       '</div>' +
-      '<span class="data-item-url">' + escHtml(v.url) + '</span>' +
-      '<div class="data-item-sub" style="margin-top:6px">' +
-        (v.parameter ? '<span>🎯 <b>' + escHtml(v.parameter) + '</b></span>' : '') +
-        (v.technique ? '<span>🔧 ' + escHtml(v.technique) + '</span>' : '') +
-      '</div>' +
-      (v.payload_used ? '<div class="data-item-sub" style="margin-top:4px;font-family:monospace;font-size:10px;color:var(--peach-dark)"><span>→ ' + escHtml(truncate(v.payload_used, 120)) + '</span></div>' : '') +
+      '<div class="explain-text">' + escHtml(desc) + '</div>' +
+      '<div class="field-row" style="margin-top:4px"><span class="field-label">Vulnerable URL</span><span class="data-item-url">' + escHtml(v.url) + '</span></div>' +
+      (v.parameter ? '<div class="field-row"><span class="field-label">Vulnerable Parameter</span><span style="font-family:monospace;font-size:12px;font-weight:600">' + escHtml(v.parameter) + '</span></div>' : '') +
+      (v.technique ? '<div class="field-row"><span class="field-label">Technique</span><span>' + escHtml(v.technique) + '</span></div>' : '') +
+      (v.injection_point ? '<div class="field-row"><span class="field-label">Injection Point</span><span>' + escHtml(v.injection_point) + '</span></div>' : '') +
+      (v.current_db ? '<div class="field-row"><span class="field-label">Current Database</span><span style="font-family:monospace">' + escHtml(v.current_db) + '</span></div>' : '') +
+      (v.current_user ? '<div class="field-row"><span class="field-label">DB User</span><span style="font-family:monospace">' + escHtml(v.current_user) + '</span></div>' : '') +
+      (v.db_version ? '<div class="field-row"><span class="field-label">DB Version</span><span style="font-family:monospace;font-size:11px">' + escHtml(v.db_version) + '</span></div>' : '') +
+      (v.payload_used ? '<div class="field-row" style="margin-top:4px"><span class="field-label">Payload Used (tap to copy)</span><span class="secret-val revealed" data-full="' + payloadVal + '" onclick="revealVal(this)" style="font-size:10px;color:var(--peach-dark)">' + payloadVal + '</span></div>' : '') +
       (v.found_at ? '<div class="data-item-sub" style="margin-top:4px"><span>🕐 ' + escHtml(v.found_at) + '</span></div>' : '') +
     '</div>';
   }).join('');
@@ -1214,16 +1265,115 @@ function updateLiveStats(msg) {
 function setText(id, val) { var el = document.getElementById(id); if (el) el.textContent = val; }
 function escHtml(s) { if (!s) return ''; return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function truncate(s, n) { if (!s) return ''; return s.length > n ? s.slice(0, n) + '…' : s; }
-function maskCard(num) {
-  if (!num) return '****';
-  var s = String(num).replace(/\D/g, '');
-  if (s.length <= 8) return '****' + s.slice(-4);
-  return s.slice(0, 4) + ' **** **** ' + s.slice(-4);
+
+/* Reveal & Copy */
+function revealVal(el) {
+  if (el.classList.contains('revealed')) {
+    /* Already revealed — copy to clipboard */
+    var text = el.getAttribute('data-full');
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(text).then(function() { showToast('📋 Copied to clipboard!'); });
+    } else {
+      /* fallback */
+      var ta = document.createElement('textarea'); ta.value = text;
+      document.body.appendChild(ta); ta.select(); document.execCommand('copy');
+      document.body.removeChild(ta); showToast('📋 Copied!');
+    }
+    el.classList.add('copy-flash');
+    setTimeout(function() { el.classList.remove('copy-flash'); }, 500);
+    return;
+  }
+  el.classList.remove('hidden-val');
+  el.classList.add('revealed');
+  el.textContent = el.getAttribute('data-full');
 }
-function maskKey(key) {
-  if (!key) return '****';
-  if (key.length <= 12) return key.slice(0, 4) + '****';
-  return key.slice(0, 8) + '…' + key.slice(-4);
+
+/* Human-readable type descriptions */
+var SECRET_DESCRIPTIONS = {
+  'api_key': 'API Key — authenticates requests to a third-party service',
+  'secret_key': 'Secret Key — private credential for server-side authentication',
+  'private_key': 'Private Key — cryptographic key for signing/decryption (very sensitive)',
+  'password': 'Password — plaintext login credential',
+  'token': 'Auth Token — bearer/session token for API access',
+  'aws_access_key': 'AWS Access Key — Amazon Web Services credential',
+  'aws_secret_key': 'AWS Secret Key — Amazon Web Services private key (very sensitive)',
+  'stripe_key': 'Stripe API Key — payment processor credential',
+  'stripe_secret': 'Stripe Secret Key — live payment processing key (very sensitive)',
+  'stripe_publishable': 'Stripe Publishable Key — client-side payment key',
+  'github_token': 'GitHub Token — repository/API access token',
+  'slack_token': 'Slack Token — workspace API access token',
+  'google_api': 'Google API Key — authenticates Google Cloud service requests',
+  'jwt': 'JSON Web Token — encoded auth token (may contain user data)',
+  'oauth': 'OAuth Token — third-party login/authorization token',
+  'database_url': 'Database Connection String — contains host, user & password for DB',
+  'smtp_password': 'SMTP Password — email server credential',
+  'ssh_key': 'SSH Private Key — remote server access credential',
+  'bearer': 'Bearer Token — API authorization header value',
+  'cookie': 'Session Cookie — authenticated browser session identifier',
+  'encryption_key': 'Encryption Key — used for encrypting/decrypting data',
+  'webhook_url': 'Webhook URL — endpoint that may contain embedded auth tokens',
+  'default': 'Extracted Secret — credential or key found in page source'
+};
+
+var KEY_DESCRIPTIONS = {
+  'stripe': 'Stripe Payment Gateway — processes credit card payments',
+  'stripe_live': 'Stripe LIVE Key — real money payment processing credential',
+  'stripe_test': 'Stripe Test Key — sandbox payment testing credential',
+  'paypal': 'PayPal Gateway — payment processing API credential',
+  'square': 'Square Payment — point-of-sale/online payment key',
+  'braintree': 'Braintree Gateway — PayPal-owned payment processor key',
+  'authorize_net': 'Authorize.Net — payment gateway API credential',
+  'adyen': 'Adyen Payment — enterprise payment platform key',
+  'worldpay': 'Worldpay Gateway — payment processing credential',
+  'checkout_com': 'Checkout.com — payment gateway API key',
+  'razorpay': 'Razorpay — Indian payment processor credential',
+  'mollie': 'Mollie — European payment gateway key',
+  'klarna': 'Klarna — buy-now-pay-later platform API key',
+  'twilio': 'Twilio API Key — communications platform credential',
+  'sendgrid': 'SendGrid API Key — email delivery service credential',
+  'mailgun': 'Mailgun — email API credential',
+  'recaptcha': 'reCAPTCHA Secret — Google bot-protection server key',
+  'default': 'Gateway/Service Key — third-party API credential'
+};
+
+var VULN_DESCRIPTIONS = {
+  'union': 'UNION-based SQLi — extracts data by appending UNION SELECT queries',
+  'boolean': 'Boolean Blind SQLi — infers data from true/false page differences',
+  'time': 'Time-based Blind SQLi — uses SLEEP/WAITFOR to infer data by response timing',
+  'error': 'Error-based SQLi — extracts data from verbose database error messages',
+  'stacked': 'Stacked Queries SQLi — executes multiple SQL statements (can modify data)',
+  'oob': 'Out-of-Band SQLi — exfiltrates data via DNS/HTTP to external server',
+  'xss': 'Cross-Site Scripting — injects client-side script into web pages',
+  'lfi': 'Local File Inclusion — reads server files through path traversal',
+  'ssrf': 'Server-Side Request Forgery — makes the server fetch internal resources',
+  'ssti': 'Server-Side Template Injection — executes code via template engine',
+  'xxe': 'XML External Entity — reads files/SSRF via XML parser exploitation',
+  'default': 'SQL Injection Vulnerability — allows unauthorized database access'
+};
+
+function describeSecret(type) {
+  if (!type) return SECRET_DESCRIPTIONS['default'];
+  var t = type.toLowerCase();
+  for (var k in SECRET_DESCRIPTIONS) {
+    if (k !== 'default' && t.indexOf(k) >= 0) return SECRET_DESCRIPTIONS[k];
+  }
+  return SECRET_DESCRIPTIONS['default'];
+}
+function describeKey(type) {
+  if (!type) return KEY_DESCRIPTIONS['default'];
+  var t = type.toLowerCase();
+  for (var k in KEY_DESCRIPTIONS) {
+    if (k !== 'default' && t.indexOf(k) >= 0) return KEY_DESCRIPTIONS[k];
+  }
+  return KEY_DESCRIPTIONS['default'];
+}
+function describeVuln(type) {
+  if (!type) return VULN_DESCRIPTIONS['default'];
+  var t = type.toLowerCase();
+  for (var k in VULN_DESCRIPTIONS) {
+    if (k !== 'default' && t.indexOf(k) >= 0) return VULN_DESCRIPTIONS[k];
+  }
+  return VULN_DESCRIPTIONS['default'];
 }
 function formatBytes(b) {
   if (b < 1024) return b + ' B';
