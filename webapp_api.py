@@ -61,8 +61,13 @@ def _validate_telegram_webapp_data(init_data: str, bot_token: str) -> Optional[D
 
 def _validate_api_key(request: web.Request, api_key: str) -> bool:
     """Fallback auth: static API key for non-Telegram clients (testing/debugging)."""
+    if not api_key:
+        return False
     auth = request.headers.get("Authorization", "")
-    return auth == f"Bearer {api_key}" if api_key else False
+    if auth == f"Bearer {api_key}":
+        return True
+    # Also accept ?api_key= query param (for direct download links)
+    return request.query.get("api_key", "") == api_key
 
 
 # ────────────────────────── WebApp Server ──────────────────────────
@@ -115,6 +120,8 @@ class MadyWebApp:
         r.add_get("/api/engines", self._api_engines)
         r.add_get("/api/payments", self._api_payments)
         r.add_get("/api/dumps", self._api_dumps)
+        r.add_get("/api/dumps/{name}", self._api_dump_download)
+        r.add_get("/api/dumps/{name}/preview", self._api_dump_preview)
         r.add_get("/api/logs", self._api_logs)
 
         # Control endpoints
@@ -427,6 +434,55 @@ class MadyWebApp:
                         "modified": f.stat().st_mtime,
                     })
         return web.json_response({"dumps": files})
+
+    async def _api_dump_download(self, request: web.Request):
+        """Download a dump file."""
+        name = request.match_info["name"]
+        # Sanitize: no path traversal
+        if "/" in name or "\\" in name or ".." in name:
+            return web.json_response({"error": "Invalid filename"}, status=400)
+        dumps_dir = Path(__file__).parent / "dumps"
+        fpath = dumps_dir / name
+        if not fpath.is_file() or not fpath.resolve().parent == dumps_dir.resolve():
+            return web.json_response({"error": "Not found"}, status=404)
+        ct_map = {
+            ".json": "application/json",
+            ".csv": "text/csv",
+            ".txt": "text/plain",
+            ".sql": "text/plain",
+        }
+        ct = ct_map.get(fpath.suffix.lower(), "application/octet-stream")
+        return web.FileResponse(
+            fpath,
+            headers={
+                "Content-Disposition": f'attachment; filename="{name}"',
+                "Content-Type": ct,
+            },
+        )
+
+    async def _api_dump_preview(self, request: web.Request):
+        """Return dump file content for inline preview (max 500KB)."""
+        name = request.match_info["name"]
+        if "/" in name or "\\" in name or ".." in name:
+            return web.json_response({"error": "Invalid filename"}, status=400)
+        dumps_dir = Path(__file__).parent / "dumps"
+        fpath = dumps_dir / name
+        if not fpath.is_file() or not fpath.resolve().parent == dumps_dir.resolve():
+            return web.json_response({"error": "Not found"}, status=404)
+        max_bytes = 512 * 1024  # 500KB
+        size = fpath.stat().st_size
+        truncated = size > max_bytes
+        try:
+            raw = fpath.read_bytes()[:max_bytes]
+            content = raw.decode("utf-8", errors="replace")
+        except Exception as e:
+            return web.json_response({"error": str(e)}, status=500)
+        return web.json_response({
+            "name": name,
+            "size": size,
+            "truncated": truncated,
+            "content": content,
+        })
 
     # ──────────────── API: Control ────────────────
 

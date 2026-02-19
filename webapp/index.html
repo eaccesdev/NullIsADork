@@ -1125,18 +1125,94 @@ async function loadEngines() {
 }
 
 // Dumps
+var DUMP_TYPE_INFO = {
+  'cards.json': {icon:'💳', label:'Card Data', desc:'Extracted payment card numbers, expiry, CVV'},
+  'creds.json': {icon:'🔑', label:'Credentials', desc:'Dumped usernames, passwords, hashes from database'},
+  'full.csv': {icon:'📊', label:'Full Dump (CSV)', desc:'Complete database dump in spreadsheet format'},
+  'schema.json': {icon:'🗂️', label:'DB Schema', desc:'Database structure — table names, columns, types'},
+  'pii.json': {icon:'👤', label:'PII Data', desc:'Personal info — names, emails, phones, addresses'},
+  'combo_emailpass.txt': {icon:'📧', label:'Email:Pass Combo', desc:'Email and password pairs (combo list format)'},
+  'combo_userpass.txt': {icon:'👤', label:'User:Pass Combo', desc:'Username and password pairs (combo list format)'},
+  'dios.txt': {icon:'💉', label:'DIOS Output', desc:'Dump In One Shot — single-query full extraction'},
+  'sqldump.sql': {icon:'🗃️', label:'SQL Dump', desc:'Raw SQL dump of database contents'},
+};
+function dumpTypeInfo(name) {
+  for (var k in DUMP_TYPE_INFO) { if (name.endsWith(k)) return DUMP_TYPE_INFO[k]; }
+  if (name.endsWith('.json')) return {icon:'📄', label:'JSON', desc:'JSON data file'};
+  if (name.endsWith('.csv')) return {icon:'📊', label:'CSV', desc:'Comma-separated data'};
+  if (name.endsWith('.txt')) return {icon:'📝', label:'Text', desc:'Text data file'};
+  if (name.endsWith('.sql')) return {icon:'🗃️', label:'SQL', desc:'SQL data file'};
+  return {icon:'📁', label:'File', desc:'Dump file'};
+}
+function dumpDomain(name) {
+  var m = name.match(/^(.+?)_\d{8}_\d{6}_/);
+  return m ? m[1].replace(/_/g, '.') : '';
+}
 async function loadDumps() {
   var data = await apiFetch('/api/dumps');
   if (!data) return;
   var list = document.getElementById('dumpsList');
   if (!data.dumps.length) { list.innerHTML = '<div class="empty-state"><div class="empty-icon">📁</div><p>No dump files yet</p></div>'; return; }
-  list.innerHTML = data.dumps.map(function(d) {
-    return '<div class="data-item">' +
+  list.innerHTML = data.dumps.map(function(d, i) {
+    var info = dumpTypeInfo(d.name);
+    var domain = dumpDomain(d.name);
+    var ts = d.modified ? new Date(d.modified * 1000).toLocaleString() : '';
+    return '<div class="data-item dump-item" style="cursor:pointer" onclick="toggleDumpPreview(this, \'' + escHtml(d.name) + '\')">' +
       '<div class="data-item-top">' +
-        '<span class="data-item-main" style="font-size:11px">' + escHtml(d.name) + '</span>' +
-        '<span class="data-item-badge badge-cred">' + formatBytes(d.size) + '</span>' +
-      '</div></div>';
+        '<span style="font-size:16px;margin-right:4px">' + info.icon + '</span>' +
+        '<span class="data-item-badge badge-cred">' + escHtml(info.label) + '</span>' +
+        '<span class="data-item-badge badge-info">' + formatBytes(d.size) + '</span>' +
+      '</div>' +
+      '<div class="explain-text">' + escHtml(info.desc) + '</div>' +
+      (domain ? '<div class="field-row"><span class="field-label">Target</span><span style="font-family:monospace;font-size:11px">' + escHtml(domain) + '</span></div>' : '') +
+      '<div class="field-row"><span class="field-label">Filename</span><span style="font-family:monospace;font-size:10px;word-break:break-all">' + escHtml(d.name) + '</span></div>' +
+      (ts ? '<div class="data-item-sub"><span>🕐 ' + escHtml(ts) + '</span></div>' : '') +
+      '<div class="dump-preview" id="dump-prev-' + i + '" style="display:none"></div>' +
+    '</div>';
   }).join('');
+}
+async function toggleDumpPreview(el, name) {
+  var prev = el.querySelector('.dump-preview');
+  if (prev.style.display !== 'none') { prev.style.display = 'none'; return; }
+  if (prev.getAttribute('data-loaded')) { prev.style.display = 'block'; return; }
+  prev.innerHTML = '<div class="loading" style="padding:8px"><div class="loading-spinner"></div><span>Loading...</span></div>';
+  prev.style.display = 'block';
+  var data = await apiFetch('/api/dumps/' + encodeURIComponent(name) + '/preview');
+  if (!data) { prev.innerHTML = '<div style="color:var(--rose-dark);padding:4px">Failed to load</div>'; return; }
+  prev.setAttribute('data-loaded', '1');
+  var isJson = name.endsWith('.json');
+  var content = data.content || '';
+  if (isJson) {
+    try { content = JSON.stringify(JSON.parse(content), null, 2); } catch(e) {}
+  }
+  prev.innerHTML = '<div style="margin-top:8px;border-top:1px solid rgba(183,148,171,0.15);padding-top:8px">' +
+    '<div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap">' +
+      '<button onclick="event.stopPropagation();copyDumpContent(this)" style="font-size:11px;padding:4px 10px;border-radius:12px;border:1px solid var(--rose);background:var(--card-bg);color:var(--text);cursor:pointer">📋 Copy All</button>' +
+      '<a href="' + BASE + '/api/dumps/' + encodeURIComponent(name) + authQuery() + '" onclick="event.stopPropagation()" style="font-size:11px;padding:4px 10px;border-radius:12px;border:1px solid var(--mint);background:var(--card-bg);color:var(--text);text-decoration:none;display:inline-flex;align-items:center">⬇️ Download</a>' +
+    '</div>' +
+    (data.truncated ? '<div style="font-size:10px;color:var(--peach-dark);margin-bottom:4px">⚠️ Preview truncated (file is ' + formatBytes(data.size) + '). Download for full content.</div>' : '') +
+    '<pre class="dump-content" style="background:rgba(30,30,30,0.6);color:#e0d6e8;padding:10px;border-radius:8px;font-size:10px;line-height:1.5;overflow-x:auto;max-height:400px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;margin:0;-webkit-user-select:text;user-select:text">' + escHtml(content) + '</pre>' +
+  '</div>';
+}
+function copyDumpContent(btn) {
+  var pre = btn.closest('.dump-preview').querySelector('.dump-content');
+  if (!pre) return;
+  var text = pre.textContent;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function() {
+      btn.textContent = '✅ Copied!';
+      setTimeout(function() { btn.textContent = '📋 Copy All'; }, 1500);
+    });
+  } else {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    btn.textContent = '✅ Copied!';
+    setTimeout(function() { btn.textContent = '📋 Copy All'; }, 1500);
+  }
 }
 
 /* ═══════════════════ CONTROLS ═══════════════════ */
