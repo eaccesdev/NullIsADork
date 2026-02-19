@@ -486,6 +486,266 @@ body {
   font-size: 11px; color: var(--text-light); font-style: italic;
   padding: 4px 0 2px; line-height: 1.4;
 }
+
+/* ═══════════ SCANNER TAB ═══════════ */
+.scan-input-group {
+  padding: 16px; background: rgba(255,255,255,0.5);
+  border-radius: 14px; margin-bottom: 16px;
+  border: 1px solid rgba(248,165,194,0.2);
+}
+.scan-input-row {
+  display: flex; gap: 10px; align-items: stretch;
+}
+.scan-url-input {
+  flex: 1; padding: 12px 16px; border-radius: 12px;
+  border: 2px solid rgba(248,165,194,0.3); background: rgba(255,255,255,0.8);
+  font-size: 14px; font-family: 'SF Mono', 'Fira Code', monospace;
+  color: var(--text-dark); outline: none; transition: border-color 0.3s;
+}
+.scan-url-input:focus {
+  border-color: var(--pink);
+  box-shadow: 0 0 12px rgba(248,165,194,0.3);
+}
+.scan-url-input::placeholder { color: #bbb; }
+.scan-btn {
+  padding: 12px 24px; border-radius: 12px; border: none;
+  background: linear-gradient(135deg, var(--pink), var(--lavender));
+  color: white; font-weight: 700; font-size: 14px; cursor: pointer;
+  white-space: nowrap; transition: all 0.3s; min-width: 100px;
+}
+.scan-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 15px rgba(248,165,194,0.4); }
+.scan-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+.scan-btn.scanning {
+  background: linear-gradient(135deg, var(--lavender), var(--mint));
+  animation: scanPulse 1.5s infinite;
+}
+@keyframes scanPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.8; } }
+.scan-phases-info {
+  font-size: 10px; color: var(--text-light); margin-top: 10px;
+  text-align: center; letter-spacing: 0.3px;
+}
+.scan-progress {
+  padding: 16px; background: rgba(255,255,255,0.5);
+  border-radius: 14px; margin-bottom: 16px;
+  border: 1px solid rgba(248,165,194,0.15);
+}
+.scan-progress-header {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 10px;
+}
+.scan-status-label { font-weight: 700; color: var(--text-dark); font-size: 13px; }
+.scan-elapsed { font-size: 12px; color: var(--lavender-dark); font-family: 'SF Mono', monospace; }
+.scan-progress-bar {
+  height: 6px; background: rgba(248,165,194,0.15); border-radius: 3px;
+  overflow: hidden; margin-bottom: 12px;
+}
+.scan-progress-fill {
+  height: 100%; border-radius: 3px;
+  background: linear-gradient(90deg, var(--pink), var(--lavender), var(--mint));
+  transition: width 0.5s ease;
+}
+.scan-phases {
+  display: flex; flex-direction: column; gap: 6px;
+}
+.scan-phase-item {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12px; color: var(--text-light); padding: 4px 0;
+}
+.scan-phase-item.active { color: var(--pink); font-weight: 600; }
+.scan-phase-item.done { color: var(--mint-dark, #5ba882); }
+.scan-phase-icon { width: 16px; text-align: center; }
+.scan-summary {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px; margin-bottom: 16px;
+}
+.scan-summary-card {
+  background: rgba(255,255,255,0.6); border-radius: 12px;
+  padding: 14px; text-align: center;
+  border: 1px solid rgba(248,165,194,0.15);
+}
+.scan-summary-card .ssc-value {
+  font-size: 22px; font-weight: 800; color: var(--pink);
+  line-height: 1.1;
+}
+.scan-summary-card .ssc-value.danger { color: #e74c3c; }
+.scan-summary-card .ssc-value.success { color: var(--mint-dark, #5ba882); }
+.scan-summary-card .ssc-label {
+  font-size: 10px; color: var(--text-light); text-transform: uppercase;
+  letter-spacing: 0.5px; margin-top: 4px;
+}
+.scan-result-section {
+  background: rgba(255,255,255,0.5); border-radius: 14px;
+  margin-bottom: 12px; overflow: hidden;
+  border: 1px solid rgba(248,165,194,0.12);
+}
+.scan-section-title {
+  padding: 12px 16px; font-weight: 700; font-size: 13px;
+  color: var(--text-dark); background: rgba(248,165,194,0.08);
+  border-bottom: 1px solid rgba(248,165,194,0.1);
+}
+.scan-section-body { padding: 12px 16px; }
+.scan-detail-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 6px 0; font-size: 12px; border-bottom: 1px solid rgba(0,0,0,0.04);
+}
+.scan-detail-row:last-child { border-bottom: none; }
+.scan-detail-label { color: var(--text-light); font-weight: 600; }
+.scan-detail-value { color: var(--text-dark); font-family: 'SF Mono', monospace; font-size: 11px; }
+.scan-vuln-item {
+  padding: 10px; margin-bottom: 8px; border-radius: 10px;
+  background: rgba(231,76,60,0.06); border-left: 3px solid #e74c3c;
+}
+.scan-vuln-item .sv-type { font-weight: 700; font-size: 12px; color: #e74c3c; }
+.scan-vuln-item .sv-detail { font-size: 11px; color: var(--text-light); margin-top: 4px; }
+.scan-vuln-item .sv-url {
+  font-size: 10px; font-family: 'SF Mono', monospace; color: var(--lavender-dark);
+  word-break: break-all; margin-top: 4px;
+}
+.scan-secret-item {
+  padding: 8px 10px; margin-bottom: 6px; border-radius: 8px;
+  background: rgba(168,230,207,0.1); border-left: 3px solid var(--mint);
+}
+.scan-secret-item .ss-type { font-weight: 600; font-size: 11px; color: var(--lavender-dark); }
+.scan-secret-item .ss-value {
+  font-size: 11px; font-family: 'SF Mono', monospace;
+  color: var(--text-dark); word-break: break-all;
+}
+
+/* ═══════════ KEY CHECKER TAB ═══════════ */
+.kc-input-group {
+  padding: 16px; background: rgba(255,255,255,0.5);
+  border-radius: 14px; margin-bottom: 16px;
+  border: 1px solid rgba(248,165,194,0.2);
+}
+.kc-mode-toggle {
+  display: flex; gap: 8px; margin-bottom: 12px;
+}
+.kc-mode-btn {
+  flex: 1; padding: 10px; border-radius: 10px;
+  border: 2px solid rgba(248,165,194,0.2); background: rgba(255,255,255,0.6);
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  color: var(--text-light); transition: all 0.3s;
+}
+.kc-mode-btn.active {
+  border-color: var(--pink); background: rgba(248,165,194,0.1);
+  color: var(--pink);
+}
+.kc-manual-select { margin-bottom: 12px; }
+.kc-select {
+  width: 100%; padding: 10px 14px; border-radius: 10px;
+  border: 2px solid rgba(248,165,194,0.2); background: rgba(255,255,255,0.8);
+  font-size: 13px; color: var(--text-dark); outline: none;
+  -webkit-appearance: none; appearance: none; cursor: pointer;
+}
+.kc-select:focus { border-color: var(--pink); }
+.kc-category-filters {
+  display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px;
+}
+.kc-cat-btn {
+  padding: 5px 12px; border-radius: 8px; border: 1px solid rgba(248,165,194,0.2);
+  background: rgba(255,255,255,0.5); font-size: 11px; cursor: pointer;
+  color: var(--text-light); transition: all 0.2s;
+}
+.kc-cat-btn.active { background: var(--pink); color: white; border-color: var(--pink); }
+.kc-key-input {
+  width: 100%; padding: 12px 14px; border-radius: 12px;
+  border: 2px solid rgba(248,165,194,0.2); background: rgba(255,255,255,0.8);
+  font-size: 13px; font-family: 'SF Mono', 'Fira Code', monospace;
+  color: var(--text-dark); outline: none; resize: vertical;
+  transition: border-color 0.3s; box-sizing: border-box;
+}
+.kc-key-input:focus {
+  border-color: var(--pink);
+  box-shadow: 0 0 12px rgba(248,165,194,0.2);
+}
+.kc-key-input::placeholder { color: #bbb; font-family: -apple-system, sans-serif; }
+.kc-actions {
+  display: flex; gap: 10px; margin-top: 12px;
+}
+.kc-validate-btn {
+  flex: 1; padding: 12px; border-radius: 12px; border: none;
+  background: linear-gradient(135deg, var(--lavender), var(--pink));
+  color: white; font-weight: 700; font-size: 14px; cursor: pointer;
+  transition: all 0.3s;
+}
+.kc-validate-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 15px rgba(248,165,194,0.4); }
+.kc-validate-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+.kc-validate-btn.checking {
+  background: linear-gradient(135deg, var(--mint), var(--lavender));
+  animation: scanPulse 1.5s infinite;
+}
+.kc-clear-btn {
+  padding: 12px 20px; border-radius: 12px; border: 2px solid rgba(248,165,194,0.2);
+  background: transparent; font-size: 13px; cursor: pointer;
+  color: var(--text-light); transition: all 0.2s;
+}
+.kc-clear-btn:hover { border-color: var(--pink); color: var(--pink); }
+.kc-stats {
+  display: flex; gap: 16px; justify-content: center;
+  padding: 12px; margin-bottom: 12px;
+}
+.kc-stat { font-size: 14px; font-weight: 700; }
+.kc-stat.kc-live { color: var(--mint-dark, #5ba882); }
+.kc-stat.kc-dead { color: #e74c3c; }
+.kc-stat.kc-error { color: #f39c12; }
+.kc-result-item {
+  padding: 14px; margin-bottom: 10px; border-radius: 12px;
+  background: rgba(255,255,255,0.6);
+  border: 1px solid rgba(248,165,194,0.12);
+  transition: all 0.2s;
+}
+.kc-result-item.live {
+  border-left: 4px solid var(--mint-dark, #5ba882);
+  background: rgba(168,230,207,0.08);
+}
+.kc-result-item.dead {
+  border-left: 4px solid #e74c3c;
+  background: rgba(231,76,60,0.04);
+}
+.kc-result-item.error {
+  border-left: 4px solid #f39c12;
+  background: rgba(243,156,18,0.04);
+}
+.kc-result-header {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 8px;
+}
+.kc-result-type { font-weight: 700; font-size: 13px; color: var(--text-dark); }
+.kc-result-badge {
+  padding: 3px 10px; border-radius: 6px; font-size: 11px;
+  font-weight: 700; text-transform: uppercase;
+}
+.kc-result-badge.live { background: rgba(168,230,207,0.3); color: var(--mint-dark, #5ba882); }
+.kc-result-badge.dead { background: rgba(231,76,60,0.15); color: #e74c3c; }
+.kc-result-badge.error { background: rgba(243,156,18,0.15); color: #f39c12; }
+.kc-result-key {
+  font-size: 11px; font-family: 'SF Mono', monospace;
+  color: var(--lavender-dark); word-break: break-all;
+  padding: 6px 8px; background: rgba(0,0,0,0.03); border-radius: 6px;
+  margin-bottom: 8px;
+}
+.kc-result-details { display: flex; flex-direction: column; gap: 4px; }
+.kc-detail-row {
+  display: flex; justify-content: space-between; font-size: 11px;
+  padding: 3px 0;
+}
+.kc-detail-label { color: var(--text-light); font-weight: 600; }
+.kc-detail-value { color: var(--text-dark); font-family: 'SF Mono', monospace; }
+.kc-account-info {
+  margin-top: 8px; padding: 10px; border-radius: 8px;
+  background: rgba(168,230,207,0.08); font-size: 11px;
+}
+.kc-account-info .kc-ai-title {
+  font-weight: 700; font-size: 11px; color: var(--lavender-dark);
+  margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px;
+}
+.kc-perm-list {
+  display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px;
+}
+.kc-perm-tag {
+  padding: 2px 8px; border-radius: 4px; font-size: 10px;
+  background: rgba(248,165,194,0.12); color: var(--lavender-dark);
+}
 </style>
 </head>
 <body>
@@ -516,6 +776,8 @@ body {
     <button class="tab-btn" data-tab="vulns">⚡ Vulns <span class="tab-badge" id="badgeVulns">0</span></button>
     <button class="tab-btn" data-tab="dorks">🎯 Dorks</button>
     <button class="tab-btn" data-tab="engines">⚙️ Engines</button>
+    <button class="tab-btn" data-tab="scanner">🔍 Scanner</button>
+    <button class="tab-btn" data-tab="keychecker">🔐 Key Check</button>
     <button class="tab-btn" data-tab="controls">🎮 Controls</button>
   </div>
   <div class="live-bar">
@@ -712,6 +974,122 @@ body {
     </div>
   </div>
 
+  <!-- ══════════ SCANNER ══════════ -->
+  <div class="page" id="page-scanner">
+    <div class="data-section">
+      <div class="data-header">
+        <span class="data-title">🔍 Domain Scanner</span>
+      </div>
+
+      <!-- Scan Input -->
+      <div class="scan-input-group">
+        <div class="scan-input-row">
+          <input type="text" id="scanUrlInput" class="scan-url-input" placeholder="Enter URL to scan (e.g. example.com)" autocomplete="off" spellcheck="false">
+          <button class="scan-btn" id="scanStartBtn" onclick="startScan()">
+            <span id="scanBtnIcon">🚀</span> <span id="scanBtnText">Scan</span>
+          </button>
+        </div>
+        <div class="scan-phases-info">
+          Phase 1: WAF + Cookies → Phase 2: Secrets → Phase 3: JS Analysis → Phase 4: Deep Crawl → Phase 5: SQLi → Phase 6: Auto-Dump
+        </div>
+      </div>
+
+      <!-- Scan Progress -->
+      <div class="scan-progress" id="scanProgress" style="display:none">
+        <div class="scan-progress-header">
+          <span class="scan-status-label" id="scanStatusLabel">Initializing...</span>
+          <span class="scan-elapsed" id="scanElapsed">0s</span>
+        </div>
+        <div class="scan-progress-bar">
+          <div class="scan-progress-fill" id="scanProgressFill" style="width:0%"></div>
+        </div>
+        <div class="scan-phases" id="scanPhases"></div>
+      </div>
+
+      <!-- Scan Results -->
+      <div id="scanResults" style="display:none">
+        <!-- Summary Cards -->
+        <div class="scan-summary" id="scanSummary"></div>
+
+        <!-- WAF / Platform Info -->
+        <div class="scan-result-section" id="scanWafSection" style="display:none">
+          <div class="scan-section-title">🛡️ Protection & Platform</div>
+          <div class="scan-section-body" id="scanWafBody"></div>
+        </div>
+
+        <!-- Ports -->
+        <div class="scan-result-section" id="scanPortsSection" style="display:none">
+          <div class="scan-section-title">🔌 Open Ports</div>
+          <div class="scan-section-body" id="scanPortsBody"></div>
+        </div>
+
+        <!-- Secrets -->
+        <div class="scan-result-section" id="scanSecretsSection" style="display:none">
+          <div class="scan-section-title">🔑 Secrets & Keys</div>
+          <div class="scan-section-body" id="scanSecretsBody"></div>
+        </div>
+
+        <!-- JS Analysis -->
+        <div class="scan-result-section" id="scanJsSection" style="display:none">
+          <div class="scan-section-title">🔬 JS Bundle Analysis</div>
+          <div class="scan-section-body" id="scanJsBody"></div>
+        </div>
+
+        <!-- SQLi Vulns -->
+        <div class="scan-result-section" id="scanSqliSection" style="display:none">
+          <div class="scan-section-title">🔓 SQL Injection Vulnerabilities</div>
+          <div class="scan-section-body" id="scanSqliBody"></div>
+        </div>
+
+        <!-- Dumps -->
+        <div class="scan-result-section" id="scanDumpsSection" style="display:none">
+          <div class="scan-section-title">📦 Data Dumps</div>
+          <div class="scan-section-body" id="scanDumpsBody"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ KEY CHECKER ══════════ -->
+  <div class="page" id="page-keychecker">
+    <div class="data-section">
+      <div class="data-header">
+        <span class="data-title">🔐 API Key Checker</span>
+      </div>
+
+      <!-- Key Input -->
+      <div class="kc-input-group">
+        <div class="kc-mode-toggle">
+          <button class="kc-mode-btn active" data-mode="auto" onclick="setKcMode('auto')">🔮 Auto-Detect</button>
+          <button class="kc-mode-btn" data-mode="manual" onclick="setKcMode('manual')">🔧 Manual</button>
+        </div>
+        <div class="kc-manual-select" id="kcManualSelect" style="display:none">
+          <select id="kcKeyType" class="kc-select">
+            <option value="">Select key type...</option>
+          </select>
+          <div class="kc-category-filters" id="kcCategoryFilters"></div>
+        </div>
+        <textarea id="kcKeyInput" class="kc-key-input" placeholder="Paste API key(s) here...&#10;&#10;Auto-detect mode: Paste any key and we'll identify & validate it&#10;Manual mode: Select the key type above and paste the key value" rows="4" spellcheck="false"></textarea>
+        <div class="kc-actions">
+          <button class="kc-validate-btn" id="kcValidateBtn" onclick="validateKeys()">
+            <span id="kcBtnIcon">⚡</span> <span id="kcBtnText">Validate</span>
+          </button>
+          <button class="kc-clear-btn" onclick="clearKcResults()">🗑️ Clear</button>
+        </div>
+      </div>
+
+      <!-- Validation Results -->
+      <div class="kc-results" id="kcResults">
+        <div class="kc-stats" id="kcStats" style="display:none">
+          <span class="kc-stat kc-live">✅ <span id="kcLiveCount">0</span> Live</span>
+          <span class="kc-stat kc-dead">❌ <span id="kcDeadCount">0</span> Dead</span>
+          <span class="kc-stat kc-error">⚠️ <span id="kcErrorCount">0</span> Error</span>
+        </div>
+        <div class="data-list" id="kcResultsList"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- ══════════ CONTROLS ══════════ -->
   <div class="page" id="page-controls">
     <div class="pipeline-status-bar stopped" id="pipelineStatusBar">
@@ -839,6 +1217,8 @@ function loadTabData(tab) {
     case 'vulns': loadVulns(); break;
     case 'dorks': loadDorks(); break;
     case 'engines': loadEngines(); break;
+    case 'scanner': initScanner(); break;
+    case 'keychecker': initKeyChecker(); break;
     case 'controls': loadControlsPage(); break;
   }
 }
@@ -1472,6 +1852,8 @@ function connectWS() {
         appendLogEntry(msg.entry);
       } else if (msg.type === 'finding') {
         showToast('🌸 New ' + msg.finding_type + ': ' + (msg.summary || ''));
+      } else if (msg.type === 'scan_progress') {
+        handleScanProgress(msg);
       }
     } catch (e) {}
   };
@@ -1489,6 +1871,466 @@ function updateLiveStats(msg) {
   var dot = document.getElementById('statusDot');
   dot.className = 'status-dot' + (msg.running ? ' active' : '');
   setText('statusText', msg.running ? 'Running' : 'Stopped');
+}
+
+/* ═══════════════════ SCANNER ═══════════════════ */
+var activeScanId = null;
+var scanStartTime = null;
+var scanElapsedTimer = null;
+var scanPhaseMap = {
+  'waf': { label: 'WAF + Cookies + Ports', icon: '🛡️', pct: 10 },
+  'waf_done': { label: 'WAF + Cookies + Ports', icon: '✅', pct: 15 },
+  'secrets': { label: 'Secret Extraction', icon: '🔑', pct: 20 },
+  'secrets_done': { label: 'Secret Extraction', icon: '✅', pct: 30 },
+  'js_analysis': { label: 'JS Bundle Analysis', icon: '🔬', pct: 35 },
+  'js_done': { label: 'JS Bundle Analysis', icon: '✅', pct: 40 },
+  'crawl': { label: 'Deep Crawl', icon: '🕸️', pct: 45 },
+  'crawl_done': { label: 'Deep Crawl', icon: '✅', pct: 55 },
+  'sqli': { label: 'SQLi Testing', icon: '💉', pct: 60 },
+  'sqli_progress': { label: 'SQLi Testing', icon: '💉', pct: 70 },
+  'sqli_found': { label: 'SQLi Found!', icon: '🔓', pct: 75 },
+  'sqli_done': { label: 'SQLi Testing', icon: '✅', pct: 85 },
+  'key_validation': { label: 'Key Validation', icon: '🗝️', pct: 90 },
+  'dump_found': { label: 'Data Dump Found!', icon: '📦', pct: 80 },
+  'complete': { label: 'Scan Complete', icon: '🎉', pct: 100 },
+  'error': { label: 'Scan Error', icon: '❌', pct: 100 },
+  'cancelled': { label: 'Cancelled', icon: '🛑', pct: 100 },
+};
+
+function initScanner() {
+  // Focus the input field
+  var inp = document.getElementById('scanUrlInput');
+  if (inp) inp.focus();
+}
+
+async function startScan() {
+  var url = document.getElementById('scanUrlInput').value.trim();
+  if (!url) { showToast('Enter a URL to scan', 'warn'); return; }
+
+  var btn = document.getElementById('scanStartBtn');
+  btn.disabled = true;
+  btn.classList.add('scanning');
+  document.getElementById('scanBtnIcon').textContent = '⏳';
+  document.getElementById('scanBtnText').textContent = 'Scanning...';
+
+  document.getElementById('scanProgress').style.display = 'block';
+  document.getElementById('scanResults').style.display = 'none';
+  document.getElementById('scanPhases').innerHTML = '';
+  document.getElementById('scanProgressFill').style.width = '5%';
+  document.getElementById('scanStatusLabel').textContent = 'Starting scan...';
+
+  scanStartTime = Date.now();
+  if (scanElapsedTimer) clearInterval(scanElapsedTimer);
+  scanElapsedTimer = setInterval(function() {
+    var el = document.getElementById('scanElapsed');
+    if (el && scanStartTime) {
+      var s = Math.floor((Date.now() - scanStartTime) / 1000);
+      el.textContent = s < 60 ? s + 's' : Math.floor(s/60) + 'm ' + (s%60) + 's';
+    }
+  }, 1000);
+
+  try {
+    var data = await apiFetch('/api/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: url }),
+    });
+    if (data && data.scan_id) {
+      activeScanId = data.scan_id;
+      if (data.status === 'already_running') {
+        showToast('Scan already running for this URL', 'info');
+        pollScanStatus(data.scan_id);
+      }
+    } else {
+      showToast('Failed to start scan: ' + (data ? data.error : 'Unknown error'), 'error');
+      resetScanBtn();
+    }
+  } catch (e) {
+    showToast('Scan request failed: ' + e.message, 'error');
+    resetScanBtn();
+  }
+}
+
+function resetScanBtn() {
+  var btn = document.getElementById('scanStartBtn');
+  btn.disabled = false;
+  btn.classList.remove('scanning');
+  document.getElementById('scanBtnIcon').textContent = '🚀';
+  document.getElementById('scanBtnText').textContent = 'Scan';
+  if (scanElapsedTimer) { clearInterval(scanElapsedTimer); scanElapsedTimer = null; }
+  activeScanId = null;
+}
+
+function handleScanProgress(msg) {
+  if (!msg || msg.scan_id !== activeScanId) return;
+  var phase = msg.phase || '';
+  var detail = msg.detail || '';
+  var info = scanPhaseMap[phase] || { label: phase, icon: '⏳', pct: 50 };
+
+  document.getElementById('scanStatusLabel').textContent = info.label;
+  document.getElementById('scanProgressFill').style.width = info.pct + '%';
+
+  // Add phase to log
+  var container = document.getElementById('scanPhases');
+  var div = document.createElement('div');
+  div.className = 'scan-phase-item' + (phase.endsWith('_done') || phase === 'complete' ? ' done' : ' active');
+  div.innerHTML = '<span class="scan-phase-icon">' + info.icon + '</span> ' + escHtml(detail || info.label);
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+
+  if (phase === 'complete' || phase === 'error' || phase === 'cancelled') {
+    resetScanBtn();
+    if (phase === 'complete') {
+      pollScanStatus(activeScanId);
+    }
+  }
+}
+
+async function pollScanStatus(scanId) {
+  try {
+    var data = await apiFetch('/api/scan/status/' + scanId);
+    if (data && data.results) {
+      renderScanResults(data);
+    }
+  } catch (e) {
+    console.error('Poll scan status failed:', e);
+  }
+}
+
+function renderScanResults(scan) {
+  var r = scan.results || {};
+  document.getElementById('scanResults').style.display = 'block';
+
+  // Summary cards
+  var summary = document.getElementById('scanSummary');
+  summary.innerHTML =
+    '<div class="scan-summary-card"><div class="ssc-value">' + (r.pages_crawled || 0) + '</div><div class="ssc-label">Pages Crawled</div></div>' +
+    '<div class="scan-summary-card"><div class="ssc-value">' + (r.param_urls || 0) + '</div><div class="ssc-label">Param URLs</div></div>' +
+    '<div class="scan-summary-card"><div class="ssc-value' + ((r.secrets || []).length > 0 ? ' success' : '') + '">' + (r.secrets || []).length + '</div><div class="ssc-label">Secrets</div></div>' +
+    '<div class="scan-summary-card"><div class="ssc-value' + ((r.sqli_results || []).length > 0 ? ' danger' : '') + '">' + (r.sqli_results || []).length + '</div><div class="ssc-label">SQLi Vulns</div></div>' +
+    '<div class="scan-summary-card"><div class="ssc-value">' + (r.dump_results || []).length + '</div><div class="ssc-label">Dumps</div></div>' +
+    '<div class="scan-summary-card"><div class="ssc-value">' + (r.ports || []).length + '</div><div class="ssc-label">Open Ports</div></div>';
+
+  // WAF / Platform
+  if (r.waf || (r.platform && Object.keys(r.platform).length)) {
+    var sec = document.getElementById('scanWafSection');
+    sec.style.display = 'block';
+    var body = document.getElementById('scanWafBody');
+    var html = '';
+    if (r.waf) {
+      html += '<div class="scan-detail-row"><span class="scan-detail-label">WAF</span><span class="scan-detail-value">' + escHtml(r.waf.name || 'None') + '</span></div>';
+      if (r.waf.cdn) html += '<div class="scan-detail-row"><span class="scan-detail-label">CDN</span><span class="scan-detail-value">' + escHtml(r.waf.cdn) + '</span></div>';
+      if (r.waf.cms) html += '<div class="scan-detail-row"><span class="scan-detail-label">CMS</span><span class="scan-detail-value">' + escHtml(r.waf.cms) + '</span></div>';
+      if (r.waf.risk) html += '<div class="scan-detail-row"><span class="scan-detail-label">Risk</span><span class="scan-detail-value">' + escHtml(r.waf.risk) + '</span></div>';
+    }
+    if (r.platform) {
+      if (r.platform.platform) html += '<div class="scan-detail-row"><span class="scan-detail-label">Platform</span><span class="scan-detail-value">' + escHtml(r.platform.platform) + '</span></div>';
+      if (r.platform.gateways && r.platform.gateways.length) html += '<div class="scan-detail-row"><span class="scan-detail-label">Gateways</span><span class="scan-detail-value">' + escHtml(r.platform.gateways.join(', ')) + '</span></div>';
+    }
+    body.innerHTML = html;
+  }
+
+  // Ports
+  if (r.ports && r.ports.length) {
+    document.getElementById('scanPortsSection').style.display = 'block';
+    var portsHtml = '';
+    r.ports.forEach(function(p) {
+      var riskIcon = p.risk === 'high' ? '🔴' : (p.risk === 'medium' ? '🟡' : '🟢');
+      portsHtml += '<div class="scan-detail-row"><span class="scan-detail-label">' + riskIcon + ' Port ' + p.port + '</span><span class="scan-detail-value">' + escHtml(p.service || '?') + (p.version ? ' ' + escHtml(p.version) : '') + '</span></div>';
+    });
+    document.getElementById('scanPortsBody').innerHTML = portsHtml;
+  }
+
+  // Secrets
+  if (r.secrets && r.secrets.length) {
+    document.getElementById('scanSecretsSection').style.display = 'block';
+    var secretsHtml = '';
+    r.secrets.forEach(function(s) {
+      var cat = s.category === 'gateway' ? '🔑' : '🔐';
+      secretsHtml += '<div class="scan-secret-item">' +
+        '<div class="ss-type">' + cat + ' ' + escHtml(s.key_name || s.type) + ' <span style="opacity:0.5;font-size:10px">(' + escHtml(s.type) + ')</span></div>' +
+        '<div class="ss-value secret-val" onclick="revealVal(this)" data-v="' + escHtml(s.value) + '">' + escHtml(s.value).replace(/./g, '•').slice(0, 30) + '…</div>' +
+        '</div>';
+    });
+    document.getElementById('scanSecretsBody').innerHTML = secretsHtml;
+  }
+
+  // JS Analysis
+  if (r.js_analysis) {
+    document.getElementById('scanJsSection').style.display = 'block';
+    var jsHtml = '';
+    var ja = r.js_analysis;
+    if (ja.framework) jsHtml += '<div class="scan-detail-row"><span class="scan-detail-label">Framework</span><span class="scan-detail-value">' + escHtml(ja.framework) + (ja.build_tool ? ' (' + escHtml(ja.build_tool) + ')' : '') + '</span></div>';
+    jsHtml += '<div class="scan-detail-row"><span class="scan-detail-label">JS Files</span><span class="scan-detail-value">' + (ja.js_files || 0) + '</span></div>';
+    jsHtml += '<div class="scan-detail-row"><span class="scan-detail-label">API Endpoints</span><span class="scan-detail-value">' + (ja.api_endpoints || 0) + '</span></div>';
+    jsHtml += '<div class="scan-detail-row"><span class="scan-detail-label">Routes</span><span class="scan-detail-value">' + (ja.routes || 0) + '</span></div>';
+    if (ja.secrets) jsHtml += '<div class="scan-detail-row"><span class="scan-detail-label">JS Secrets</span><span class="scan-detail-value">' + ja.secrets + '</span></div>';
+    if (ja.source_maps) jsHtml += '<div class="scan-detail-row"><span class="scan-detail-label">⚠️ Source Maps</span><span class="scan-detail-value">' + ja.source_maps + ' exposed!</span></div>';
+    document.getElementById('scanJsBody').innerHTML = jsHtml;
+  }
+
+  // SQLi
+  if (r.sqli_results && r.sqli_results.length) {
+    document.getElementById('scanSqliSection').style.display = 'block';
+    var sqliHtml = '';
+    r.sqli_results.forEach(function(v) {
+      sqliHtml += '<div class="scan-vuln-item">' +
+        '<div class="sv-type">⚠️ ' + escHtml(v.technique || v.injection_type) + ' (' + escHtml(v.injection_type) + ') via ' + escHtml(v.injection_point || 'url') + '</div>' +
+        '<div class="sv-detail">Param: <b>' + escHtml(v.param) + '</b> | DBMS: <b>' + escHtml(v.dbms) + '</b>' +
+        (v.column_count ? ' | Columns: ' + v.column_count : '') +
+        (v.db_version ? ' | Version: ' + escHtml(v.db_version) : '') +
+        (v.current_db ? ' | DB: ' + escHtml(v.current_db) : '') + '</div>' +
+        '<div class="sv-url">' + escHtml(v.url) + '</div>' +
+        '</div>';
+    });
+    document.getElementById('scanSqliBody').innerHTML = sqliHtml;
+  }
+
+  // Dumps
+  if (r.dump_results && r.dump_results.length) {
+    document.getElementById('scanDumpsSection').style.display = 'block';
+    var dumpsHtml = '';
+    r.dump_results.forEach(function(d) {
+      dumpsHtml += '<div class="scan-vuln-item" style="border-left-color: var(--lavender)">' +
+        '<div class="sv-type">📦 ' + escHtml(d.type || 'auto_dump') + ' — ' + escHtml(d.dbms || 'Unknown') + '</div>' +
+        '<div class="sv-detail">Tables: <b>' + (d.tables || 0) + '</b> | Rows: <b>' + (d.total_rows || 0) + '</b>' +
+        (d.cards ? ' | 💳 Cards: <b>' + d.cards + '</b>' : '') +
+        (d.credentials ? ' | 🔐 Creds: <b>' + d.credentials + '</b>' : '') +
+        (d.gateway_keys ? ' | 🔑 Keys: <b>' + d.gateway_keys + '</b>' : '') + '</div>' +
+        '<div class="sv-url">' + escHtml(d.url) + '</div>' +
+        '</div>';
+    });
+    document.getElementById('scanDumpsBody').innerHTML = dumpsHtml;
+  }
+}
+
+/* ═══════════════════ KEY CHECKER ═══════════════════ */
+var kcMode = 'auto';
+var kcKeyTypes = [];
+var kcKeyTypesLoaded = false;
+
+function setKcMode(mode) {
+  kcMode = mode;
+  document.querySelectorAll('.kc-mode-btn').forEach(function(b) {
+    b.classList.toggle('active', b.dataset.mode === mode);
+  });
+  document.getElementById('kcManualSelect').style.display = mode === 'manual' ? 'block' : 'none';
+  var textarea = document.getElementById('kcKeyInput');
+  if (mode === 'auto') {
+    textarea.placeholder = 'Paste API key(s) here...\n\nAuto-detect mode: Paste any key and we\'ll identify & validate it\nSupports: Stripe, PayPal, Adyen, Braintree, Square, Razorpay, Checkout.com, Flutterwave, and 30+ more';
+  } else {
+    textarea.placeholder = 'Paste the key value here...';
+  }
+}
+
+async function initKeyChecker() {
+  if (!kcKeyTypesLoaded) {
+    await loadKeyTypes();
+  }
+}
+
+async function loadKeyTypes() {
+  var data = await apiFetch('/api/key-types');
+  if (!data || !data.types) return;
+  kcKeyTypes = data.types;
+  kcKeyTypesLoaded = true;
+
+  // Fill dropdown
+  var sel = document.getElementById('kcKeyType');
+  sel.innerHTML = '<option value="">Select key type...</option>';
+
+  var categories = {};
+  kcKeyTypes.forEach(function(t) {
+    var cat = t.category || 'other';
+    if (!categories[cat]) categories[cat] = [];
+    categories[cat].push(t);
+  });
+
+  var catLabels = {
+    payment: '💳 Payment Gateways',
+    cloud: '☁️ Cloud & Infrastructure',
+    communications: '📡 Communications',
+    developer: '🛠️ Developer Tools',
+    monitoring: '📊 Monitoring',
+    other: '🔧 Other',
+  };
+
+  var catOrder = ['payment', 'cloud', 'communications', 'developer', 'monitoring', 'other'];
+  catOrder.forEach(function(cat) {
+    var types = categories[cat];
+    if (!types || !types.length) return;
+    var grp = document.createElement('optgroup');
+    grp.label = catLabels[cat] || cat;
+    types.forEach(function(t) {
+      var opt = document.createElement('option');
+      opt.value = t.type;
+      opt.textContent = t.label;
+      if (t.pattern_hint) opt.title = 'Pattern: ' + t.pattern_hint;
+      grp.appendChild(opt);
+    });
+    sel.appendChild(grp);
+  });
+
+  // Category filter buttons
+  var filtersDiv = document.getElementById('kcCategoryFilters');
+  filtersDiv.innerHTML = '';
+  var allBtn = document.createElement('button');
+  allBtn.className = 'kc-cat-btn active';
+  allBtn.textContent = 'All';
+  allBtn.onclick = function() { filterKcTypes('all'); };
+  filtersDiv.appendChild(allBtn);
+
+  catOrder.forEach(function(cat) {
+    if (!categories[cat]) return;
+    var btn = document.createElement('button');
+    btn.className = 'kc-cat-btn';
+    btn.dataset.cat = cat;
+    btn.textContent = (catLabels[cat] || cat).split(' ').slice(1).join(' ') || cat;
+    btn.onclick = function() { filterKcTypes(cat); };
+    filtersDiv.appendChild(btn);
+  });
+}
+
+function filterKcTypes(cat) {
+  document.querySelectorAll('.kc-cat-btn').forEach(function(b) { b.classList.remove('active'); });
+  if (cat === 'all') {
+    document.querySelector('.kc-cat-btn').classList.add('active');
+  } else {
+    var b = document.querySelector('.kc-cat-btn[data-cat="' + cat + '"]');
+    if (b) b.classList.add('active');
+  }
+
+  var sel = document.getElementById('kcKeyType');
+  var groups = sel.querySelectorAll('optgroup');
+  groups.forEach(function(g) {
+    if (cat === 'all') { g.style.display = ''; return; }
+    var catLabels = {
+      payment: '💳 Payment Gateways', cloud: '☁️ Cloud & Infrastructure',
+      communications: '📡 Communications', developer: '🛠️ Developer Tools',
+      monitoring: '📊 Monitoring', other: '🔧 Other',
+    };
+    g.style.display = g.label === catLabels[cat] ? '' : 'none';
+  });
+}
+
+async function validateKeys() {
+  var input = document.getElementById('kcKeyInput').value.trim();
+  if (!input) { showToast('Paste API key(s) to validate', 'warn'); return; }
+
+  var btn = document.getElementById('kcValidateBtn');
+  btn.disabled = true;
+  btn.classList.add('checking');
+  document.getElementById('kcBtnIcon').textContent = '⏳';
+  document.getElementById('kcBtnText').textContent = 'Checking...';
+
+  var body;
+  if (kcMode === 'auto') {
+    body = { auto_detect: input };
+  } else {
+    var keyType = document.getElementById('kcKeyType').value;
+    if (!keyType) { showToast('Select a key type', 'warn'); resetKcBtn(); return; }
+    body = { key_type: keyType, key_value: input };
+  }
+
+  try {
+    var data = await apiFetch('/api/validate-key', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (data) {
+      if (data.error && (!data.results || !data.results.length)) {
+        showToast(data.error, 'warn');
+      }
+      renderKcResults(data.results || []);
+    }
+  } catch (e) {
+    showToast('Validation failed: ' + e.message, 'error');
+  }
+
+  resetKcBtn();
+}
+
+function resetKcBtn() {
+  var btn = document.getElementById('kcValidateBtn');
+  btn.disabled = false;
+  btn.classList.remove('checking');
+  document.getElementById('kcBtnIcon').textContent = '⚡';
+  document.getElementById('kcBtnText').textContent = 'Validate';
+}
+
+function renderKcResults(results) {
+  var list = document.getElementById('kcResultsList');
+  var stats = document.getElementById('kcStats');
+
+  if (!results.length) {
+    list.innerHTML = '<div class="empty-state"><span class="empty-icon">🔍</span><span>No keys detected in input</span></div>';
+    stats.style.display = 'none';
+    return;
+  }
+
+  var live = 0, dead = 0, errors = 0;
+  var html = '';
+
+  results.forEach(function(r) {
+    var status = r.error ? 'error' : (r.is_live ? 'live' : 'dead');
+    var badge = r.error ? 'Error' : (r.is_live ? 'Live' : 'Dead');
+    if (r.is_live) live++; else if (r.error) errors++; else dead++;
+
+    var typeLabel = '';
+    for (var i = 0; i < kcKeyTypes.length; i++) {
+      if (kcKeyTypes[i].type === r.key_type) { typeLabel = kcKeyTypes[i].label; break; }
+    }
+    if (!typeLabel) typeLabel = r.key_type;
+
+    html += '<div class="kc-result-item ' + status + '">' +
+      '<div class="kc-result-header">' +
+        '<span class="kc-result-type">' + escHtml(typeLabel) + '</span>' +
+        '<span class="kc-result-badge ' + status + '">' + badge + '</span>' +
+      '</div>' +
+      '<div class="kc-result-key secret-val" onclick="revealVal(this)" data-v="' + escHtml(r.key_value || '') + '">' + (r.key_value || '').replace(/./g, '•').slice(0, 40) + '…</div>';
+
+    // Details
+    html += '<div class="kc-result-details">';
+    if (r.confidence) html += '<div class="kc-detail-row"><span class="kc-detail-label">Confidence</span><span class="kc-detail-value">' + Math.round(r.confidence * 100) + '%</span></div>';
+    if (r.risk_level) html += '<div class="kc-detail-row"><span class="kc-detail-label">Risk Level</span><span class="kc-detail-value">' + escHtml(r.risk_level) + '</span></div>';
+    if (r.error) html += '<div class="kc-detail-row"><span class="kc-detail-label">Error</span><span class="kc-detail-value" style="color:#e74c3c">' + escHtml(r.error) + '</span></div>';
+    html += '</div>';
+
+    // Account info
+    if (r.account_info && Object.keys(r.account_info).length) {
+      html += '<div class="kc-account-info"><div class="kc-ai-title">Account Details</div>';
+      for (var key in r.account_info) {
+        html += '<div class="kc-detail-row"><span class="kc-detail-label">' + escHtml(key) + '</span><span class="kc-detail-value">' + escHtml(String(r.account_info[key])) + '</span></div>';
+      }
+      html += '</div>';
+    }
+
+    // Permissions
+    if (r.permissions && r.permissions.length) {
+      html += '<div class="kc-perm-list" style="margin-top:8px">';
+      r.permissions.forEach(function(p) {
+        html += '<span class="kc-perm-tag">' + escHtml(p) + '</span>';
+      });
+      html += '</div>';
+    }
+
+    html += '</div>';
+  });
+
+  list.innerHTML = html;
+
+  // Stats
+  stats.style.display = 'flex';
+  setText('kcLiveCount', live);
+  setText('kcDeadCount', dead);
+  setText('kcErrorCount', errors);
+}
+
+function clearKcResults() {
+  document.getElementById('kcResultsList').innerHTML = '';
+  document.getElementById('kcStats').style.display = 'none';
+  document.getElementById('kcKeyInput').value = '';
 }
 
 /* ═══════════════════ HELPERS ═══════════════════ */

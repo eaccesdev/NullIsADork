@@ -2119,6 +2119,17 @@ class SQLiScanner:
         if baseline_body is None:
             baseline_body = probe_bodies[0] if probe_bodies else {"id": "1"}
         
+        # ── v9.3: Baseline DBMS check — filter pre-existing error patterns ──
+        # Also fetch the original page via GET to catch DBMS keywords in page content
+        # (e.g. blog posts about SQL Server on blogspot.com)
+        baseline_dbms = self._detect_dbms(baseline_resp) if baseline_resp else None
+        if not baseline_dbms:
+            try:
+                _get_body, _ = await self._fetch(url, session)
+                baseline_dbms = self._detect_dbms(_get_body) if _get_body else None
+            except Exception:
+                pass
+        
         # ---- Step 2: Generate injection targets (flat + nested + array) ----
         injection_targets = []
         
@@ -2259,6 +2270,11 @@ class SQLiScanner:
                 
                 dbms = self._detect_dbms(text)
                 if dbms:
+                    # v9.3: Skip if same DBMS error was already in baseline (false positive)
+                    if baseline_dbms == dbms:
+                        logger.debug(f"JSON body skip: {url} target={target_label} — "
+                                     f"DBMS error '{dbms}' already in baseline response")
+                        continue
                     results.append(SQLiResult(
                         url=url, parameter=target_label, vulnerable=True,
                         injection_type="error", dbms=dbms,
@@ -3347,6 +3363,8 @@ class SQLiScanner:
             # 1. Get baseline response
             baseline_body, baseline_time = await self._fetch(url, session)
             baseline_hash = hashlib.md5(baseline_body.encode(errors="ignore")).hexdigest() if baseline_body else ""
+            # v9.3: Detect pre-existing DBMS patterns in baseline to filter false positives
+            baseline_dbms = self._detect_dbms(baseline_body) if baseline_body else None
 
             headers = {"User-Agent": self.user_agent}
 
@@ -3385,6 +3403,9 @@ class SQLiScanner:
                     # Error-based detection
                     dbms = self._detect_dbms(body)
                     if dbms:
+                        # v9.3: Skip if same DBMS error was already in baseline
+                        if baseline_dbms == dbms:
+                            continue
                         result = SQLiResult(
                             url=url,
                             parameter="multipart:filename",
@@ -3468,6 +3489,9 @@ class SQLiScanner:
 
                     dbms = self._detect_dbms(body)
                     if dbms:
+                        # v9.3: Skip if same DBMS error was already in baseline
+                        if baseline_dbms == dbms:
+                            continue
                         result = SQLiResult(
                             url=url,
                             parameter="multipart:content-type",
@@ -3556,6 +3580,9 @@ class SQLiScanner:
 
                         dbms = self._detect_dbms(body)
                         if dbms:
+                            # v9.3: Skip if same DBMS error was already in baseline
+                            if baseline_dbms == dbms:
+                                continue
                             result = SQLiResult(
                                 url=url,
                                 parameter=f"multipart:{field_name}",

@@ -635,6 +635,9 @@ class AutoDumper:
             "amazon.com", "apple.com", "cloudflare.com", "akamai.com",
             "msn.com", "bing.com", "yahoo.com", "reddit.com",
             "bitcointalk.org", "bitcoin.org", "dash.org",  # crypto sites the crawler keeps hitting
+            "blogspot.com", "blogger.com", "wordpress.com",  # hosted blog platforms (content triggers FP)
+            "medium.com", "tumblr.com", "wix.com", "squarespace.com",
+            "behance.net", "mitre.org",  # content-heavy, no real DB access
         }
         _skip_extensions = (".js", ".css", ".jpg", ".jpeg", ".png", ".gif",
                            ".svg", ".ico", ".woff", ".woff2", ".ttf", ".pdf")
