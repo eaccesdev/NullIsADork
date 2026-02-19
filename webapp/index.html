@@ -56,26 +56,34 @@ body {
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;
   pointer-events: none;
-  z-index: 0;
+  z-index: 9999;
   overflow: hidden;
 }
 
 .petal {
   position: absolute;
-  top: -30px;
+  top: -40px;
   opacity: 0;
-  animation: sakuraFall linear forwards;
+  animation: sakuraFall linear forwards, leafFlutter ease-in-out infinite;
   will-change: transform, opacity;
 }
 
-.petal svg { filter: drop-shadow(0 1px 2px rgba(248, 165, 194, 0.3)); }
+.petal svg { filter: drop-shadow(0 2px 4px rgba(248, 165, 194, 0.35)); }
 
 @keyframes sakuraFall {
-  0% { opacity: 0; transform: translateX(0) translateY(0) rotate(0deg) scale(0.8); }
-  5% { opacity: 0.9; }
-  50% { opacity: 0.7; }
-  90% { opacity: 0.3; }
+  0%   { opacity: 0; transform: translateX(0) translateY(0) rotate(0deg) scale(0.9); }
+  3%   { opacity: 0.85; }
+  25%  { transform: translateX(calc(var(--drift) * 0.3)) translateY(25vh) rotate(calc(var(--spin) * 0.25)) scale(0.85); }
+  50%  { opacity: 0.7; transform: translateX(calc(var(--drift) * 0.6)) translateY(50vh) rotate(calc(var(--spin) * 0.5)) scale(0.75); }
+  75%  { opacity: 0.45; transform: translateX(calc(var(--drift) * 0.85)) translateY(75vh) rotate(calc(var(--spin) * 0.75)) scale(0.65); }
   100% { opacity: 0; transform: translateX(var(--drift)) translateY(110vh) rotate(var(--spin)) scale(0.5); }
+}
+
+@keyframes leafFlutter {
+  0%, 100% { margin-left: 0; transform: rotateY(0deg) rotateX(0deg); }
+  25%  { margin-left: 8px; transform: rotateY(25deg) rotateX(8deg); }
+  50%  { margin-left: -5px; transform: rotateY(-15deg) rotateX(-5deg); }
+  75%  { margin-left: 6px; transform: rotateY(20deg) rotateX(6deg); }
 }
 
 /* ═══════════════════ HEADER ═══════════════════ */
@@ -1109,69 +1117,6 @@ body.dark-mode .data-filter-btn {
       <span class="uptime-detail" id="uptimeDetail">--</span>
     </div>
 
-    <!-- Charts Row -->
-    <div class="chart-row">
-      <div class="chart-card">
-        <div class="chart-title">Vuln Distribution</div>
-        <canvas id="vulnDonutChart" width="160" height="160"></canvas>
-      </div>
-      <div class="chart-card">
-        <div class="chart-title">Findings / min</div>
-        <canvas id="timelineChart" width="200" height="160"></canvas>
-      </div>
-    </div>
-
-    <!-- Engine Leaderboard -->
-    <div class="leaderboard-card" id="leaderboardCard">
-      <div class="leaderboard-title">🏆 Top Engines This Cycle</div>
-      <div class="leaderboard-list" id="leaderboardList">
-        <div class="leaderboard-empty">Waiting for data...</div>
-      </div>
-    </div>
-
-    <!-- Memory -->
-    <div class="memory-bar-wrap">
-      <div class="memory-label">
-        <span>💾 Memory</span>
-        <span id="memLabel">-- MB / -- GB</span>
-      </div>
-      <div class="memory-bar">
-        <div class="memory-fill" id="memFill" style="width: 0%"></div>
-      </div>
-      <canvas id="memSparkline" width="300" height="40" style="width:100%;height:40px;margin-top:6px"></canvas>
-    </div>
-
-    <!-- Scanner Chips -->
-    <div class="scanner-grid" id="scannerGrid"></div>
-
-    <!-- Cycle Info -->
-    <div class="stat-card wide" style="cursor:default">
-      <div class="stat-icon">🔄</div>
-      <div>
-        <div class="stat-value" id="cycleInfo">Cycle 0</div>
-        <div class="stat-label" id="cycleProgress">Waiting...</div>
-      </div>
-    </div>
-
-    <!-- Live Activity Log -->
-    <div class="log-panel" id="logPanel">
-      <div class="log-header">
-        <div class="log-header-left">
-          <span class="log-live-dot" id="logLiveDot"></span>
-          <span class="log-title">Activity Log</span>
-        </div>
-        <div class="log-controls">
-          <button class="log-filter-btn active" data-logfilter="all" onclick="setLogFilter('all',this)">All</button>
-          <button class="log-filter-btn" data-logfilter="finding" onclick="setLogFilter('finding',this)">Finds</button>
-          <button class="log-filter-btn" data-logfilter="error" onclick="setLogFilter('error',this)">Errors</button>
-          <button class="log-filter-btn" data-logfilter="scan" onclick="setLogFilter('scan',this)">Scans</button>
-        </div>
-      </div>
-      <div class="log-body" id="logBody">
-        <div class="log-empty">🌸 Waiting for activity...</div>
-      </div>
-    </div>
-
     <!-- Manual Scanner Panel -->
     <div class="manual-scan-panel" id="manualScanPanel">
       <div class="ms-header">
@@ -1243,8 +1188,71 @@ body.dark-mode .data-filter-btn {
         <div class="ms-progress-bar"><div class="ms-progress-fill" id="msProgressFill" style="width:0%"></div></div>
         <div class="ms-log-body" id="msLogBody"></div>
         <!-- Results summary after completion -->
-        <div class="ms-results" id="msResults" style="display:none"></div>
+        <div class="ms-results" id="msResults"></div>
         <button class="ms-clear-btn" id="msClearBtn" style="display:none" onclick="clearManualScan()">🗑️ Clear & Scan Another</button>
+      </div>
+    </div>
+
+    <!-- Charts Row -->
+    <div class="chart-row">
+      <div class="chart-card">
+        <div class="chart-title">Vuln Distribution</div>
+        <canvas id="vulnDonutChart" width="160" height="160"></canvas>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Findings / min</div>
+        <canvas id="timelineChart" width="200" height="160"></canvas>
+      </div>
+    </div>
+
+    <!-- Engine Leaderboard -->
+    <div class="leaderboard-card" id="leaderboardCard">
+      <div class="leaderboard-title">🏆 Top Engines This Cycle</div>
+      <div class="leaderboard-list" id="leaderboardList">
+        <div class="leaderboard-empty">Waiting for data...</div>
+      </div>
+    </div>
+
+    <!-- Memory -->
+    <div class="memory-bar-wrap">
+      <div class="memory-label">
+        <span>💾 Memory</span>
+        <span id="memLabel">-- MB / -- GB</span>
+      </div>
+      <div class="memory-bar">
+        <div class="memory-fill" id="memFill" style="width: 0%"></div>
+      </div>
+      <canvas id="memSparkline" width="300" height="40" style="width:100%;height:40px;margin-top:6px"></canvas>
+    </div>
+
+    <!-- Scanner Chips -->
+    <div class="scanner-grid" id="scannerGrid"></div>
+
+    <!-- Cycle Info -->
+    <div class="stat-card wide" style="cursor:default">
+      <div class="stat-icon">🔄</div>
+      <div>
+        <div class="stat-value" id="cycleInfo">Cycle 0</div>
+        <div class="stat-label" id="cycleProgress">Waiting...</div>
+      </div>
+    </div>
+
+    <!-- Live Activity Log -->
+    <div class="log-panel" id="logPanel">
+      <div class="log-header">
+        <div class="log-header-left">
+          <span class="log-live-dot" id="logLiveDot"></span>
+          <span class="log-title">Activity Log</span>
+        </div>
+        <div class="log-controls">
+          <button class="log-filter-btn active" data-logfilter="all" onclick="setLogFilter('all',this)">All</button>
+          <button class="log-filter-btn" data-logfilter="finding" onclick="setLogFilter('finding',this)">Finds</button>
+          <button class="log-filter-btn" data-logfilter="error" onclick="setLogFilter('error',this)">Errors</button>
+          <button class="log-filter-btn" data-logfilter="scan" onclick="setLogFilter('scan',this)">Scans</button>
+        </div>
+      </div>
+      <div class="log-body" id="logBody">
+        <div class="log-empty">🌸 Waiting for activity...</div>
       </div>
     </div>
 
@@ -1540,28 +1548,33 @@ body.dark-mode .data-filter-btn {
 /* ═══════════════════ SAKURA PETALS ═══════════════════ */
 (function initSakura() {
   var container = document.getElementById('sakura');
-  var PETAL_COUNT = 8;
+  var PETAL_COUNT = 12;
   var COLORS = ['#f8a5c2', '#fde2e9', '#f5c6d0', '#e8b4c8', '#fbb1c5', '#d4e9d6', '#c8e0ca'];
   function createPetal() {
     var el = document.createElement('div');
     el.className = 'petal';
-    var size = 14 + Math.random() * 12;
+    var size = 12 + Math.random() * 14;
     var color = COLORS[Math.floor(Math.random() * COLORS.length)];
-    // Actual cherry blossom leaf: pointed ellipse with center vein
+    // Actual cherry blossom leaf: pointed ellipse with center vein + side veins
     el.innerHTML = '<svg width="' + size + '" height="' + (size * 1.6) + '" viewBox="0 0 16 26">' +
-      '<path d="M8 0 C11 4, 15 10, 15 15 C15 20, 12 25, 8 26 C4 25, 1 20, 1 15 C1 10, 5 4, 8 0Z" fill="' + color + '" opacity="0.7"/>' +
+      '<path d="M8 0 C11 4, 15 10, 15 15 C15 20, 12 25, 8 26 C4 25, 1 20, 1 15 C1 10, 5 4, 8 0Z" fill="' + color + '" opacity="0.75"/>' +
       '<line x1="8" y1="1" x2="8" y2="25" stroke="' + color + '" stroke-opacity="0.4" stroke-width="0.5"/>' +
-      '<line x1="8" y1="8" x2="5" y2="12" stroke="' + color + '" stroke-opacity="0.25" stroke-width="0.4"/>' +
-      '<line x1="8" y1="12" x2="11" y2="16" stroke="' + color + '" stroke-opacity="0.25" stroke-width="0.4"/>' +
-      '<line x1="8" y1="16" x2="5" y2="20" stroke="' + color + '" stroke-opacity="0.25" stroke-width="0.4"/>' +
+      '<line x1="8" y1="8" x2="4.5" y2="12" stroke="' + color + '" stroke-opacity="0.25" stroke-width="0.3"/>' +
+      '<line x1="8" y1="12" x2="11.5" y2="16" stroke="' + color + '" stroke-opacity="0.25" stroke-width="0.3"/>' +
+      '<line x1="8" y1="16" x2="4.5" y2="20" stroke="' + color + '" stroke-opacity="0.25" stroke-width="0.3"/>' +
       '</svg>';
     el.style.left = Math.random() * 100 + '%';
-    el.style.setProperty('--drift', (Math.random() * 200 - 100) + 'px');
-    el.style.setProperty('--spin', (Math.random() * 720 - 360) + 'deg');
-    el.style.animationDuration = (8 + Math.random() * 12) + 's';
-    el.style.animationDelay = Math.random() * 15 + 's';
+    var drift = (Math.random() * 180 - 90);
+    el.style.setProperty('--drift', drift + 'px');
+    el.style.setProperty('--spin', (Math.random() * 540 - 270) + 'deg');
+    var fallDur = 10 + Math.random() * 14;
+    var flutterDur = 2 + Math.random() * 3;
+    el.style.animationDuration = fallDur + 's, ' + flutterDur + 's';
+    el.style.animationDelay = Math.random() * 18 + 's, 0s';
     container.appendChild(el);
-    el.addEventListener('animationend', function() { el.remove(); createPetal(); });
+    el.addEventListener('animationend', function(e) {
+      if (e.animationName === 'sakuraFall') { el.remove(); createPetal(); }
+    });
   }
   for (var i = 0; i < PETAL_COUNT; i++) createPetal();
 })();
@@ -3272,34 +3285,34 @@ var dashScanStart = null;
 var dashScanTimer = null;
 
 function toggleScanOpts() {
-  var opts = document.getElementById('msOptions');
+  var opts = document.getElementById('msScanOpts');
   opts.style.display = opts.style.display === 'none' ? 'block' : 'none';
 }
 
 function scanPreset(mode) {
-  var checks = document.querySelectorAll('#msOptions input[type="checkbox"]');
+  var checks = document.querySelectorAll('#msScanOpts input[type="checkbox"]');
   if (mode === 'all') checks.forEach(function(c) { c.checked = true; });
   else if (mode === 'none') checks.forEach(function(c) { c.checked = false; });
   else if (mode === 'quick') {
-    var quick = ['ms_sqli','ms_xss','ms_waf','ms_secrets','ms_js_analysis','ms_crawl','ms_key_validation'];
-    checks.forEach(function(c) { c.checked = quick.includes(c.id); });
+    var quick = ['sqli','xss','waf','secrets','js_analysis','crawl','key_validation'];
+    checks.forEach(function(c) { c.checked = quick.includes(c.dataset.scanner); });
   }
 }
 
 async function dashStartScan() {
-  var url = document.getElementById('msUrlInput').value.trim();
+  var url = document.getElementById('dashScanUrl').value.trim();
   if (!url) { showToast('Enter a URL to scan', 'warn'); return; }
   if (dashScanId) { showToast('Scan already running', 'warn'); return; }
 
   // Collect enabled scanners
   var scanners = {};
-  document.querySelectorAll('#msOptions input[type="checkbox"]').forEach(function(c) {
-    scanners[c.id.replace('ms_', '')] = c.checked;
+  document.querySelectorAll('#msScanOpts input[type="checkbox"]').forEach(function(c) {
+    scanners[c.dataset.scanner] = c.checked;
   });
 
-  var btn = document.getElementById('msScanBtn');
+  var btn = document.getElementById('dashScanBtn');
   btn.classList.add('scanning');
-  btn.textContent = '⏳ Scanning...';
+  btn.innerHTML = '⏳ Scanning...';
   btn.disabled = true;
 
   // Show log
@@ -3308,12 +3321,12 @@ async function dashStartScan() {
   document.getElementById('msLogBody').innerHTML = '';
   document.getElementById('msResults').innerHTML = '';
   document.getElementById('msProgressFill').style.width = '2%';
-  document.getElementById('msStatus').textContent = 'Starting scan...';
+  document.getElementById('msLogStatus').textContent = 'Starting scan...';
 
   dashScanStart = Date.now();
   if (dashScanTimer) clearInterval(dashScanTimer);
   dashScanTimer = setInterval(function() {
-    var el = document.getElementById('msElapsed');
+    var el = document.getElementById('msLogElapsed');
     if (el && dashScanStart) {
       var s = Math.floor((Date.now() - dashScanStart) / 1000);
       el.textContent = s < 60 ? s + 's' : Math.floor(s/60) + 'm ' + (s%60) + 's';
@@ -3357,7 +3370,7 @@ function handleDashScanProgress(msg) {
   var detail = msg.detail || '';
   var info = scanPhaseMap[phase] || { label: phase, icon: '⏳', pct: 50 };
 
-  document.getElementById('msStatus').textContent = info.label;
+  document.getElementById('msLogStatus').textContent = info.label;
   document.getElementById('msProgressFill').style.width = info.pct + '%';
 
   var cls = '';
@@ -3366,10 +3379,11 @@ function handleDashScanProgress(msg) {
   dashLogAppend(info.icon, detail || info.label, cls);
 
   if (phase === 'complete' || phase === 'error' || phase === 'cancelled') {
-    dashResetBtn();
     if (phase === 'complete') {
+      document.getElementById('msClearBtn').style.display = 'block';
       dashPollResults(msg.scan_id);
     }
+    dashResetBtn();
   }
 }
 
@@ -3414,9 +3428,9 @@ function dashRenderResults(r) {
 }
 
 function dashResetBtn() {
-  var btn = document.getElementById('msScanBtn');
+  var btn = document.getElementById('dashScanBtn');
   btn.classList.remove('scanning');
-  btn.textContent = '🚀 Scan';
+  btn.innerHTML = '<span id="dashScanIcon">🚀</span> <span id="dashScanText">Scan</span>';
   btn.disabled = false;
   if (dashScanTimer) { clearInterval(dashScanTimer); dashScanTimer = null; }
   dashScanId = null;
@@ -3427,15 +3441,19 @@ function clearManualScan() {
   document.getElementById('msLogBody').innerHTML = '';
   document.getElementById('msResults').innerHTML = '';
   document.getElementById('msProgressFill').style.width = '0%';
-  document.getElementById('msStatus').textContent = '';
-  document.getElementById('msElapsed').textContent = '';
+  document.getElementById('msLogStatus').textContent = '';
+  document.getElementById('msLogElapsed').textContent = '';
+  document.getElementById('msClearBtn').style.display = 'none';
 }
 
 /* ═══════════════════ TOUCH SWIPE NAVIGATION ═══════════════════ */
 (function() {
   var tabOrder = ['dashboard','cards','secrets','keys','vulns','creds','payments','dorks','engines','scanner','keychecker','controls'];
-  var startX = 0, startY = 0, swiping = false;
-  var THRESHOLD = 50;
+  var startX = 0, startY = 0, startTime = 0;
+  var THRESHOLD = 80;
+  var COOLDOWN = 400;
+  var lastSwipe = 0;
+  var locked = false;
 
   function getActiveTab() {
     var active = document.querySelector('.page.active');
@@ -3447,36 +3465,48 @@ function clearManualScan() {
     if (e.touches.length !== 1) return;
     startX = e.touches[0].clientX;
     startY = e.touches[0].clientY;
-    swiping = true;
+    startTime = Date.now();
+    locked = false;
+  }, { passive: true });
+
+  document.addEventListener('touchmove', function(e) {
+    // Cancel if scrolling vertically early
+    if (locked) return;
+    var dy = Math.abs(e.touches[0].clientY - startY);
+    var dx = Math.abs(e.touches[0].clientX - startX);
+    if (dy > 15 && dy > dx * 0.6) locked = true;
   }, { passive: true });
 
   document.addEventListener('touchend', function(e) {
-    if (!swiping) return;
-    swiping = false;
+    if (locked) return;
+    var now = Date.now();
+    if (now - lastSwipe < COOLDOWN) return;
+    var elapsed = now - startTime;
+    if (elapsed > 800) return; // too slow = scroll not swipe
     var endX = e.changedTouches[0].clientX;
     var endY = e.changedTouches[0].clientY;
     var dx = endX - startX;
     var dy = endY - startY;
-    if (Math.abs(dx) < THRESHOLD || Math.abs(dy) > Math.abs(dx)) return;
+    if (Math.abs(dx) < THRESHOLD) return;
+    if (Math.abs(dy) > Math.abs(dx) * 0.7) return; // too diagonal
 
     var current = getActiveTab();
     var idx = tabOrder.indexOf(current);
     if (idx === -1) return;
 
-    var next;
+    var next, dir;
     if (dx < 0 && idx < tabOrder.length - 1) {
-      next = tabOrder[idx + 1];
-      swipeDir = 'left';
+      next = tabOrder[idx + 1]; dir = 'left';
     } else if (dx > 0 && idx > 0) {
-      next = tabOrder[idx - 1];
-      swipeDir = 'right';
+      next = tabOrder[idx - 1]; dir = 'right';
     }
     if (next) {
-      var pg = document.getElementById('page-' + next);
+      lastSwipe = now;
       switchTab(next);
+      var pg = document.getElementById('page-' + next);
       if (pg) {
-        pg.classList.add('swipe-' + swipeDir);
-        setTimeout(function() { pg.classList.remove('swipe-' + swipeDir); }, 300);
+        pg.classList.add('swipe-' + dir);
+        setTimeout(function() { pg.classList.remove('swipe-' + dir); }, 300);
       }
     }
   }, { passive: true });
