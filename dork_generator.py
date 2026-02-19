@@ -797,6 +797,72 @@ class DorkGenerator:
         'intext:"card" "4111111" -github -docs -test -example',
         'intext:"card" "5500000" -github -docs -test -example',
 
+        # ═══════════════ v8.4: CARD DATA EXTRACTION DORKS ═══════════════
+        # Exposed databases with card/payment tables
+        'inurl:"/phpmyadmin/" intext:"cc_number" OR "card_number" OR "credit_card"',
+        'inurl:"/phpmyadmin/" intext:"orders" "payment" "billing"',
+        'inurl:"/adminer/" intext:"payment" OR "credit_card" OR "billing"',
+        'intitle:"phpMyAdmin" intext:"payment_methods" OR "stored_cards"',
+
+        # Exposed database dumps/backups with card data
+        'filetype:sql "INSERT INTO" "card_number" OR "cc_number" -github',
+        'filetype:sql "INSERT INTO" "payment" "billing_address" -github',
+        'filetype:sql "CREATE TABLE" "credit_card" OR "card_data" -github',
+        'filetype:sql "INSERT INTO" "cvv" OR "cvc" OR "card_exp" -github',
+        'intitle:"index of" "database" "dump" ext:sql',
+        'intitle:"index of" "backup" ext:sql "payment" OR "order"',
+        'intitle:"index of" ext:sql.gz "customer" OR "payment"',
+        'intitle:"index of" ext:sql.bak "order" OR "transaction"',
+
+        # Exposed CSV/Excel exports with card data
+        'filetype:csv "card_number" "expiry" "cvv" -github -template',
+        'filetype:csv "credit_card" "billing" -github -template -example',
+        'filetype:xlsx "payment" "card" "transaction" -template -github',
+        'filetype:csv "pan" "cardholder" "expiration" -github',
+        'intitle:"index of" ext:csv "payment" OR "card" OR "transaction"',
+        'intitle:"index of" ext:xls "payment" OR "billing" OR "order"',
+
+        # Admin panels with payment/card management
+        'intitle:"admin" inurl:"orders" "card" "payment" -github -docs',
+        'intitle:"dashboard" inurl:"payments" "card ending" -github',
+        'intitle:"admin" "transactions" "card" "refund" -github -docs',
+        'inurl:"/admin/orders" "payment_method" "card" -github',
+        'inurl:"/admin/payments" "card_last4" OR "card_brand" -github',
+        'inurl:"/wp-admin/" "woocommerce" "order" "payment"',
+
+        # Checkout pages with injectable params (high-value SQLi targets)
+        'inurl:"checkout.php?order=" -github',
+        'inurl:"payment.php?invoice=" -github',
+        'inurl:"process_payment.php?id=" -github',
+        'inurl:"confirm_order.php?order_id=" -github',
+        'inurl:"receipt.php?transaction_id=" -github',
+        'inurl:"billing.php?account_id=" -github',
+        'inurl:"subscription.php?plan_id=" -github',
+        'inurl:"donate.php?amount=" -github',
+        'inurl:"pay.php?order=" -github',
+        'inurl:"payment_callback.php?ref=" -github',
+
+        # Direct card data exposure in error messages / debug output
+        '"card_number" "expiry_date" "cvv" filetype:log',
+        '"payment" "card" "declined" filetype:log -github',
+        'inurl:"/debug" "payment" "card" "token" -github',
+        'inurl:"/logs/" "payment" "card" ext:log -github',
+        '"payment failed" intext:"card" intext:"4[0-9]{3}" -github -docs',
+
+        # API endpoints exposing card/payment data
+        'inurl:"/api/" "payment" "card" "token" -github -docs',
+        'inurl:"/api/v1/payments" -github -docs',
+        'inurl:"/api/v1/orders" "payment" "card" -github -docs',
+        'inurl:"/api/v2/checkout" -github -docs',
+        'inurl:"/rest/V1/orders" "payment" -github -docs -magento.com',
+
+        # Exposed config files with payment credentials
+        'filetype:json "stripe_secret_key" OR "sk_live_" -github',
+        'filetype:yaml "payment" "secret" "key" -github',
+        'filetype:toml "payment" "api_key" -github',
+        'filetype:xml "payment" "merchant_id" "password" -github',
+        '"wp-config.php" "DB_PASSWORD" inurl:".txt" OR inurl:".bak"',
+
         # INVOICE / RECEIPT EXPOSURE
         'intitle:"index of" "invoice" ext:pdf',
         'intitle:"index of" "receipt" ext:pdf',

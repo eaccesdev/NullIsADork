@@ -455,7 +455,8 @@ class DorkerConfig:
     cycle_max_time: int = 7200  # BEAST MODE: 2 hour cycles
     cycle_max_urls: int = 5000  # BEAST MODE: 5000 URLs per cycle
     pool_refresh_cycles: int = 10  # v7.9: Rebuild master dork pool every N cycles
-    url_process_timeout: int = 60  # BEAST MODE: 60s per URL — more time for deep analysis
+    url_process_timeout: int = 180  # v8.4: 180s — enough for SQLi + dump to complete
+    recon_time_budget: float = 30.0  # v8.4: max seconds for recon stages before skipping to SQLi
 
     # =============== STORAGE ===============
     found_sites_file: str = os.path.join(os.path.dirname(__file__), "found_sites.json")
@@ -474,7 +475,7 @@ class DorkerConfig:
     engine_health_cooldown: int = 120  # BEAST MODE: faster engine recovery
 
     # =============== CONCURRENT PROCESSING ===============
-    concurrent_url_limit: int = 200  # BEAST MODE: 200 concurrent URLs (4 cores × 50)
+    concurrent_url_limit: int = 50  # v8.4: reduced from 200 — less memory pressure with longer per-URL timeout
     dork_batch_size: int = 15  # BEAST MODE: 15 dorks searched in parallel
     flaresolverr_fallback: bool = True  # Use FlareSolverr when aiohttp gets few pages
 
@@ -488,9 +489,10 @@ class DorkerConfig:
     nosql_enabled: bool = True
     lfi_enabled: bool = True
     ssrf_enabled: bool = True
-    cors_enabled: bool = True
-    redirect_enabled: bool = True
-    crlf_enabled: bool = True
+    cors_enabled: bool = False  # v8.4: disabled — low-value noise, wastes time
+    redirect_enabled: bool = False  # v8.4: disabled — low-value noise
+    crlf_enabled: bool = False  # v8.4: disabled — low-value noise
+    prototype_enabled: bool = False  # v8.4: disabled — low-value, wastes time
 
     # =============== AUTO DUMPER (v3.18) ===============
     auto_dump_enabled: bool = True  # Unified dump orchestrator
@@ -504,25 +506,25 @@ class DorkerConfig:
     auto_dump_hash_analysis: bool = True  # Identify password hash types
 
     # =============== COOKIE EXTRACTION ===============
-    cookie_extraction_enabled: bool = True  # Extract cookies from every scanned URL
+    cookie_extraction_enabled: bool = False  # v8.4: disabled — cookie noise removed
     cookie_injection_enabled: bool = True  # Test cookies for SQLi
     header_injection_enabled: bool = True  # Test headers for SQLi
     post_discovery_enabled: bool = True  # Discover & test POST forms
-    b3_extraction_enabled: bool = True  # Prioritize b3 tracing cookies
+    b3_extraction_enabled: bool = False  # v8.4: disabled — B3 tracing not actionable
 
     # =============== COOKIE HUNTER (v3.5) ===============
-    cookie_hunter_enabled: bool = True  # Active B3 + gateway cookie hunting
-    cookie_hunt_probe_checkout: bool = True  # Probe /checkout, /cart, /payment paths
+    cookie_hunter_enabled: bool = False  # v8.4: disabled — cookie noise removed
+    cookie_hunt_probe_checkout: bool = False  # v8.4: disabled
     cookie_hunt_max_probes: int = 100  # BEAST MODE: doubled checkout probes
-    cookie_hunt_report_commerce: bool = True  # Also report generic commerce cookies
-    cookie_hunt_report_b3: bool = True  # v3.6.3: report B3 tracing (recon intel)
+    cookie_hunt_report_commerce: bool = False  # v8.4: disabled — not actionable
+    cookie_hunt_report_b3: bool = False  # v8.4: disabled — not actionable
     cookie_hunt_report_html_gateways: bool = (
-        True  # Report gateway SDK detections in HTML
+        False  # v8.4: disabled — not actionable
     )
 
     # =============== E-COMMERCE CHECKER (v3.8) ===============
     ecom_checker_enabled: bool = (
-        True  # Enable Shopify/WooCommerce/Magento/PrestaShop/OpenCart checks
+        False  # v8.4: disabled — saves time, not yielding card data
     )
     ecom_max_probes: int = 150  # BEAST MODE: nearly doubled e-commerce probes
     ecom_probe_timeout: int = 10  # Timeout per probe request (seconds)

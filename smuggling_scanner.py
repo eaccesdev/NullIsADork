@@ -195,10 +195,26 @@ class RequestSmugglingScanner:
                 item.server_info = server_info
                 results.append(item)
 
+        # v8.4: Only report confirmed or high-confidence results
+        # Filter out low-confidence findings that are almost always FPs
+        results = [r for r in results if r.confidence >= 0.50 or r.desync_confirmed]
+
         if results:
-            logger.success(
-                f"[Smuggling] {url} — {len(results)} potential issue(s) found"
-            )
+            # v8.4: Only log success for confirmed desync or high confidence
+            _confirmed = [r for r in results if r.desync_confirmed]
+            _high_conf = [r for r in results if r.confidence >= 0.60]
+            if _confirmed:
+                logger.success(
+                    f"[Smuggling] {url} — {len(_confirmed)} CONFIRMED desync issue(s)"
+                )
+            elif _high_conf:
+                logger.success(
+                    f"[Smuggling] {url} — {len(_high_conf)} high-confidence issue(s)"
+                )
+            else:
+                logger.info(
+                    f"[Smuggling] {url} — {len(results)} potential issue(s) (unconfirmed)"
+                )
 
             # ── v2.0: Differential response confirmation ──────────
             # For high-confidence timing anomalies, send a 2-request
@@ -820,49 +836,15 @@ class RequestSmugglingScanner:
         if not h2_supported:
             return results
 
-        # -- Assess H2 smuggling vectors --
-
-        # H2.CL: HTTP/2 front-end forwards to HTTP/1.1 back-end.
-        # If the front-end does not strip/validate CL after translating
-        # from HTTP/2 framing, a crafted CL can desync.
-        results.append(SmugglingResult(
-            url="",
-            technique="h2_smuggling",
-            evidence=(
-                "HTTP/2 is supported. H2.CL desync is possible if the "
-                "front-end translates HTTP/2 frames to HTTP/1.1 and "
-                "blindly forwards a Content-Length header that conflicts "
-                "with the actual body length."
-            ),
-            confidence=0.35,
-        ))
-
-        # H2.TE: Front-end forwards a TE:chunked header that HTTP/2
-        # does not natively use, confusing the back-end.
-        results.append(SmugglingResult(
-            url="",
-            technique="h2_smuggling",
-            evidence=(
-                "HTTP/2 is supported. H2.TE desync is possible if the "
-                "front-end injects or passes through a Transfer-Encoding "
-                "header during HTTP/2 to HTTP/1.1 translation."
-            ),
-            confidence=0.30,
-        ))
-
-        # H2 CONNECT smuggling: CONNECT method over HTTP/2 creating
-        # a tunnel that can smuggle arbitrary traffic.
-        results.append(SmugglingResult(
-            url="",
-            technique="h2_smuggling",
-            evidence=(
-                "HTTP/2 is supported. HTTP/2 CONNECT tunnelling may "
-                "allow request smuggling if the proxy permits CONNECT "
-                "to arbitrary origins and does not validate tunnelled "
-                "requests."
-            ),
-            confidence=0.20,
-        ))
+        # v8.4: H2 smuggling is purely heuristic / informational.
+        # Previously generated 3 phantom findings per HTTP/2 server
+        # (H2.CL, H2.TE, H2 CONNECT) at low confidence (0.20-0.35)
+        # that caused massive false-positive noise. Removed — actual
+        # H2 smuggling confirmation requires a proper HTTP/2 client.
+        logger.debug(
+            f"[Smuggling] {host} supports HTTP/2 — H2 smuggling heuristics "
+            f"suppressed (requires h2 client for real confirmation)"
+        )
 
         return results
 

@@ -1863,6 +1863,18 @@ class MadyDorkerPipeline:
             if domain in self._payment_domains:
                 score += 100  # Confirmed payment site goes first
 
+        # v8.4: Card-related URL path segments get priority boost
+        _card_path_keywords = (
+            'checkout', 'payment', 'billing', 'cart', 'order',
+            'invoice', 'purchase', 'transaction', 'card', 'pay',
+            'store', 'shop', 'product', 'catalog',
+        )
+        _path_lower = path.lower()
+        for kw in _card_path_keywords:
+            if kw in _path_lower:
+                score += 15
+                break
+
         return score
 
     def set_telegram_context(self, bot, chat_id):
@@ -2027,6 +2039,15 @@ class MadyDorkerPipeline:
                     pass
 
             async with self._url_semaphore:
+                    # v8.4: Track recon elapsed time — skip non-essential stages
+                    # when budget exceeded so SQLi+dump always get their full time.
+                    import time as _time_mod
+                    _recon_start = _time_mod.monotonic()
+                    _recon_budget = getattr(self.config, 'recon_time_budget', 30.0)
+
+                    def _recon_budget_exceeded():
+                        return (_time_mod.monotonic() - _recon_start) > _recon_budget
+
                     # Step 0: Soft-404 detection
                     if self.config.soft404_detection:
                         try:
@@ -2852,7 +2873,7 @@ class MadyDorkerPipeline:
                     js_analysis_result = None
                     detected_framework = ""
 
-                    if getattr(self.config, "js_analysis_enabled", True):
+                    if getattr(self.config, "js_analysis_enabled", True) and not _recon_budget_exceeded():
                         try:
                             # Pass cookies we've collected so far for auth'd JS fetching
                             collected_cookies = result.get("cookies", {}).get("all", {})
@@ -3058,7 +3079,7 @@ class MadyDorkerPipeline:
                     ws_urls_to_scan: list = []
                     if js_analysis_result and getattr(js_analysis_result, 'websocket_urls', None):
                         ws_urls_to_scan = js_analysis_result.websocket_urls[:5]
-                    if ws_urls_to_scan:
+                    if ws_urls_to_scan and not _recon_budget_exceeded():
                         try:
                             from websocket_scanner import WebSocketScanner
                             ws_scanner = WebSocketScanner(timeout=8, concurrency=3)
@@ -3102,7 +3123,7 @@ class MadyDorkerPipeline:
                     # ─── Step 3c: API Endpoint Bruteforce ──────────────────────
                     # Probe common REST/GraphQL paths, OpenAPI specs, admin panels
                     # Skip when URL has params — API brute is discovery, not attack path
-                    if getattr(self.config, "api_bruteforce_enabled", True) and not _has_query_params:
+                    if getattr(self.config, "api_bruteforce_enabled", True) and not _has_query_params and not _recon_budget_exceeded():
                         try:
                             # Build custom paths from JS discoveries
                             custom_paths = []
@@ -3198,7 +3219,7 @@ class MadyDorkerPipeline:
                     # ─── Step 3d: Directory Fuzzing ────────────────────────────
                     # Probe for sensitive files, backups, configs, exposed repos
                     # Skip when URL has params — dir fuzz is discovery, not attack path
-                    if getattr(self.config, "dir_fuzz_enabled", True) and not _has_query_params:
+                    if getattr(self.config, "dir_fuzz_enabled", True) and not _has_query_params and not _recon_budget_exceeded():
                         try:
                             dir_result = await asyncio.wait_for(
                                 fuzz_directories(

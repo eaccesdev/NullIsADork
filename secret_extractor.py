@@ -1103,6 +1103,22 @@ class SecretExtractor:
                 
                 # ── Card number validation: Luhn + context check ──
                 if secret_type in self._CARD_TYPES:
+                    # v8.4: Block well-known test PANs from documentation/examples
+                    _clean_val = value.replace(' ', '').replace('-', '')
+                    _TEST_PANS = {
+                        '4111111111111111', '4242424242424242', '4000056655665556',
+                        '5555555555554444', '5105105105105100', '5200828282828210',
+                        '371449635398431', '378282246310005', '340000000000009',
+                        '6011111111111117', '6011000990139424',
+                        '3530111333300000', '3566002020360505',
+                        '30569309025904', '38520000023237',
+                        '6200000000000005', '4000000000000002', '4000000000000010',
+                        '4012888888881881', '4917610000000000',
+                        '5425233430109903', '2222420000001113', '2223000048410010',
+                        '4263982640269299', '4917484589897107', '4000000000003220',
+                    }
+                    if _clean_val in _TEST_PANS:
+                        continue
                     # Must pass Luhn algorithm
                     if not self._luhn_check(value):
                         continue
@@ -1117,6 +1133,13 @@ class SecretExtractor:
                         'visa', 'mastercard', 'amex', 'stripe', 'braintree',
                     )
                     if not any(w in context_window for w in _card_context_words):
+                        continue
+                    # v8.4: Block card numbers from documentation/test domains
+                    if _domain and any(kw in _domain for kw in (
+                        'docs.', 'developer.', 'example.', 'test.', 'sandbox.',
+                        'stripe.com', 'braintree', 'adyen.com', 'paypal.com',
+                        'square.com', 'checkout.com', 'github.',
+                    )):
                         continue
                 
                 # Dedup (LRU-bounded to _SEEN_VALUES_MAX)
@@ -1142,9 +1165,25 @@ class SecretExtractor:
                     confidence=confidence,
                 )
                 secrets.append(secret)
+                # v8.4: Suppress public-by-design keys entirely — don't even append
+                _PUBLIC_BY_DESIGN = {
+                    "wp_nonce", "wc_ajax_url", "gcp_key", "google_analytics",
+                    "sentry_dsn", "firebase_api_key", "firebase_config",
+                    "supabase_anon_key", "supabase_url", "recaptcha_site_key",
+                    "google_maps_key", "google_tag_manager", "facebook_pixel",
+                    "hotjar_id", "intercom_app_id", "segment_write_key",
+                    "mixpanel_token", "amplitude_api_key", "fullstory_org",
+                    "algolia_app_id", "algolia_search_key", "pusher_key",
+                    "cloudinary_cloud_name", "mapbox_public_token",
+                    "stripe_publishable_key", "pk_live", "pk_test",
+                    "plausible_domain", "crisp_website_id",
+                }
+                if secret_type in _PUBLIC_BY_DESIGN:
+                    secrets.pop()  # Remove the one we just appended
+                    logger.debug(f"[v8.4] Suppressed public-by-design: {name} from {url[:60]}")
+                    continue
                 # Only log high-value findings at INFO; demote low-value noise to DEBUG
-                _low_value = {"wp_nonce", "wc_ajax_url", "gcp_key", "google_analytics"}
-                if secret_type in _low_value:
+                if secret_type in _PUBLIC_BY_DESIGN:
                     logger.debug(f"Found {name}: {value[:30]} from {url[:60]}")
                 else:
                     logger.info(f"Found {name}: {value[:50]} from {url[:80]}")
