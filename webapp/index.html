@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>MadyDorker Panel</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <style>
 /* ═══════════════════ RESET & VARIABLES ═══════════════════ */
 :root {
@@ -746,6 +747,151 @@ body {
   padding: 2px 8px; border-radius: 4px; font-size: 10px;
   background: rgba(248,165,194,0.12); color: var(--lavender-dark);
 }
+
+/* ═══════════════════ DARK MODE ═══════════════════ */
+.dark-toggle {
+  border: none; background: var(--pink-light); width: 32px; height: 32px;
+  border-radius: 50%; font-size: 16px; cursor: pointer; line-height: 32px;
+  text-align: center; transition: all 0.3s; flex-shrink: 0;
+}
+.dark-toggle:hover { transform: scale(1.1); }
+
+body.dark-mode {
+  --cream: #1a1625;
+  --white: #221d2e;
+  --text: #e0d6e8;
+  --text-light: #b8a5bc;
+  --text-dim: #6b5a70;
+  --card-bg: rgba(34, 29, 46, 0.9);
+  --glass: rgba(34, 29, 46, 0.7);
+  --glass-border: rgba(120, 80, 140, 0.3);
+  --shadow: rgba(0, 0, 0, 0.3);
+  --shadow-strong: rgba(0, 0, 0, 0.5);
+  --pink-light: #3d2840;
+  --lavender-light: #2d2540;
+  --log-bg: #15111d;
+  --log-text: #d0c6d8;
+  background: linear-gradient(135deg, #1a1625 0%, #2a1f35 30%, #1e1a2e 70%, #1a1625 100%);
+}
+body.dark-mode .header {
+  background: rgba(26, 22, 37, 0.85);
+}
+body.dark-mode .data-search {
+  background: var(--white); color: var(--text); border-color: var(--glass-border);
+}
+body.dark-mode .data-filter-btn {
+  background: var(--white); color: var(--text-light); border-color: var(--glass-border);
+}
+
+/* ═══════════════════ UPTIME BAR ═══════════════════ */
+.uptime-bar {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--card-bg); backdrop-filter: blur(10px);
+  border: 1px solid var(--glass-border); border-radius: var(--radius);
+  padding: 10px 16px; margin-bottom: 12px;
+  box-shadow: 0 2px 10px var(--shadow);
+  font-size: 12px; font-weight: 600; color: var(--text);
+}
+.uptime-icon { font-size: 16px; }
+.uptime-text { color: var(--pink-dark); }
+.uptime-sep { color: var(--text-dim); }
+.uptime-detail { color: var(--text-light); font-weight: 500; }
+
+/* ═══════════════════ CHART ROW ═══════════════════ */
+.chart-row {
+  display: grid; grid-template-columns: 1fr 1.5fr; gap: 10px; margin-bottom: 12px;
+}
+.chart-card {
+  background: var(--card-bg); backdrop-filter: blur(10px);
+  border: 1px solid var(--glass-border); border-radius: var(--radius);
+  padding: 12px; box-shadow: 0 4px 15px var(--shadow);
+  display: flex; flex-direction: column; align-items: center;
+}
+.chart-title {
+  font-size: 11px; font-weight: 700; color: var(--text-light);
+  text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;
+}
+
+/* ═══════════════════ LEADERBOARD ═══════════════════ */
+.leaderboard-card {
+  background: var(--card-bg); backdrop-filter: blur(10px);
+  border: 1px solid var(--glass-border); border-radius: var(--radius);
+  padding: 12px 16px; margin-bottom: 12px;
+  box-shadow: 0 4px 15px var(--shadow);
+}
+.leaderboard-title {
+  font-size: 12px; font-weight: 700; color: var(--text);
+  margin-bottom: 8px;
+}
+.leaderboard-list { display: flex; flex-direction: column; gap: 6px; }
+.leaderboard-empty { font-size: 11px; color: var(--text-dim); }
+.lb-item {
+  display: flex; align-items: center; gap: 8px; font-size: 12px;
+}
+.lb-rank {
+  font-weight: 800; color: var(--pink-dark); min-width: 20px; text-align: center;
+}
+.lb-name { flex: 1; font-weight: 600; color: var(--text); }
+.lb-bar-wrap {
+  flex: 2; height: 8px; background: var(--pink-light);
+  border-radius: 4px; overflow: hidden;
+}
+.lb-bar {
+  height: 100%; border-radius: 4px;
+  background: linear-gradient(90deg, var(--mint), var(--pink));
+  transition: width 0.5s ease;
+}
+.lb-count {
+  font-weight: 700; color: var(--lavender-dark); min-width: 35px; text-align: right;
+}
+
+/* ═══════════════════ PAYMENT STATS GRID ═══════════════════ */
+.pay-stats-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  padding: 12px 16px;
+}
+.pay-stat-item {
+  text-align: center; padding: 8px;
+  background: rgba(248,165,194,0.08); border-radius: var(--radius-sm);
+}
+.pay-stat-val {
+  font-size: 20px; font-weight: 800;
+  background: linear-gradient(135deg, var(--pink-dark), var(--lavender-dark));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+}
+.pay-stat-lbl {
+  font-size: 10px; font-weight: 600; color: var(--text-light);
+  text-transform: uppercase; margin-top: 2px;
+}
+.pay-gateways {
+  display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px;
+}
+.pay-gw-chip {
+  padding: 4px 10px; border-radius: 12px;
+  background: linear-gradient(135deg, rgba(248,165,194,0.15), rgba(195,174,214,0.15));
+  font-size: 11px; font-weight: 600; color: var(--text);
+}
+.pay-gw-count {
+  font-weight: 800; color: var(--pink-dark); margin-left: 4px;
+}
+
+/* ═══════════════════ COLUMN SORT HEADERS ═══════════════════ */
+.sort-header {
+  display: flex; gap: 6px; padding: 6px 16px;
+  border-bottom: 1px solid rgba(248,165,194,0.1);
+  flex-wrap: wrap;
+}
+.sort-btn {
+  font-size: 10px; padding: 3px 8px; border-radius: 10px;
+  border: 1px solid var(--glass-border); background: var(--white);
+  color: var(--text-light); cursor: pointer; font-weight: 600;
+  transition: all 0.2s;
+}
+.sort-btn.active { background: var(--pink-light); color: var(--pink-dark); border-color: var(--pink); }
+.sort-btn::after { content: ' ↕'; font-size: 8px; }
+.sort-btn.asc::after { content: ' ↑'; }
+.sort-btn.desc::after { content: ' ↓'; }
+
 </style>
 </head>
 <body>
@@ -767,6 +913,7 @@ body {
       <span class="status-dot" id="statusDot"></span>
       <span id="statusText">Offline</span>
     </div>
+    <button class="dark-toggle" id="darkToggle" onclick="toggleDarkMode()" title="Toggle dark mode">🌙</button>
   </div>
   <div class="nav-tabs" id="navTabs">
     <button class="tab-btn active" data-tab="dashboard">Dashboard</button>
@@ -776,6 +923,8 @@ body {
     <button class="tab-btn" data-tab="vulns">⚡ Vulns <span class="tab-badge" id="badgeVulns">0</span></button>
     <button class="tab-btn" data-tab="dorks">🎯 Dorks</button>
     <button class="tab-btn" data-tab="engines">⚙️ Engines</button>
+    <button class="tab-btn" data-tab="creds">🔓 Creds <span class="tab-badge" id="badgeCreds">0</span></button>
+    <button class="tab-btn" data-tab="payments">💰 Payments</button>
     <button class="tab-btn" data-tab="scanner">🔍 Scanner</button>
     <button class="tab-btn" data-tab="keychecker">🔐 Key Check</button>
     <button class="tab-btn" data-tab="controls">🎮 Controls</button>
@@ -830,6 +979,34 @@ body {
       </div>
     </div>
 
+    <!-- Uptime Bar -->
+    <div class="uptime-bar" id="uptimeBar">
+      <span class="uptime-icon">⏱️</span>
+      <span class="uptime-text" id="uptimeText">Idle</span>
+      <span class="uptime-sep">|</span>
+      <span class="uptime-detail" id="uptimeDetail">--</span>
+    </div>
+
+    <!-- Charts Row -->
+    <div class="chart-row">
+      <div class="chart-card">
+        <div class="chart-title">Vuln Distribution</div>
+        <canvas id="vulnDonutChart" width="160" height="160"></canvas>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Findings / min</div>
+        <canvas id="timelineChart" width="200" height="160"></canvas>
+      </div>
+    </div>
+
+    <!-- Engine Leaderboard -->
+    <div class="leaderboard-card" id="leaderboardCard">
+      <div class="leaderboard-title">🏆 Top Engines This Cycle</div>
+      <div class="leaderboard-list" id="leaderboardList">
+        <div class="leaderboard-empty">Waiting for data...</div>
+      </div>
+    </div>
+
     <!-- Memory -->
     <div class="memory-bar-wrap">
       <div class="memory-label">
@@ -839,6 +1016,7 @@ body {
       <div class="memory-bar">
         <div class="memory-fill" id="memFill" style="width: 0%"></div>
       </div>
+      <canvas id="memSparkline" width="300" height="40" style="width:100%;height:40px;margin-top:6px"></canvas>
     </div>
 
     <!-- Scanner Chips -->
@@ -939,6 +1117,41 @@ body {
         <div class="loading"><div class="loading-spinner"></div><span>Loading vulns...</span></div>
       </div>
       <div class="pagination" id="vulnsPagination"></div>
+    </div>
+  </div>
+
+  <!-- ══════════ CREDENTIALS ══════════ -->
+  <div class="page" id="page-creds">
+    <div class="data-section">
+      <div class="data-header">
+        <span class="data-title">🔓 Credentials</span>
+        <span class="data-count" id="credsTotal">0 total</span>
+      </div>
+      <div class="data-toolbar">
+        <input class="data-search" id="credsSearch" placeholder="Search credentials..." oninput="filterCreds()">
+      </div>
+      <div class="data-list" id="credsList">
+        <div class="loading"><div class="loading-spinner"></div><span>Loading credentials...</span></div>
+      </div>
+      <div class="pagination" id="credsPagination"></div>
+    </div>
+  </div>
+
+  <!-- ══════════ PAYMENTS ══════════ -->
+  <div class="page" id="page-payments">
+    <div class="data-section">
+      <div class="data-header">
+        <span class="data-title">💰 Payment Sites</span>
+        <span class="data-count" id="paymentsCount">-</span>
+      </div>
+      <div class="pay-stats-grid" id="payStatsGrid"></div>
+      <div class="pay-gateways" id="payGateways"></div>
+      <div class="data-toolbar">
+        <input class="data-search" id="paymentsSearch" placeholder="Search payment sites..." oninput="filterPayments()">
+      </div>
+      <div class="data-list" id="paymentsList">
+        <div class="loading"><div class="loading-spinner"></div><span>Loading payment data...</span></div>
+      </div>
     </div>
   </div>
 
@@ -1215,6 +1428,8 @@ function loadTabData(tab) {
     case 'secrets': loadSecrets(); break;
     case 'keys': loadKeys(); break;
     case 'vulns': loadVulns(); break;
+    case 'creds': loadCreds(); break;
+    case 'payments': loadPayments(); break;
     case 'dorks': loadDorks(); break;
     case 'engines': loadEngines(); break;
     case 'scanner': initScanner(); break;
@@ -1224,6 +1439,26 @@ function loadTabData(tab) {
 }
 
 /* ═══════════════════ DASHBOARD ═══════════════════ */
+/* ═══════════════════ DARK MODE ═══════════════════ */
+function toggleDarkMode() {
+  document.body.classList.toggle('dark-mode');
+  var isDark = document.body.classList.contains('dark-mode');
+  document.getElementById('darkToggle').textContent = isDark ? '☀️' : '🌙';
+  try { localStorage.setItem('mady_dark', isDark ? '1' : '0'); } catch(e) {}
+  // Rebuild charts with new colors
+  if (_vulnDonut) { _vulnDonut.destroy(); _vulnDonut = null; }
+  if (_timelineChart) { _timelineChart.destroy(); _timelineChart = null; }
+}
+(function() { try { if (localStorage.getItem('mady_dark') === '1') { document.body.classList.add('dark-mode'); document.getElementById('darkToggle').textContent = '☀️'; } } catch(e) {} })();
+
+/* ═══════════════════ CHART STATE ═══════════════════ */
+var _vulnDonut = null;
+var _timelineChart = null;
+var _timelineData = [];     // {ts, total} accumulated from WS stats
+var _memHistory = [];        // [{ts, rss}] for sparkline
+var _enginesSnapshot = [];   // cached from /api/engines for leaderboard
+var _startTime = null;       // pipeline start time
+
 async function loadDashboard() {
   var data = await apiFetch('/api/stats');
   if (!data) return;
@@ -1244,14 +1479,31 @@ async function loadDashboard() {
   setText('badgeSecrets', fmtK(db.total_secrets || 0));
   setText('badgeKeys', db.total_keys || 0);
   setText('badgeVulns', db.total_vulns || 0);
+  setText('badgeCreds', db.total_creds || 0);
 
   var running = cyc.running;
   var dot = document.getElementById('statusDot');
   dot.className = 'status-dot' + (running ? ' active' : '');
   setText('statusText', running ? 'Running' : 'Stopped');
 
+  // Uptime
+  if (s.start_time && running) {
+    _startTime = new Date(s.start_time);
+    updateUptime();
+  } else {
+    setText('uptimeText', running ? 'Running' : 'Idle');
+    setText('uptimeDetail', '--');
+  }
+
   setText('memLabel', (mem.rss_mb || '--') + ' MB / ' + (mem.system_total_gb || '--') + ' GB (' + (mem.system_percent || 0) + '%)');
   document.getElementById('memFill').style.width = (mem.system_percent || 0) + '%';
+
+  // Memory sparkline
+  if (mem.rss_mb) {
+    _memHistory.push({ ts: Date.now(), rss: mem.rss_mb });
+    if (_memHistory.length > 60) _memHistory.shift();
+    drawMemSparkline();
+  }
 
   setText('cycleInfo', 'Cycle ' + (cyc.current_cycle || 0));
   if (cyc.dorks_total_cycle > 0) {
@@ -1260,29 +1512,316 @@ async function loadDashboard() {
     setText('cycleProgress', running ? 'Processing...' : 'Idle');
   }
 
+  // Vuln donut chart
   var scanners = [
-    { key: 'xss_found', label: 'XSS', icon: '🔴' },
-    { key: 'lfi_found', label: 'LFI', icon: '📂' },
-    { key: 'ssrf_found', label: 'SSRF', icon: '🌐' },
-    { key: 'ssti_found', label: 'SSTI', icon: '📝' },
-    { key: 'xxe_found', label: 'XXE', icon: '📄' },
-    { key: 'deser_found', label: 'Deser', icon: '🧪' },
-    { key: 'smuggling_found', label: 'Smuggle', icon: '📦' },
-    { key: 'nosql_found', label: 'NoSQL', icon: '🗄️' },
-    { key: 'jwt_found', label: 'JWT', icon: '🎫' },
-    { key: 'graphql_found', label: 'GraphQL', icon: '◆' },
-    { key: 'oob_found', label: 'OOB', icon: '📡' },
-    { key: 'redirect_found', label: 'Redirect', icon: '↗️' }
+    { key: 'xss_found', label: 'XSS', icon: '🔴', color: '#ff7675' },
+    { key: 'lfi_found', label: 'LFI', icon: '📂', color: '#fdcb6e' },
+    { key: 'ssrf_found', label: 'SSRF', icon: '🌐', color: '#74b9ff' },
+    { key: 'ssti_found', label: 'SSTI', icon: '📝', color: '#a29bfe' },
+    { key: 'xxe_found', label: 'XXE', icon: '📄', color: '#55efc4' },
+    { key: 'deser_found', label: 'Deser', icon: '🧪', color: '#e17055' },
+    { key: 'smuggling_found', label: 'Smuggle', icon: '📦', color: '#00cec9' },
+    { key: 'nosql_found', label: 'NoSQL', icon: '🗄️', color: '#6c5ce7' },
+    { key: 'jwt_found', label: 'JWT', icon: '🎫', color: '#fab1a0' },
+    { key: 'graphql_found', label: 'GraphQL', icon: '◆', color: '#fd79a8' },
+    { key: 'oob_found', label: 'OOB', icon: '📡', color: '#00b894' },
+    { key: 'redirect_found', label: 'Redirect', icon: '↗️', color: '#ffeaa7' }
   ];
+
+  // Scanner chips grid
   var grid = document.getElementById('scannerGrid');
   grid.innerHTML = scanners.map(function(sc) {
     return '<div class="scanner-chip" onclick="switchTab(\'vulns\')">' +
       '<div class="chip-value">' + (s[sc.key] || 0) + '</div>' +
       '<div class="chip-label">' + sc.icon + ' ' + sc.label + '</div></div>';
   }).join('');
+
+  // Build vuln donut
+  var donutLabels = [];
+  var donutData = [];
+  var donutColors = [];
+  scanners.forEach(function(sc) {
+    var val = s[sc.key] || 0;
+    if (val > 0) {
+      donutLabels.push(sc.label);
+      donutData.push(val);
+      donutColors.push(sc.color);
+    }
+  });
+  var sqliVal = s.sqli_vulns_found || 0;
+  if (sqliVal > 0) { donutLabels.push('SQLi'); donutData.push(sqliVal); donutColors.push('#f8a5c2'); }
+
+  if (donutData.length > 0) {
+    renderVulnDonut(donutLabels, donutData, donutColors);
+  }
+
+  // Findings timeline accumulate
+  var totalFindings = (s.sqli_vulns_found||0) + (s.xss_found||0) + (s.ssrf_found||0) +
+    (s.ssti_found||0) + (s.lfi_found||0) + (s.xxe_found||0) + (s.deser_found||0) +
+    (s.smuggling_found||0) + (s.nosql_found||0) + (s.jwt_found||0) + (s.graphql_found||0) +
+    (s.oob_found||0) + (s.redirect_found||0) + (s.gateways_found||0) + (s.secrets_found||0) +
+    (s.card_data_found||0);
+  _timelineData.push({ ts: Date.now(), total: totalFindings });
+  if (_timelineData.length > 30) _timelineData.shift();
+  if (_timelineData.length > 1) renderTimeline();
+
+  // Engine leaderboard (load async)
+  loadEngineLeaderboard();
+}
+
+function updateUptime() {
+  if (!_startTime) return;
+  var diff = Date.now() - _startTime.getTime();
+  if (diff < 0) diff = 0;
+  var secs = Math.floor(diff / 1000);
+  var h = Math.floor(secs / 3600);
+  var m = Math.floor((secs % 3600) / 60);
+  var s = secs % 60;
+  var timeStr = h > 0 ? h + 'h ' + m + 'm' : m + 'm ' + s + 's';
+  setText('uptimeText', 'Running ' + timeStr);
+
+  var st = currentStats.stats || {};
+  var urlsPerMin = st.urls_scanned && secs > 0 ? (st.urls_scanned / (secs / 60)).toFixed(1) : '0';
+  setText('uptimeDetail', urlsPerMin + ' URLs/min • Cycle ' + (currentStats.cycle ? currentStats.cycle.current_cycle || 0 : 0));
+}
+setInterval(updateUptime, 5000);
+
+/* ═══════════════════ CHARTS ═══════════════════ */
+
+function renderVulnDonut(labels, data, colors) {
+  var ctx = document.getElementById('vulnDonutChart');
+  if (!ctx) return;
+  if (_vulnDonut) {
+    _vulnDonut.data.labels = labels;
+    _vulnDonut.data.datasets[0].data = data;
+    _vulnDonut.data.datasets[0].backgroundColor = colors;
+    _vulnDonut.update('none');
+    return;
+  }
+  _vulnDonut = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: labels,
+      datasets: [{ data: data, backgroundColor: colors, borderWidth: 0, hoverOffset: 6 }]
+    },
+    options: {
+      responsive: false,
+      cutout: '55%',
+      plugins: {
+        legend: { display: false },
+        tooltip: { bodyFont: { size: 11 } }
+      }
+    }
+  });
+}
+
+function renderTimeline() {
+  var ctx = document.getElementById('timelineChart');
+  if (!ctx) return;
+  // Calculate deltas (findings per interval)
+  var labels = [];
+  var deltas = [];
+  for (var i = 1; i < _timelineData.length; i++) {
+    var delta = _timelineData[i].total - _timelineData[i-1].total;
+    deltas.push(delta < 0 ? 0 : delta);
+    var d = new Date(_timelineData[i].ts);
+    labels.push(d.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }));
+  }
+  var lineColor = document.body.classList.contains('dark-mode') ? '#f8a5c2' : '#e77f9c';
+  var fillColor = document.body.classList.contains('dark-mode') ? 'rgba(248,165,194,0.15)' : 'rgba(248,165,194,0.2)';
+  var gridColor = document.body.classList.contains('dark-mode') ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
+
+  if (_timelineChart) {
+    _timelineChart.data.labels = labels;
+    _timelineChart.data.datasets[0].data = deltas;
+    _timelineChart.update('none');
+    return;
+  }
+  _timelineChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [{
+        data: deltas,
+        borderColor: lineColor,
+        backgroundColor: fillColor,
+        fill: true, tension: 0.3, pointRadius: 0, borderWidth: 2
+      }]
+    },
+    options: {
+      responsive: false,
+      plugins: { legend: { display: false }, tooltip: { bodyFont: { size: 11 } } },
+      scales: {
+        x: { display: false },
+        y: { display: true, beginAtZero: true, grid: { color: gridColor },
+             ticks: { font: { size: 9 }, color: document.body.classList.contains('dark-mode') ? '#b8a5bc' : '#8a7590' } }
+      }
+    }
+  });
+}
+
+function drawMemSparkline() {
+  var canvas = document.getElementById('memSparkline');
+  if (!canvas || _memHistory.length < 2) return;
+  var ctx = canvas.getContext('2d');
+  var w = canvas.width;
+  var h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  var vals = _memHistory.map(function(m) { return m.rss; });
+  var mn = Math.min.apply(null, vals);
+  var mx = Math.max.apply(null, vals);
+  var range = mx - mn || 1;
+
+  ctx.beginPath();
+  ctx.strokeStyle = '#f8a5c2';
+  ctx.lineWidth = 1.5;
+  for (var i = 0; i < vals.length; i++) {
+    var x = (i / (vals.length - 1)) * w;
+    var y = h - ((vals[i] - mn) / range) * (h - 4) - 2;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // Fill
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(248,165,194,0.12)';
+  ctx.fill();
+}
+
+/* ═══════════════════ ENGINE LEADERBOARD ═══════════════════ */
+
+async function loadEngineLeaderboard() {
+  var data = await apiFetch('/api/engines');
+  if (!data || !data.engines) return;
+  _enginesSnapshot = data.engines;
+  var list = document.getElementById('leaderboardList');
+  var top5 = data.engines.filter(function(e) { return (e.successes||0) > 0; })
+    .sort(function(a,b) { return (b.successes||0) - (a.successes||0); })
+    .slice(0, 5);
+
+  if (!top5.length) { list.innerHTML = '<div class="leaderboard-empty">No engine data yet</div>'; return; }
+
+  var maxVal = top5[0].successes || 1;
+  var medals = ['🥇','🥈','🥉','4','5'];
+  list.innerHTML = top5.map(function(e, i) {
+    var pct = ((e.successes||0) / maxVal * 100).toFixed(0);
+    return '<div class="lb-item">' +
+      '<span class="lb-rank">' + medals[i] + '</span>' +
+      '<span class="lb-name">' + escHtml(e.engine) + '</span>' +
+      '<div class="lb-bar-wrap"><div class="lb-bar" style="width:' + pct + '%"></div></div>' +
+      '<span class="lb-count">' + fmtK(e.successes||0) + '</span>' +
+    '</div>';
+  }).join('');
 }
 
 /* ═══════════════════ DATA LOADERS ═══════════════════ */
+
+// Credentials
+var credsPage = 0;
+var _credsCache = [];
+async function loadCreds(page) {
+  if (page === undefined) page = 0;
+  credsPage = page;
+  var limit = 30;
+  var data = await apiFetch('/api/credentials?limit=' + limit + '&offset=' + (page * limit));
+  if (!data) return;
+  setText('credsTotal', data.total + ' total');
+  _credsCache = data.credentials || [];
+  renderCreds(_credsCache);
+  renderPagination('credsPagination', data.total, limit, page, 'loadCreds');
+}
+function renderCreds(creds) {
+  var list = document.getElementById('credsList');
+  if (!creds.length) { list.innerHTML = '<div class="empty-state"><div class="empty-icon">🔓</div><p>No credentials found yet</p></div>'; return; }
+  list.innerHTML = creds.map(function(c) {
+    var user = escHtml(c.username || c.email || '');
+    var pass = escHtml(c.password || c.hash_value || '');
+    return '<div class="data-item">' +
+      '<div class="data-item-top">' +
+        '<span class="data-item-badge badge-cred">' + escHtml(c.source_table || 'dump') + '</span>' +
+        (c.hash_type ? '<span class="data-item-badge badge-info">' + escHtml(c.hash_type) + '</span>' : '') +
+      '</div>' +
+      (c.username ? '<div class="field-row"><span class="field-label">Username</span><span style="font-family:monospace;font-size:12px">' + escHtml(c.username) + '</span></div>' : '') +
+      (c.email ? '<div class="field-row"><span class="field-label">Email</span><span style="font-family:monospace;font-size:12px">' + escHtml(c.email) + '</span></div>' : '') +
+      (c.password ? '<div class="field-row"><span class="field-label">Password</span><span class="secret-val hidden-val" data-full="' + pass + '" onclick="revealVal(this)">' + pass + '</span></div>' : '') +
+      (c.hash_value ? '<div class="field-row"><span class="field-label">Hash</span><span class="secret-val hidden-val" data-full="' + escHtml(c.hash_value) + '" onclick="revealVal(this)" style="font-size:10px">' + escHtml(c.hash_value) + '</span></div>' : '') +
+      '<div class="field-row" style="margin-top:4px"><span class="field-label">Source URL</span><span class="data-item-url">' + escHtml(c.url) + '</span></div>' +
+      (c.found_at ? '<div class="data-item-sub" style="margin-top:4px"><span>🕐 ' + escHtml(c.found_at) + '</span></div>' : '') +
+    '</div>';
+  }).join('');
+}
+function filterCreds() {
+  var q = document.getElementById('credsSearch').value.toLowerCase();
+  if (!q) { renderCreds(_credsCache); return; }
+  renderCreds(_credsCache.filter(function(c) {
+    return (c.username||'').toLowerCase().indexOf(q) >= 0 ||
+      (c.email||'').toLowerCase().indexOf(q) >= 0 ||
+      (c.url||'').toLowerCase().indexOf(q) >= 0 ||
+      (c.source_table||'').toLowerCase().indexOf(q) >= 0;
+  }));
+}
+
+// Payments
+var _paymentsCache = [];
+async function loadPayments() {
+  var data = await apiFetch('/api/payments');
+  if (!data) return;
+  var st = data.stats || {};
+  var sites = data.sites || [];
+  _paymentsCache = sites;
+
+  setText('paymentsCount', st.total + ' sites');
+
+  // Stats grid
+  var psGrid = document.getElementById('payStatsGrid');
+  psGrid.innerHTML =
+    '<div class="pay-stat-item"><div class="pay-stat-val">' + (st.active||0) + '</div><div class="pay-stat-lbl">Active</div></div>' +
+    '<div class="pay-stat-item"><div class="pay-stat-val">' + (st.injectable||0) + '</div><div class="pay-stat-lbl">Injectable</div></div>' +
+    '<div class="pay-stat-item"><div class="pay-stat-val">' + (st.total_cards||0) + '</div><div class="pay-stat-lbl">Cards Found</div></div>';
+
+  // Gateway chips
+  var gwDiv = document.getElementById('payGateways');
+  var gw = st.gateways || {};
+  var gwKeys = Object.keys(gw).sort(function(a,b) { return gw[b] - gw[a]; });
+  gwDiv.innerHTML = gwKeys.map(function(k) {
+    return '<span class="pay-gw-chip">' + escHtml(k) + '<span class="pay-gw-count">' + gw[k] + '</span></span>';
+  }).join('');
+
+  // Sites list
+  renderPaymentSites(sites);
+}
+function renderPaymentSites(sites) {
+  var list = document.getElementById('paymentsList');
+  if (!sites.length) { list.innerHTML = '<div class="empty-state"><div class="empty-icon">💰</div><p>No payment sites discovered yet</p></div>'; return; }
+  list.innerHTML = sites.slice(0, 100).map(function(s) {
+    var conf = s.confidence ? Math.round(s.confidence * 100) : 0;
+    return '<div class="data-item">' +
+      '<div class="data-item-top">' +
+        '<span class="data-item-badge badge-key">' + escHtml(s.gateway || 'unknown') + '</span>' +
+        '<span class="data-item-badge badge-info">' + conf + '% conf</span>' +
+        (s.sqli_found > 0 ? '<span class="data-item-badge badge-vuln">💉 SQLi</span>' : '') +
+        (s.cards_found > 0 ? '<span class="data-item-badge badge-card">💳 Cards</span>' : '') +
+      '</div>' +
+      '<div class="field-row"><span class="field-label">Domain</span><span style="font-family:monospace;font-size:12px">' + escHtml(s.domain) + '</span></div>' +
+      (s.checkout_url ? '<div class="field-row"><span class="field-label">Checkout</span><span class="data-item-url" style="font-size:10px">' + escHtml(truncate(s.checkout_url, 80)) + '</span></div>' : '') +
+      '<div class="data-item-sub">' +
+        '<span>🔍 ' + (s.scan_count||0) + ' scans</span>' +
+        (s.has_params ? '<span>✅ Has params</span>' : '') +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+function filterPayments() {
+  var q = document.getElementById('paymentsSearch').value.toLowerCase();
+  if (!q) { renderPaymentSites(_paymentsCache); return; }
+  renderPaymentSites(_paymentsCache.filter(function(s) {
+    return (s.domain||'').toLowerCase().indexOf(q) >= 0 ||
+      (s.gateway||'').toLowerCase().indexOf(q) >= 0;
+  }));
+}
 
 // Cards
 var cardsPage = 0;
