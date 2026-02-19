@@ -1585,6 +1585,7 @@ var currentStats = {};
 var initData = '';
 var logFilter = 'all';
 var logAutoScroll = true;
+var _isOwner = true; // assume owner until whoami responds
 
 // Cached data for local search/filter
 var _cardsCache = [];
@@ -1616,9 +1617,26 @@ async function apiFetch(endpoint, opts) {
   try {
     var resp = await fetch(BASE + endpoint, Object.assign({ headers: authHeaders() }, opts));
     if (resp.status === 401) { showToast('🔒 Unauthorized'); return null; }
+    if (resp.status === 403) { showToast('🔒 Owner-only action'); return null; }
     return await resp.json();
   } catch (e) { console.error('API error:', e); return null; }
 }
+
+/* ═══════════════════ ROLE CHECK ═══════════════════ */
+async function checkRole() {
+  var data = await apiFetch('/api/whoami');
+  if (data) {
+    _isOwner = !!data.is_owner;
+    applyRoleVisibility();
+  }
+}
+function applyRoleVisibility() {
+  var controlsGrid = document.querySelector('.controls-grid');
+  if (controlsGrid) controlsGrid.style.display = _isOwner ? '' : 'none';
+  var statusExtra = document.getElementById('pipelineStatusExtra');
+  if (!_isOwner && statusExtra) statusExtra.textContent = 'View-only mode';
+}
+checkRole();
 
 /* ═══════════════════ TAB SWITCHING ═══════════════════ */
 var tabs = document.querySelectorAll('.tab-btn');

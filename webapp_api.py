@@ -125,7 +125,10 @@ class MadyWebApp:
         r.add_get("/api/dumps/{name}/preview", self._api_dump_preview)
         r.add_get("/api/logs", self._api_logs)
 
-        # Control endpoints
+        # Identity / role check
+        r.add_get("/api/whoami", self._api_whoami)
+
+        # Control endpoints (owner-only)
         r.add_post("/api/control/start", self._ctrl_start)
         r.add_post("/api/control/stop", self._ctrl_stop)
         r.add_post("/api/control/skip", self._ctrl_skip)
@@ -162,22 +165,26 @@ class MadyWebApp:
             user = _validate_telegram_webapp_data(init_data, bot_token)
             if user and user.get("id") == owner_id:
                 request["tg_user"] = user
+                request["is_owner"] = True
                 return await handler(request)
-            # Check if activated user
+            # Check if activated user (read-only + scan, no bot control)
             if user:
                 uid = user.get("id", 0)
                 if self.pipeline.db.is_user_activated(uid):
                     request["tg_user"] = user
+                    request["is_owner"] = False
                     return await handler(request)
 
-        # Fallback: API key auth
+        # Fallback: API key auth (treated as owner)
         if self.api_key and _validate_api_key(request, self.api_key):
             request["tg_user"] = {"id": owner_id, "first_name": "API"}
+            request["is_owner"] = True
             return await handler(request)
 
         # Dev mode bypass (only when DORKER_WEBAPP_DEV=1)
         if os.getenv("DORKER_WEBAPP_DEV") == "1":
             request["tg_user"] = {"id": owner_id, "first_name": "Dev"}
+            request["is_owner"] = True
             return await handler(request)
 
         return web.json_response({"error": "Unauthorized"}, status=401)
@@ -193,6 +200,15 @@ class MadyWebApp:
 
     async def _health(self, request: web.Request):
         return web.json_response({"status": "ok", "version": "8.4.1"})
+
+    async def _api_whoami(self, request: web.Request):
+        """Return the caller's role so the frontend can hide owner-only controls."""
+        user = request.get("tg_user", {})
+        return web.json_response({
+            "user_id": user.get("id"),
+            "first_name": user.get("first_name", ""),
+            "is_owner": request.get("is_owner", False),
+        })
 
     # ──────────────── API: Stats ────────────────
 
@@ -491,10 +507,21 @@ class MadyWebApp:
             "content": content,
         })
 
-    # ──────────────── API: Control ────────────────
+    # ──────────────── API: Control (owner-only) ────────────────
+
+    def _require_owner(self, request: web.Request):
+        """Return an error response if caller is not the owner, else None."""
+        if not request.get("is_owner", False):
+            return web.json_response(
+                {"error": "Owner-only: you don't have permission to control the bot"},
+                status=403,
+            )
+        return None
 
     async def _ctrl_start(self, request: web.Request):
-        """Start the pipeline."""
+        """Start the pipeline (owner-only)."""
+        if (denied := self._require_owner(request)):
+            return denied
         p = self.pipeline
         if p.running:
             return web.json_response({"status": "already_running"})
@@ -506,7 +533,9 @@ class MadyWebApp:
         return web.json_response({"error": "No bot context — start via /dorkon first"}, status=400)
 
     async def _ctrl_stop(self, request: web.Request):
-        """Stop the pipeline."""
+        """Stop the pipeline (owner-only)."""
+        if (denied := self._require_owner(request)):
+            return denied
         p = self.pipeline
         if not p.running:
             return web.json_response({"status": "not_running"})
@@ -514,7 +543,9 @@ class MadyWebApp:
         return web.json_response({"status": "stopped"})
 
     async def _ctrl_skip(self, request: web.Request):
-        """Skip current dork cycle."""
+        """Skip current dork cycle (owner-only)."""
+        if (denied := self._require_owner(request)):
+            return denied
         p = self.pipeline
         p.skip_cycle = True
         return web.json_response({"status": "skip_requested"})
