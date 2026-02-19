@@ -1061,10 +1061,10 @@ async function loadKeys(page = 0) {
     <div class="data-item">
       <div class="data-item-top">
         <span class="data-item-main masked" onclick="this.classList.remove('masked')" style="font-size:11px">${maskKey(k.key_value)}</span>
-        <span class="data-item-badge badge-key">${k.gateway || k.key_type || 'key'}</span>
+        <span class="data-item-badge badge-key">${k.source || k.key_type || 'key'}</span>
       </div>
       <div class="data-item-sub">
-        ${k.validated ? '<span>✅ Validated</span>' : '<span>❓ Unvalidated</span>'}
+        ${k.confidence ? `<span>📊 ${(k.confidence * 100).toFixed(0)}% conf</span>` : ''}
         <span>🌐 ${truncUrl(k.url)}</span>
         ${k.found_at ? `<span>🕐 ${k.found_at}</span>` : ''}
       </div>
@@ -1094,11 +1094,12 @@ async function loadVulns(page = 0) {
     <div class="data-item">
       <div class="data-item-top">
         <span class="data-item-main" style="font-size:11px">${escHtml(truncUrl(v.url))}</span>
-        <span class="data-item-badge badge-vuln">${v.vuln_type || 'vuln'}</span>
+        <span class="data-item-badge badge-vuln">${v.injection_type || 'vuln'}</span>
       </div>
       <div class="data-item-sub">
-        ${v.injectable ? '<span>💉 Injectable</span>' : ''}
-        ${v.payload ? `<span>🎯 ${escHtml(truncate(v.payload, 60))}</span>` : ''}
+        ${v.dbms ? `<span>🗄️ ${escHtml(v.dbms)}</span>` : ''}
+        ${v.technique ? `<span>🔧 ${escHtml(v.technique)}</span>` : ''}
+        ${v.payload_used ? `<span>🎯 ${escHtml(truncate(v.payload_used, 60))}</span>` : ''}
         ${v.found_at ? `<span>🕐 ${v.found_at}</span>` : ''}
       </div>
     </div>
@@ -1129,7 +1130,7 @@ async function loadDorks() {
         <span>🎯 ${d.hits || 0} hits</span>
         <span>💉 ${d.vulns_found || 0} vulns</span>
         <span>💳 ${d.cards_found || 0} cards</span>
-        <span>⭐ ${(d.score || 0).toFixed(1)}</span>
+        <span>🔑 ${d.secrets_found || 0} secrets</span>
       </div>
     </div>
   `).join('');
@@ -1154,7 +1155,7 @@ async function loadEngines() {
       <div class="engine-stats">
         <span class="engine-ok">✓ ${e.successes || 0}</span>
         <span class="engine-fail">✗ ${e.failures || 0}</span>
-        <span>avg ${(e.avg_results || 0).toFixed(0)}</span>
+        <span>streak ${e.consecutive_failures || 0}</span>
       </div>
     </div>
   `).join('');

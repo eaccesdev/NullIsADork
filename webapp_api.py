@@ -282,7 +282,7 @@ class MadyWebApp:
         
         with self.pipeline.db._connect() as conn:
             rows = conn.execute(
-                "SELECT id, url, key_type, key_value, gateway, validated, "
+                "SELECT id, url, key_type, key_value, source, confidence, "
                 "datetime(found_at, 'unixepoch') as found_at "
                 "FROM gateway_keys ORDER BY found_at DESC LIMIT ? OFFSET ?",
                 (limit, offset)
@@ -317,7 +317,8 @@ class MadyWebApp:
         
         with self.pipeline.db._connect() as conn:
             rows = conn.execute(
-                "SELECT id, url, vuln_type, payload, injectable, "
+                "SELECT id, url, parameter, injection_type, dbms, technique, "
+                "confidence, payload_used, "
                 "datetime(found_at, 'unixepoch') as found_at "
                 "FROM vulnerable_urls ORDER BY found_at DESC LIMIT ? OFFSET ?",
                 (limit, offset)
@@ -335,13 +336,12 @@ class MadyWebApp:
         """Top-performing dorks."""
         limit = min(int(request.query.get("limit", "50")), 200)
         sort = request.query.get("sort", "vulns_found")
-        allowed_sorts = {"hits", "uses", "vulns_found", "cards_found", "score"}
+        allowed_sorts = {"hits", "uses", "vulns_found", "cards_found", "secrets_found"}
         if sort not in allowed_sorts:
             sort = "vulns_found"
-        
         with self.pipeline.db._connect() as conn:
             rows = conn.execute(
-                f"SELECT dork, hits, uses, vulns_found, cards_found, score, last_used "
+                f"SELECT dork, hits, uses, vulns_found, cards_found, secrets_found, last_used "
                 f"FROM dork_scores ORDER BY {sort} DESC LIMIT ?",
                 (limit,)
             ).fetchall()
@@ -354,8 +354,8 @@ class MadyWebApp:
         """Search engine health status."""
         with self.pipeline.db._connect() as conn:
             rows = conn.execute(
-                "SELECT engine, successes, failures, last_success, last_failure, "
-                "avg_results, status FROM engine_health ORDER BY successes DESC"
+                "SELECT engine, successes, failures, consecutive_failures, "
+                "cooldown_until, last_used FROM engine_health ORDER BY successes DESC"
             ).fetchall()
 
         return web.json_response({
