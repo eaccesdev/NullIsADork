@@ -892,6 +892,128 @@ body.dark-mode .data-filter-btn {
 .sort-btn.asc::after { content: ' ↑'; }
 .sort-btn.desc::after { content: ' ↓'; }
 
+/* ═══════════════════ MANUAL SCANNER PANEL ═══════════════════ */
+.manual-scan-panel {
+  margin-top: 16px;
+  background: var(--glass-bg);
+  border-radius: 16px;
+  border: 1px solid var(--glass-border);
+  padding: 14px;
+  box-shadow: 0 2px 12px rgba(248,165,194,0.08);
+}
+.ms-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 10px;
+}
+.ms-title { font-size: 14px; font-weight: 700; color: var(--pink-dark); }
+.ms-toggle-opts {
+  font-size: 11px; padding: 4px 10px; border-radius: 10px;
+  border: 1px solid var(--glass-border); background: var(--white);
+  color: var(--text-light); cursor: pointer; font-weight: 600;
+}
+.ms-input-row { display: flex; gap: 8px; align-items: stretch; }
+.ms-url-input {
+  flex: 1; padding: 10px 14px; border-radius: 12px;
+  border: 2px solid rgba(248,165,194,0.3); background: rgba(255,255,255,0.8);
+  font-size: 13px; font-family: 'SF Mono', 'Fira Code', monospace;
+  color: var(--text-dark); outline: none; transition: border-color 0.3s;
+}
+.ms-url-input:focus { border-color: var(--pink); }
+.ms-scan-btn {
+  padding: 10px 20px; border-radius: 12px; border: none;
+  background: linear-gradient(135deg, var(--pink), var(--lavender));
+  color: white; font-weight: 700; font-size: 13px; cursor: pointer;
+  white-space: nowrap; transition: all 0.3s; min-width: 80px;
+}
+.ms-scan-btn.scanning {
+  background: linear-gradient(135deg, var(--lavender), var(--mint));
+  animation: scanPulse 1.5s infinite;
+}
+.ms-options { margin-top: 12px; }
+.ms-group-title {
+  font-size: 11px; font-weight: 700; color: var(--text-light);
+  margin: 8px 0 4px; text-transform: uppercase; letter-spacing: 0.5px;
+}
+.ms-group-title:first-child { margin-top: 0; }
+.ms-checks {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px 6px;
+}
+.ms-checks label {
+  font-size: 11px; color: var(--text); cursor: pointer;
+  display: flex; align-items: center; gap: 3px; padding: 2px 0;
+}
+.ms-checks input[type="checkbox"] {
+  width: 13px; height: 13px; accent-color: var(--pink);
+}
+.ms-preset-btns {
+  display: flex; gap: 6px; margin-top: 10px;
+}
+.ms-preset-btns button {
+  flex: 1; padding: 6px 0; border-radius: 8px;
+  border: 1px solid var(--glass-border); background: var(--white);
+  font-size: 11px; font-weight: 600; color: var(--text-light); cursor: pointer;
+}
+.ms-preset-btns button:active { background: var(--pink-light); }
+.ms-log { margin-top: 12px; }
+.ms-log-header {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 6px;
+}
+.ms-log-status { font-size: 12px; font-weight: 700; color: var(--pink-dark); }
+.ms-log-elapsed { font-size: 11px; color: var(--text-dim); font-family: monospace; }
+.ms-progress-bar {
+  height: 4px; background: rgba(248,165,194,0.15);
+  border-radius: 2px; overflow: hidden; margin-bottom: 8px;
+}
+.ms-progress-fill {
+  height: 100%; background: linear-gradient(90deg, var(--pink), var(--lavender));
+  border-radius: 2px; transition: width 0.4s ease;
+}
+.ms-log-body {
+  height: 180px; overflow-y: auto; font-family: 'SF Mono', 'Fira Code', monospace;
+  font-size: 11px; background: rgba(0,0,0,0.02); border-radius: 8px;
+  padding: 8px; border: 1px solid rgba(248,165,194,0.1);
+}
+.ms-log-entry {
+  padding: 3px 0; border-bottom: 1px solid rgba(248,165,194,0.05);
+  display: flex; gap: 8px;
+}
+.ms-log-time { color: var(--text-dim); min-width: 50px; }
+.ms-log-icon { min-width: 18px; text-align: center; }
+.ms-log-msg { color: var(--text); flex: 1; word-break: break-all; }
+.ms-log-entry.done .ms-log-msg { color: var(--mint-dark, #27ae60); }
+.ms-log-entry.found .ms-log-msg { color: var(--pink-dark); font-weight: 600; }
+.ms-results {
+  margin-top: 10px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+}
+.ms-result-card {
+  background: rgba(255,255,255,0.6); border-radius: 10px;
+  padding: 8px; text-align: center; border: 1px solid var(--glass-border);
+}
+.ms-result-val { font-size: 18px; font-weight: 800; color: var(--pink-dark); }
+.ms-result-lbl { font-size: 10px; color: var(--text-dim); margin-top: 2px; }
+.ms-clear-btn {
+  width: 100%; margin-top: 10px; padding: 10px; border-radius: 10px;
+  border: 1px solid var(--glass-border); background: var(--white);
+  font-size: 12px; font-weight: 600; color: var(--text-light); cursor: pointer;
+}
+.ms-clear-btn:active { background: var(--pink-light); }
+
+/* ═══════════════════ SWIPE TAB TRANSITION ═══════════════════ */
+.page {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.page.swipe-left { animation: swipeLeft 0.25s ease forwards; }
+.page.swipe-right { animation: swipeRight 0.25s ease forwards; }
+@keyframes swipeLeft {
+  0% { opacity: 0; transform: translateX(30px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+@keyframes swipeRight {
+  0% { opacity: 0; transform: translateX(-30px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+
 </style>
 </head>
 <body>
@@ -1049,6 +1171,83 @@ body.dark-mode .data-filter-btn {
         <div class="log-empty">🌸 Waiting for activity...</div>
       </div>
     </div>
+
+    <!-- Manual Scanner Panel -->
+    <div class="manual-scan-panel" id="manualScanPanel">
+      <div class="ms-header">
+        <span class="ms-title">🔍 Manual Scanner</span>
+        <button class="ms-toggle-opts" id="msOptsBtn" onclick="toggleScanOpts()">⚙️ Options</button>
+      </div>
+      <div class="ms-input-row">
+        <input type="text" id="dashScanUrl" class="ms-url-input" placeholder="Enter URL to scan..." autocomplete="off" spellcheck="false">
+        <button class="ms-scan-btn" id="dashScanBtn" onclick="dashStartScan()">
+          <span id="dashScanIcon">🚀</span> <span id="dashScanText">Scan</span>
+        </button>
+      </div>
+      <!-- Scanner checkboxes — collapsed by default -->
+      <div class="ms-options" id="msScanOpts" style="display:none">
+        <div class="ms-group-title">💥 Injection Scanners</div>
+        <div class="ms-checks">
+          <label><input type="checkbox" data-scanner="sqli" checked> SQLi</label>
+          <label><input type="checkbox" data-scanner="xss" checked> XSS</label>
+          <label><input type="checkbox" data-scanner="ssti" checked> SSTI</label>
+          <label><input type="checkbox" data-scanner="lfi" checked> LFI</label>
+          <label><input type="checkbox" data-scanner="ssrf" checked> SSRF</label>
+          <label><input type="checkbox" data-scanner="nosql" checked> NoSQL</label>
+          <label><input type="checkbox" data-scanner="xxe" checked> XXE</label>
+          <label><input type="checkbox" data-scanner="oob_sqli" checked> OOB SQLi</label>
+        </div>
+        <div class="ms-group-title">🌐 Web Scanners</div>
+        <div class="ms-checks">
+          <label><input type="checkbox" data-scanner="cors" checked> CORS</label>
+          <label><input type="checkbox" data-scanner="crlf" checked> CRLF</label>
+          <label><input type="checkbox" data-scanner="jwt" checked> JWT</label>
+          <label><input type="checkbox" data-scanner="graphql" checked> GraphQL</label>
+          <label><input type="checkbox" data-scanner="deser" checked> Deser</label>
+          <label><input type="checkbox" data-scanner="prototype" checked> Proto Poll</label>
+          <label><input type="checkbox" data-scanner="smuggling" checked> Smuggle</label>
+          <label><input type="checkbox" data-scanner="redirect" checked> Redirect</label>
+        </div>
+        <div class="ms-group-title">🔍 Recon & Discovery</div>
+        <div class="ms-checks">
+          <label><input type="checkbox" data-scanner="waf" checked> WAF Detect</label>
+          <label><input type="checkbox" data-scanner="secrets" checked> Secrets</label>
+          <label><input type="checkbox" data-scanner="js_analysis" checked> JS Analysis</label>
+          <label><input type="checkbox" data-scanner="crawl" checked> Deep Crawl</label>
+          <label><input type="checkbox" data-scanner="ports" checked> Port Scan</label>
+          <label><input type="checkbox" data-scanner="subdomain" checked> Subdomain</label>
+          <label><input type="checkbox" data-scanner="dir_fuzz" checked> Dir Fuzz</label>
+          <label><input type="checkbox" data-scanner="api_brute" checked> API Brute</label>
+        </div>
+        <div class="ms-group-title">📦 Post-Exploit</div>
+        <div class="ms-checks">
+          <label><input type="checkbox" data-scanner="dump" checked> Auto-Dump</label>
+          <label><input type="checkbox" data-scanner="key_validation" checked> Key Valid</label>
+          <label><input type="checkbox" data-scanner="checkout" checked> Checkout</label>
+          <label><input type="checkbox" data-scanner="cookie_hunter" checked> Cookies</label>
+          <label><input type="checkbox" data-scanner="ecommerce" checked> E-commerce</label>
+          <label><input type="checkbox" data-scanner="nuclei" checked> Nuclei CVE</label>
+        </div>
+        <div class="ms-preset-btns">
+          <button onclick="scanPreset('all')">Select All</button>
+          <button onclick="scanPreset('quick')">Quick Scan</button>
+          <button onclick="scanPreset('none')">Deselect All</button>
+        </div>
+      </div>
+      <!-- Live log — hidden until scan starts -->
+      <div class="ms-log" id="msLog" style="display:none">
+        <div class="ms-log-header">
+          <span class="ms-log-status" id="msLogStatus">Scanning...</span>
+          <span class="ms-log-elapsed" id="msLogElapsed">0s</span>
+        </div>
+        <div class="ms-progress-bar"><div class="ms-progress-fill" id="msProgressFill" style="width:0%"></div></div>
+        <div class="ms-log-body" id="msLogBody"></div>
+        <!-- Results summary after completion -->
+        <div class="ms-results" id="msResults" style="display:none"></div>
+        <button class="ms-clear-btn" id="msClearBtn" style="display:none" onclick="clearManualScan()">🗑️ Clear & Scan Another</button>
+      </div>
+    </div>
+
   </div>
 
   <!-- ══════════ CARDS ══════════ -->
@@ -1341,15 +1540,21 @@ body.dark-mode .data-filter-btn {
 /* ═══════════════════ SAKURA PETALS ═══════════════════ */
 (function initSakura() {
   var container = document.getElementById('sakura');
-  var PETAL_COUNT = 25;
-  var COLORS = ['#f8a5c2', '#fde2e9', '#f5c6d0', '#e8b4c8', '#fbb1c5', '#f9cad4'];
+  var PETAL_COUNT = 8;
+  var COLORS = ['#f8a5c2', '#fde2e9', '#f5c6d0', '#e8b4c8', '#fbb1c5', '#d4e9d6', '#c8e0ca'];
   function createPetal() {
     var el = document.createElement('div');
     el.className = 'petal';
-    var size = 12 + Math.random() * 14;
+    var size = 14 + Math.random() * 12;
     var color = COLORS[Math.floor(Math.random() * COLORS.length)];
-    el.innerHTML = '<svg width="' + size + '" height="' + size + '" viewBox="0 0 20 20">' +
-      '<path d="M10 0 C12 6, 18 8, 20 10 C18 12, 12 14, 10 20 C8 14, 2 12, 0 10 C2 8, 8 6, 10 0Z" fill="' + color + '" opacity="0.8"/></svg>';
+    // Actual cherry blossom leaf: pointed ellipse with center vein
+    el.innerHTML = '<svg width="' + size + '" height="' + (size * 1.6) + '" viewBox="0 0 16 26">' +
+      '<path d="M8 0 C11 4, 15 10, 15 15 C15 20, 12 25, 8 26 C4 25, 1 20, 1 15 C1 10, 5 4, 8 0Z" fill="' + color + '" opacity="0.7"/>' +
+      '<line x1="8" y1="1" x2="8" y2="25" stroke="' + color + '" stroke-opacity="0.4" stroke-width="0.5"/>' +
+      '<line x1="8" y1="8" x2="5" y2="12" stroke="' + color + '" stroke-opacity="0.25" stroke-width="0.4"/>' +
+      '<line x1="8" y1="12" x2="11" y2="16" stroke="' + color + '" stroke-opacity="0.25" stroke-width="0.4"/>' +
+      '<line x1="8" y1="16" x2="5" y2="20" stroke="' + color + '" stroke-opacity="0.25" stroke-width="0.4"/>' +
+      '</svg>';
     el.style.left = Math.random() * 100 + '%';
     el.style.setProperty('--drift', (Math.random() * 200 - 100) + 'px');
     el.style.setProperty('--spin', (Math.random() * 720 - 360) + 'deg');
@@ -2393,6 +2598,7 @@ function connectWS() {
         showToast('🌸 New ' + msg.finding_type + ': ' + (msg.summary || ''));
       } else if (msg.type === 'scan_progress') {
         handleScanProgress(msg);
+        handleDashScanProgress(msg);
       }
     } catch (e) {}
   };
@@ -2417,20 +2623,68 @@ var activeScanId = null;
 var scanStartTime = null;
 var scanElapsedTimer = null;
 var scanPhaseMap = {
-  'waf': { label: 'WAF + Cookies + Ports', icon: '🛡️', pct: 10 },
-  'waf_done': { label: 'WAF + Cookies + Ports', icon: '✅', pct: 15 },
-  'secrets': { label: 'Secret Extraction', icon: '🔑', pct: 20 },
-  'secrets_done': { label: 'Secret Extraction', icon: '✅', pct: 30 },
-  'js_analysis': { label: 'JS Bundle Analysis', icon: '🔬', pct: 35 },
-  'js_done': { label: 'JS Bundle Analysis', icon: '✅', pct: 40 },
-  'crawl': { label: 'Deep Crawl', icon: '🕸️', pct: 45 },
-  'crawl_done': { label: 'Deep Crawl', icon: '✅', pct: 55 },
-  'sqli': { label: 'SQLi Testing', icon: '💉', pct: 60 },
-  'sqli_progress': { label: 'SQLi Testing', icon: '💉', pct: 70 },
-  'sqli_found': { label: 'SQLi Found!', icon: '🔓', pct: 75 },
-  'sqli_done': { label: 'SQLi Testing', icon: '✅', pct: 85 },
-  'key_validation': { label: 'Key Validation', icon: '🗝️', pct: 90 },
-  'dump_found': { label: 'Data Dump Found!', icon: '📦', pct: 80 },
+  'waf': { label: 'WAF + Cookies + Ports', icon: '🛡️', pct: 5 },
+  'waf_done': { label: 'WAF + Cookies + Ports', icon: '✅', pct: 8 },
+  'secrets': { label: 'Secret Extraction', icon: '🔑', pct: 10 },
+  'secrets_done': { label: 'Secret Extraction', icon: '✅', pct: 14 },
+  'js_analysis': { label: 'JS Bundle Analysis', icon: '🔬', pct: 16 },
+  'js_done': { label: 'JS Bundle Analysis', icon: '✅', pct: 20 },
+  'crawl': { label: 'Deep Crawl', icon: '🕸️', pct: 22 },
+  'crawl_done': { label: 'Deep Crawl', icon: '✅', pct: 28 },
+  'sqli': { label: 'SQLi Testing', icon: '💉', pct: 30 },
+  'sqli_progress': { label: 'SQLi Testing', icon: '💉', pct: 34 },
+  'sqli_found': { label: 'SQLi Found!', icon: '🔓', pct: 36 },
+  'sqli_done': { label: 'SQLi Testing', icon: '✅', pct: 38 },
+  'dump_found': { label: 'Data Dump Found!', icon: '📦', pct: 39 },
+  'vuln_scan': { label: 'Vuln Scanners', icon: '🔍', pct: 40 },
+  'xss': { label: 'XSS Scanner', icon: '🎭', pct: 42 },
+  'xss_done': { label: 'XSS Scanner', icon: '✅', pct: 44 },
+  'ssti': { label: 'SSTI Scanner', icon: '📝', pct: 44 },
+  'ssti_done': { label: 'SSTI Scanner', icon: '✅', pct: 46 },
+  'lfi': { label: 'LFI Scanner', icon: '📂', pct: 46 },
+  'lfi_done': { label: 'LFI Scanner', icon: '✅', pct: 48 },
+  'ssrf': { label: 'SSRF Scanner', icon: '🌐', pct: 48 },
+  'ssrf_done': { label: 'SSRF Scanner', icon: '✅', pct: 50 },
+  'nosql': { label: 'NoSQL Injection', icon: '🍃', pct: 50 },
+  'nosql_done': { label: 'NoSQL Injection', icon: '✅', pct: 52 },
+  'xxe': { label: 'XXE Scanner', icon: '📄', pct: 52 },
+  'xxe_done': { label: 'XXE Scanner', icon: '✅', pct: 54 },
+  'cors': { label: 'CORS Scanner', icon: '🔗', pct: 54 },
+  'cors_done': { label: 'CORS Scanner', icon: '✅', pct: 56 },
+  'crlf': { label: 'CRLF Scanner', icon: '↩️', pct: 56 },
+  'crlf_done': { label: 'CRLF Scanner', icon: '✅', pct: 58 },
+  'jwt': { label: 'JWT Scanner', icon: '🪙', pct: 58 },
+  'jwt_done': { label: 'JWT Scanner', icon: '✅', pct: 60 },
+  'graphql': { label: 'GraphQL Scanner', icon: '◼️', pct: 60 },
+  'graphql_done': { label: 'GraphQL Scanner', icon: '✅', pct: 62 },
+  'deser': { label: 'Deserialization', icon: '🧬', pct: 62 },
+  'deser_done': { label: 'Deserialization', icon: '✅', pct: 64 },
+  'prototype': { label: 'Prototype Pollution', icon: '🧪', pct: 64 },
+  'prototype_done': { label: 'Prototype Pollution', icon: '✅', pct: 66 },
+  'smuggling': { label: 'HTTP Smuggling', icon: '📦', pct: 66 },
+  'smuggling_done': { label: 'HTTP Smuggling', icon: '✅', pct: 68 },
+  'redirect': { label: 'Open Redirect', icon: '↪️', pct: 68 },
+  'redirect_done': { label: 'Open Redirect', icon: '✅', pct: 70 },
+  'checkout': { label: 'Checkout Analyzer', icon: '🛒', pct: 70 },
+  'checkout_done': { label: 'Checkout Analyzer', icon: '✅', pct: 72 },
+  'vuln_scan_done': { label: 'Vuln Scanners Done', icon: '✅', pct: 72 },
+  'extras': { label: 'Extra Modules', icon: '🧩', pct: 74 },
+  'cookie_hunter': { label: 'Cookie Hunter', icon: '🍪', pct: 76 },
+  'cookie_done': { label: 'Cookie Hunter', icon: '✅', pct: 78 },
+  'ecommerce': { label: 'E-Commerce Check', icon: '🛍️', pct: 78 },
+  'ecommerce_done': { label: 'E-Commerce Check', icon: '✅', pct: 80 },
+  'oob_sqli': { label: 'OOB SQLi', icon: '📡', pct: 80 },
+  'oob_done': { label: 'OOB SQLi', icon: '✅', pct: 82 },
+  'subdomain': { label: 'Subdomain Enum', icon: '🌍', pct: 82 },
+  'subdomain_done': { label: 'Subdomain Enum', icon: '✅', pct: 84 },
+  'dir_fuzz': { label: 'Dir Fuzzing', icon: '📁', pct: 84 },
+  'dir_fuzz_done': { label: 'Dir Fuzzing', icon: '✅', pct: 86 },
+  'api_brute': { label: 'API Bruteforce', icon: '🔨', pct: 86 },
+  'api_brute_done': { label: 'API Bruteforce', icon: '✅', pct: 88 },
+  'nuclei': { label: 'Nuclei CVE Scan', icon: '☢️', pct: 88 },
+  'nuclei_done': { label: 'Nuclei CVE Scan', icon: '✅', pct: 90 },
+  'extras_done': { label: 'Extra Modules Done', icon: '✅', pct: 90 },
+  'key_validation': { label: 'Key Validation', icon: '🗝️', pct: 92 },
   'complete': { label: 'Scan Complete', icon: '🎉', pct: 100 },
   'error': { label: 'Scan Error', icon: '❌', pct: 100 },
   'cancelled': { label: 'Cancelled', icon: '🛑', pct: 100 },
@@ -3011,6 +3265,222 @@ function showToast(msg) {
   container.appendChild(toast);
   setTimeout(function() { toast.remove(); }, 3500);
 }
+
+/* ═══════════════════ DASHBOARD MANUAL SCANNER ═══════════════════ */
+var dashScanId = null;
+var dashScanStart = null;
+var dashScanTimer = null;
+
+function toggleScanOpts() {
+  var opts = document.getElementById('msOptions');
+  opts.style.display = opts.style.display === 'none' ? 'block' : 'none';
+}
+
+function scanPreset(mode) {
+  var checks = document.querySelectorAll('#msOptions input[type="checkbox"]');
+  if (mode === 'all') checks.forEach(function(c) { c.checked = true; });
+  else if (mode === 'none') checks.forEach(function(c) { c.checked = false; });
+  else if (mode === 'quick') {
+    var quick = ['ms_sqli','ms_xss','ms_waf','ms_secrets','ms_js_analysis','ms_crawl','ms_key_validation'];
+    checks.forEach(function(c) { c.checked = quick.includes(c.id); });
+  }
+}
+
+async function dashStartScan() {
+  var url = document.getElementById('msUrlInput').value.trim();
+  if (!url) { showToast('Enter a URL to scan', 'warn'); return; }
+  if (dashScanId) { showToast('Scan already running', 'warn'); return; }
+
+  // Collect enabled scanners
+  var scanners = {};
+  document.querySelectorAll('#msOptions input[type="checkbox"]').forEach(function(c) {
+    scanners[c.id.replace('ms_', '')] = c.checked;
+  });
+
+  var btn = document.getElementById('msScanBtn');
+  btn.classList.add('scanning');
+  btn.textContent = '⏳ Scanning...';
+  btn.disabled = true;
+
+  // Show log
+  var log = document.getElementById('msLog');
+  log.style.display = 'block';
+  document.getElementById('msLogBody').innerHTML = '';
+  document.getElementById('msResults').innerHTML = '';
+  document.getElementById('msProgressFill').style.width = '2%';
+  document.getElementById('msStatus').textContent = 'Starting scan...';
+
+  dashScanStart = Date.now();
+  if (dashScanTimer) clearInterval(dashScanTimer);
+  dashScanTimer = setInterval(function() {
+    var el = document.getElementById('msElapsed');
+    if (el && dashScanStart) {
+      var s = Math.floor((Date.now() - dashScanStart) / 1000);
+      el.textContent = s < 60 ? s + 's' : Math.floor(s/60) + 'm ' + (s%60) + 's';
+    }
+  }, 1000);
+
+  try {
+    var data = await apiFetch('/api/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: url, scanners: scanners }),
+    });
+    if (data && data.scan_id) {
+      dashScanId = data.scan_id;
+      dashLogAppend('🚀', 'Scan started: ' + url, '');
+    } else {
+      showToast('Failed to start scan', 'error');
+      dashResetBtn();
+    }
+  } catch (e) {
+    showToast('Scan request failed: ' + e.message, 'error');
+    dashResetBtn();
+  }
+}
+
+function dashLogAppend(icon, msg, cls) {
+  var body = document.getElementById('msLogBody');
+  if (!body) return;
+  var t = new Date();
+  var ts = t.getHours().toString().padStart(2,'0') + ':' + t.getMinutes().toString().padStart(2,'0') + ':' + t.getSeconds().toString().padStart(2,'0');
+  var div = document.createElement('div');
+  div.className = 'ms-log-entry' + (cls ? ' ' + cls : '');
+  div.innerHTML = '<span class="ms-log-time">' + ts + '</span><span class="ms-log-icon">' + icon + '</span><span class="ms-log-msg">' + escHtml(msg) + '</span>';
+  body.appendChild(div);
+  body.scrollTop = body.scrollHeight;
+}
+
+function handleDashScanProgress(msg) {
+  if (!msg || msg.scan_id !== dashScanId) return;
+  var phase = msg.phase || '';
+  var detail = msg.detail || '';
+  var info = scanPhaseMap[phase] || { label: phase, icon: '⏳', pct: 50 };
+
+  document.getElementById('msStatus').textContent = info.label;
+  document.getElementById('msProgressFill').style.width = info.pct + '%';
+
+  var cls = '';
+  if (phase.endsWith('_done') || phase === 'complete') cls = 'done';
+  if (phase.endsWith('_found') || detail.match(/found|vuln|inject/i)) cls = 'found';
+  dashLogAppend(info.icon, detail || info.label, cls);
+
+  if (phase === 'complete' || phase === 'error' || phase === 'cancelled') {
+    dashResetBtn();
+    if (phase === 'complete') {
+      dashPollResults(msg.scan_id);
+    }
+  }
+}
+
+async function dashPollResults(scanId) {
+  try {
+    var data = await apiFetch('/api/scan/status/' + scanId);
+    if (data && data.results) dashRenderResults(data.results);
+  } catch (e) {}
+}
+
+function dashRenderResults(r) {
+  var container = document.getElementById('msResults');
+  var vulnTotal = 0;
+  var counts = [
+    { key: 'sqli_results', lbl: 'SQLi' },
+    { key: 'xss_results', lbl: 'XSS' },
+    { key: 'ssti_results', lbl: 'SSTI' },
+    { key: 'lfi_results', lbl: 'LFI' },
+    { key: 'ssrf_results', lbl: 'SSRF' },
+    { key: 'nosql_results', lbl: 'NoSQL' },
+    { key: 'xxe_results', lbl: 'XXE' },
+    { key: 'cors_results', lbl: 'CORS' },
+    { key: 'crlf_results', lbl: 'CRLF' },
+    { key: 'jwt_results', lbl: 'JWT' },
+    { key: 'graphql_results', lbl: 'GraphQL' },
+    { key: 'deser_results', lbl: 'Deser' },
+    { key: 'prototype_results', lbl: 'Proto' },
+    { key: 'smuggling_results', lbl: 'Smuggle' },
+    { key: 'redirect_results', lbl: 'Redirect' },
+  ];
+  var html = '';
+  html += '<div class="ms-result-card"><div class="ms-result-val">' + (r.pages_crawled || 0) + '</div><div class="ms-result-lbl">Pages Crawled</div></div>';
+  html += '<div class="ms-result-card"><div class="ms-result-val">' + ((r.secrets || []).length) + '</div><div class="ms-result-lbl">Secrets</div></div>';
+  html += '<div class="ms-result-card"><div class="ms-result-val">' + ((r.dump_results || []).length) + '</div><div class="ms-result-lbl">Dumps</div></div>';
+  counts.forEach(function(c) {
+    var n = (r[c.key] || []).length;
+    vulnTotal += n;
+    if (n > 0) html += '<div class="ms-result-card"><div class="ms-result-val" style="color:#e74c3c">' + n + '</div><div class="ms-result-lbl">' + c.lbl + '</div></div>';
+  });
+  if (vulnTotal === 0) html += '<div class="ms-result-card"><div class="ms-result-val" style="color:#27ae60">0</div><div class="ms-result-lbl">Vulns</div></div>';
+  container.innerHTML = html;
+}
+
+function dashResetBtn() {
+  var btn = document.getElementById('msScanBtn');
+  btn.classList.remove('scanning');
+  btn.textContent = '🚀 Scan';
+  btn.disabled = false;
+  if (dashScanTimer) { clearInterval(dashScanTimer); dashScanTimer = null; }
+  dashScanId = null;
+}
+
+function clearManualScan() {
+  document.getElementById('msLog').style.display = 'none';
+  document.getElementById('msLogBody').innerHTML = '';
+  document.getElementById('msResults').innerHTML = '';
+  document.getElementById('msProgressFill').style.width = '0%';
+  document.getElementById('msStatus').textContent = '';
+  document.getElementById('msElapsed').textContent = '';
+}
+
+/* ═══════════════════ TOUCH SWIPE NAVIGATION ═══════════════════ */
+(function() {
+  var tabOrder = ['dashboard','cards','secrets','keys','vulns','creds','payments','dorks','engines','scanner','keychecker','controls'];
+  var startX = 0, startY = 0, swiping = false;
+  var THRESHOLD = 50;
+
+  function getActiveTab() {
+    var active = document.querySelector('.page.active');
+    if (!active) return 'dashboard';
+    return active.id.replace('page-', '');
+  }
+
+  document.addEventListener('touchstart', function(e) {
+    if (e.touches.length !== 1) return;
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    swiping = true;
+  }, { passive: true });
+
+  document.addEventListener('touchend', function(e) {
+    if (!swiping) return;
+    swiping = false;
+    var endX = e.changedTouches[0].clientX;
+    var endY = e.changedTouches[0].clientY;
+    var dx = endX - startX;
+    var dy = endY - startY;
+    if (Math.abs(dx) < THRESHOLD || Math.abs(dy) > Math.abs(dx)) return;
+
+    var current = getActiveTab();
+    var idx = tabOrder.indexOf(current);
+    if (idx === -1) return;
+
+    var next;
+    if (dx < 0 && idx < tabOrder.length - 1) {
+      next = tabOrder[idx + 1];
+      swipeDir = 'left';
+    } else if (dx > 0 && idx > 0) {
+      next = tabOrder[idx - 1];
+      swipeDir = 'right';
+    }
+    if (next) {
+      var pg = document.getElementById('page-' + next);
+      switchTab(next);
+      if (pg) {
+        pg.classList.add('swipe-' + swipeDir);
+        setTimeout(function() { pg.classList.remove('swipe-' + swipeDir); }, 300);
+      }
+    }
+  }, { passive: true });
+})();
 
 /* ═══════════════════ INIT ═══════════════════ */
 loadDashboard();

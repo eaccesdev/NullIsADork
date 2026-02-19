@@ -541,6 +541,19 @@ class MadyWebApp:
         if not url.startswith("http"):
             url = "https://" + url
 
+        # Per-scanner toggles — default all enabled
+        _default_scanners = {
+            "sqli": True, "xss": True, "ssti": True, "lfi": True, "ssrf": True,
+            "nosql": True, "xxe": True, "cors": True, "crlf": True, "jwt": True,
+            "graphql": True, "deser": True, "prototype": True, "smuggling": True,
+            "redirect": True, "checkout": True, "cookie_hunter": True, "ecommerce": True,
+            "oob_sqli": True, "subdomain": True, "dir_fuzz": True, "api_brute": True,
+            "nuclei": True, "waf": True, "secrets": True, "js_analysis": True,
+            "crawl": True, "ports": True, "dump": True, "key_validation": True,
+        }
+        scanner_toggles = body.get("scanners", {})
+        enabled_scanners = {k: scanner_toggles.get(k, v) for k, v in _default_scanners.items()}
+
         # SSRF protection — block internal IPs
         try:
             from urllib.parse import urlparse as _urlparse
@@ -588,7 +601,30 @@ class MadyWebApp:
                 "param_urls": 0,
                 "js_analysis": None,
                 "api_discovery": None,
+                "xss_results": [],
+                "ssti_results": [],
+                "lfi_results": [],
+                "ssrf_results": [],
+                "nosql_results": [],
+                "xxe_results": [],
+                "cors_results": [],
+                "crlf_results": [],
+                "jwt_results": [],
+                "graphql_results": [],
+                "deser_results": [],
+                "prototype_results": [],
+                "smuggling_results": [],
+                "redirect_results": [],
+                "checkout_results": [],
+                "oob_results": [],
+                "subdomains": [],
+                "directories": [],
+                "api_endpoints_brute": [],
+                "cookie_hunt": [],
+                "ecommerce": None,
+                "nuclei_results": [],
             },
+            "enabled_scanners": enabled_scanners,
             "task": None,
         }
 
@@ -908,7 +944,7 @@ class MadyWebApp:
                     })
 
                     # ── Key validation for gateway secrets ──
-                    if p.key_validator and gateway_secrets:
+                    if enabled_scanners.get("key_validation") and p.key_validator and gateway_secrets:
                         await _push("key_validation", f"Validating {len(gateway_secrets)} gateway keys...")
                         for secret in gateway_secrets:
                             try:
@@ -921,7 +957,217 @@ class MadyWebApp:
                             except Exception:
                                 pass
 
+                    # ═══════════════════════════════════════════════════════
+                    # Phase 5: Vulnerability Scanners (all 15 in parallel)
+                    # ═══════════════════════════════════════════════════════
+                    vuln_total = 0
+
+                    async def _vscan(name, scanner_attr, method='scan', extra_kw=None):
+                        nonlocal vuln_total
+                        scanner = getattr(p, scanner_attr, None)
+                        if not scanner or not enabled_scanners.get(name):
+                            return
+                        await _push(name, f"Running {name.upper()} scanner...")
+                        try:
+                            fn = getattr(scanner, method)
+                            kw = {"waf_name": waf_name} if method == 'scan' else {}
+                            if extra_kw:
+                                kw.update(extra_kw)
+                            results = await fn(url, session, **kw)
+                            if results:
+                                items = results if isinstance(results, list) else [results]
+                                res_key = f"{name}_results"
+                                serialized = []
+                                for item in items:
+                                    entry = {}
+                                    for attr in ['url', 'parameter', 'payload', 'technique',
+                                                 'injection_type', 'severity', 'evidence',
+                                                 'confidence', 'description', 'details',
+                                                 'method', 'header', 'endpoint', 'vulnerability_type']:
+                                        val = getattr(item, attr, None)
+                                        if val is not None:
+                                            entry[attr] = str(val) if not isinstance(val, (str, int, float, bool)) else val
+                                    if not entry.get('url'):
+                                        entry['url'] = url
+                                    serialized.append(entry)
+                                scan["results"][res_key] = serialized
+                                vuln_total += len(serialized)
+                                await _push(f"{name}_done", f"{name.upper()}: {len(serialized)} found", {"count": len(serialized)})
+                            else:
+                                await _push(f"{name}_done", f"{name.upper()}: clean")
+                        except Exception as e:
+                            logger.debug(f"{name} scanner error: {e}")
+                            await _push(f"{name}_done", f"{name.upper()}: error")
+
+                    vuln_scanners = [
+                        ("xss", "xss_scanner"),
+                        ("ssti", "ssti_scanner"),
+                        ("lfi", "lfi_scanner"),
+                        ("ssrf", "ssrf_scanner"),
+                        ("nosql", "nosql_scanner"),
+                        ("xxe", "xxe_scanner"),
+                        ("cors", "cors_scanner"),
+                        ("crlf", "crlf_scanner"),
+                        ("jwt", "jwt_scanner"),
+                        ("graphql", "graphql_scanner"),
+                        ("deser", "deser_scanner"),
+                        ("prototype", "prototype_scanner"),
+                        ("smuggling", "smuggling_scanner"),
+                        ("redirect", "redirect_scanner"),
+                    ]
+                    active_vuln_scans = [
+                        _vscan(name, attr) for name, attr in vuln_scanners
+                        if enabled_scanners.get(name) and getattr(p, attr, None)
+                    ]
+                    if active_vuln_scans:
+                        await _push("vulns", f"Running {len(active_vuln_scans)} vulnerability scanners in parallel...")
+                        await asyncio.gather(*active_vuln_scans, return_exceptions=True)
+                        await _push("vulns_done", f"Vuln scan complete — {vuln_total} total findings", {"total": vuln_total})
+
+                    # Checkout analyzer (uses .analyze not .scan)
+                    if enabled_scanners.get("checkout") and getattr(p, 'checkout_analyzer', None):
+                        await _push("checkout", "Analyzing checkout flow...")
+                        try:
+                            co_result = await p.checkout_analyzer.analyze(url, session)
+                            if co_result:
+                                co_data = {}
+                                for attr in ['gateway', 'checkout_url', 'has_payment_form', 'confidence', 'details']:
+                                    val = getattr(co_result, attr, None)
+                                    if val is not None:
+                                        co_data[attr] = val
+                                scan["results"]["checkout_results"] = [co_data]
+                                await _push("checkout_done", f"Checkout: {co_data.get('gateway', 'unknown')} gateway", co_data)
+                            else:
+                                await _push("checkout_done", "Checkout: no payment flow found")
+                        except Exception as e:
+                            logger.debug(f"Checkout analyzer error: {e}")
+                            await _push("checkout_done", "Checkout: error")
+
+                    # ═══════════════════════════════════════════════════════
+                    # Phase 6: Extra Scanners (sequential)
+                    # ═══════════════════════════════════════════════════════
+
+                    # Cookie Hunter
+                    if enabled_scanners.get("cookie_hunter") and getattr(p, 'cookie_hunter', None):
+                        await _push("cookie_hunter", "Hunting for cookies & sessions...")
+                        try:
+                            hunt_result = await p.cookie_hunter.hunt_and_report(url, session)
+                            if hunt_result:
+                                ch_data = {}
+                                for attr in ['cookies_found', 'sessions', 'auth_tokens', 'tracking']:
+                                    val = getattr(hunt_result, attr, None)
+                                    if val is not None:
+                                        ch_data[attr] = len(val) if isinstance(val, (list, dict)) else val
+                                scan["results"]["cookie_hunt"] = [ch_data]
+                                await _push("cookie_hunter_done", f"Cookie hunt: {ch_data}", ch_data)
+                            else:
+                                await _push("cookie_hunter_done", "Cookie hunt: nothing found")
+                        except Exception as e:
+                            logger.debug(f"Cookie hunter error: {e}")
+                            await _push("cookie_hunter_done", "Cookie hunt: error")
+
+                    # Ecommerce Checker
+                    if enabled_scanners.get("ecommerce") and getattr(p, 'ecom_checker', None):
+                        await _push("ecommerce", "Checking e-commerce platform...")
+                        try:
+                            ecom_result = await p.ecom_checker.check_and_report(url, session)
+                            if ecom_result:
+                                scan["results"]["ecommerce"] = {"detected": True}
+                                await _push("ecommerce_done", "E-commerce platform detected")
+                            else:
+                                await _push("ecommerce_done", "E-commerce: not detected")
+                        except Exception as e:
+                            logger.debug(f"Ecommerce checker error: {e}")
+                            await _push("ecommerce_done", "E-commerce: error")
+
+                    # OOB SQLi
+                    if enabled_scanners.get("oob_sqli") and getattr(p, 'oob_injector', None):
+                        await _push("oob_sqli", "Testing OOB/blind SQL injection...")
+                        try:
+                            oob_result = await p.oob_injector.test_and_report(url, session)
+                            if oob_result:
+                                oob_data = {}
+                                for attr in ['url', 'parameter', 'technique', 'evidence', 'callback_received']:
+                                    val = getattr(oob_result, attr, None)
+                                    if val is not None:
+                                        oob_data[attr] = val
+                                scan["results"]["oob_results"] = [oob_data]
+                                await _push("oob_sqli_done", f"OOB SQLi: found via {oob_data.get('technique', '?')}", oob_data)
+                            else:
+                                await _push("oob_sqli_done", "OOB SQLi: clean")
+                        except Exception as e:
+                            logger.debug(f"OOB SQLi error: {e}")
+                            await _push("oob_sqli_done", "OOB SQLi: error")
+
+                    # Subdomain Enumeration
+                    if enabled_scanners.get("subdomain"):
+                        await _push("subdomain", f"Enumerating subdomains for {base_domain}...")
+                        try:
+                            from subdomain_enum import enumerate_subdomains
+                            sub_result = await enumerate_subdomains(base_domain, check_live=True, timeout=5.0)
+                            if sub_result and hasattr(sub_result, 'subdomains') and sub_result.subdomains:
+                                subs = [s if isinstance(s, str) else getattr(s, 'hostname', str(s)) for s in sub_result.subdomains[:50]]
+                                scan["results"]["subdomains"] = subs
+                                await _push("subdomain_done", f"Subdomains: {len(subs)} found", {"count": len(subs)})
+                            else:
+                                await _push("subdomain_done", "Subdomains: none found")
+                        except Exception as e:
+                            logger.debug(f"Subdomain enum error: {e}")
+                            await _push("subdomain_done", "Subdomains: error")
+
+                    # Directory Fuzzing
+                    if enabled_scanners.get("dir_fuzz"):
+                        await _push("dir_fuzz", "Fuzzing directories...")
+                        try:
+                            from dir_fuzzer import fuzz_directories
+                            fuzz_result = await fuzz_directories(url, session=session, timeout=10)
+                            if fuzz_result and hasattr(fuzz_result, 'found') and fuzz_result.found:
+                                dirs = [{"path": d.path, "status": d.status_code, "size": getattr(d, 'content_length', 0)}
+                                        for d in fuzz_result.found[:100]]
+                                scan["results"]["directories"] = dirs
+                                await _push("dir_fuzz_done", f"Dir fuzz: {len(dirs)} paths found", {"count": len(dirs)})
+                            else:
+                                await _push("dir_fuzz_done", "Dir fuzz: nothing found")
+                        except Exception as e:
+                            logger.debug(f"Dir fuzz error: {e}")
+                            await _push("dir_fuzz_done", "Dir fuzz: error")
+
+                    # API Brute Force
+                    if enabled_scanners.get("api_brute"):
+                        await _push("api_brute", "Brute forcing API endpoints...")
+                        try:
+                            from api_bruteforcer import bruteforce_api
+                            api_result = await bruteforce_api(url)
+                            if api_result and hasattr(api_result, 'endpoints') and api_result.endpoints:
+                                eps = [{"url": e.url, "method": e.method, "status": e.status_code}
+                                       for e in api_result.endpoints[:100]]
+                                scan["results"]["api_endpoints_brute"] = eps
+                                await _push("api_brute_done", f"API brute: {len(eps)} endpoints", {"count": len(eps)})
+                            else:
+                                await _push("api_brute_done", "API brute: nothing found")
+                        except Exception as e:
+                            logger.debug(f"API brute error: {e}")
+                            await _push("api_brute_done", "API brute: error")
+
+                    # Nuclei CVE Scan
+                    if enabled_scanners.get("nuclei") and getattr(p, 'nuclei_runner', None):
+                        await _push("nuclei", "Running Nuclei CVE scan...")
+                        try:
+                            nuc_result = await p.nuclei_runner.scan(url)
+                            if nuc_result and hasattr(nuc_result, 'findings') and nuc_result.findings:
+                                nucs = [{"template": f.template_id, "severity": f.severity,
+                                         "name": f.name, "matched_at": f.matched_at}
+                                        for f in nuc_result.findings[:50]]
+                                scan["results"]["nuclei_results"] = nucs
+                                await _push("nuclei_done", f"Nuclei: {len(nucs)} CVEs found", {"count": len(nucs)})
+                            else:
+                                await _push("nuclei_done", "Nuclei: clean")
+                        except Exception as e:
+                            logger.debug(f"Nuclei scan error: {e}")
+                            await _push("nuclei_done", "Nuclei: error")
+
                 # ── Scan complete ──
+                all_vuln_count = len(all_sqli_results) + vuln_total
                 scan["status"] = "completed"
                 scan["completed"] = time.time()
                 scan["results"]["secrets"] = [
@@ -930,7 +1176,7 @@ class MadyWebApp:
                      "confidence": getattr(s, 'confidence', 0), "url": getattr(s, 'url', '')}
                     for s in all_secrets
                 ]
-                await _push("complete", f"Scan complete — {len(all_sqli_results)} vulns, {len(all_secrets)} secrets, {len(all_dump_results)} dumps")
+                await _push("complete", f"Scan complete — {all_vuln_count} vulns, {len(all_secrets)} secrets, {len(all_dump_results)} dumps")
                 p._save_state()
 
             except asyncio.CancelledError:
