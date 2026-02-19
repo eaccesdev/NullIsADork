@@ -90,10 +90,11 @@ class MadyWebApp:
         if webapp_dir.is_dir():
             # Serve index.html at root
             r.add_get("/", self._serve_index)
-            r.add_static("/static/", path=str(webapp_dir / "static"), name="static",
-                         show_index=False, append_version=True)
-            # Serve root-level static files (index.html assets)
-            r.add_static("/assets/", path=str(webapp_dir), name="assets")
+            # Only add /static/ route if directory exists
+            static_dir = webapp_dir / "static"
+            if static_dir.is_dir():
+                r.add_static("/static/", path=str(static_dir), name="static",
+                             show_index=False, append_version=True)
 
         # Health (no auth)
         r.add_get("/health", self._health)
