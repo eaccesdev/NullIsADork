@@ -306,6 +306,49 @@ body {
 .ctrl-start:hover { box-shadow: 0 6px 20px rgba(85, 239, 196, 0.4); }
 .ctrl-stop:hover { box-shadow: 0 6px 20px rgba(255, 118, 117, 0.4); }
 .ctrl-skip:hover { box-shadow: 0 6px 20px rgba(255, 211, 182, 0.4); }
+.ctrl-btn.disabled { opacity: 0.35; pointer-events: none; filter: grayscale(0.6); }
+.ctrl-btn.loading { opacity: 0.6; pointer-events: none; }
+.ctrl-btn.loading .ctrl-icon { animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.pipeline-status-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px; border-radius: var(--radius);
+  margin-bottom: 14px; font-size: 13px; font-weight: 600;
+  transition: all 0.3s ease;
+}
+.pipeline-status-bar.running {
+  background: linear-gradient(135deg, rgba(85,239,196,0.15), rgba(126,232,178,0.1));
+  border: 1px solid rgba(85,239,196,0.3); color: var(--mint-dark);
+}
+.pipeline-status-bar.stopped {
+  background: linear-gradient(135deg, rgba(255,118,117,0.1), rgba(250,177,160,0.08));
+  border: 1px solid rgba(255,118,117,0.2); color: var(--danger);
+}
+.pipeline-status-bar .ps-dot {
+  width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; display: inline-block;
+}
+.pipeline-status-bar.running .ps-dot { background: var(--mint); box-shadow: 0 0 8px var(--mint); animation: pulse-dot 1.5s ease-in-out infinite; }
+.pipeline-status-bar.stopped .ps-dot { background: var(--danger); }
+.pipeline-status-bar .ps-right { font-size: 11px; opacity: 0.8; }
+.ctrl-confirm-overlay {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.6); z-index: 9999;
+  display: flex; align-items: center; justify-content: center;
+}
+.ctrl-confirm-box {
+  background: var(--card-bg); border-radius: 16px; padding: 24px;
+  text-align: center; max-width: 280px; width: 90%;
+  box-shadow: 0 10px 40px rgba(0,0,0,0.4);
+}
+.ctrl-confirm-box h3 { margin: 0 0 8px; font-size: 15px; color: var(--text); }
+.ctrl-confirm-box p { margin: 0 0 18px; font-size: 12px; color: var(--text-dim); }
+.ctrl-confirm-btns { display: flex; gap: 10px; justify-content: center; }
+.ctrl-confirm-btns button {
+  padding: 10px 20px; border: none; border-radius: 12px;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.ctrl-confirm-btns .confirm-yes { background: var(--danger); color: #fff; }
+.ctrl-confirm-btns .confirm-no { background: rgba(255,255,255,0.1); color: var(--text); border: 1px solid rgba(195,174,214,0.3); }
 
 /* ═══════════════════ LIVE LOG PANEL ═══════════════════ */
 .log-panel {
@@ -671,14 +714,21 @@ body {
 
   <!-- ══════════ CONTROLS ══════════ -->
   <div class="page" id="page-controls">
+    <div class="pipeline-status-bar stopped" id="pipelineStatusBar">
+      <div style="display:flex;align-items:center">
+        <span class="ps-dot"></span>
+        <span id="pipelineStatusLabel">Checking...</span>
+      </div>
+      <span class="ps-right" id="pipelineStatusExtra"></span>
+    </div>
     <div class="controls-grid">
-      <button class="ctrl-btn ctrl-start" onclick="ctrlAction('start')">
+      <button class="ctrl-btn ctrl-start" id="btnStart" onclick="ctrlStart()">
         <span class="ctrl-icon">▶️</span> Start
       </button>
-      <button class="ctrl-btn ctrl-stop" onclick="ctrlAction('stop')">
+      <button class="ctrl-btn ctrl-stop" id="btnStop" onclick="ctrlStop()">
         <span class="ctrl-icon">⏹️</span> Stop
       </button>
-      <button class="ctrl-btn ctrl-skip" onclick="ctrlAction('skip')">
+      <button class="ctrl-btn ctrl-skip" id="btnSkip" onclick="ctrlSkip()">
         <span class="ctrl-icon">⏭️</span> Skip Cycle
       </button>
     </div>
@@ -789,7 +839,7 @@ function loadTabData(tab) {
     case 'vulns': loadVulns(); break;
     case 'dorks': loadDorks(); break;
     case 'engines': loadEngines(); break;
-    case 'controls': loadDumps(); break;
+    case 'controls': loadControlsPage(); break;
   }
 }
 
@@ -1216,9 +1266,113 @@ function copyDumpContent(btn) {
 }
 
 /* ═══════════════════ CONTROLS ═══════════════════ */
-async function ctrlAction(action) {
-  var data = await apiFetch('/api/control/' + action, { method: 'POST' });
-  if (data) { showToast('✨ ' + action + ': ' + (data.status || data.error)); setTimeout(loadDashboard, 1000); }
+var _pipelineRunning = false;
+
+async function loadControlsPage() {
+  await refreshPipelineStatus();
+  loadDumps();
+}
+
+async function refreshPipelineStatus() {
+  var data = await apiFetch('/api/stats');
+  if (!data) return;
+  var cyc = data.cycle || {};
+  _pipelineRunning = !!cyc.running;
+  var bar = document.getElementById('pipelineStatusBar');
+  var label = document.getElementById('pipelineStatusLabel');
+  var extra = document.getElementById('pipelineStatusExtra');
+  bar.className = 'pipeline-status-bar ' + (_pipelineRunning ? 'running' : 'stopped');
+  label.textContent = _pipelineRunning ? 'Pipeline Running' : 'Pipeline Stopped';
+  if (_pipelineRunning && cyc.current_cycle) {
+    var prog = cyc.dorks_total_cycle > 0 ? (cyc.dorks_this_cycle + '/' + cyc.dorks_total_cycle + ' dorks') : 'processing...';
+    extra.textContent = 'Cycle ' + cyc.current_cycle + ' — ' + prog;
+  } else {
+    extra.textContent = _pipelineRunning ? '' : 'Tap Start to begin scanning';
+  }
+  updateCtrlButtons();
+}
+
+function updateCtrlButtons() {
+  var btnStart = document.getElementById('btnStart');
+  var btnStop = document.getElementById('btnStop');
+  var btnSkip = document.getElementById('btnSkip');
+  if (_pipelineRunning) {
+    btnStart.classList.add('disabled');
+    btnStop.classList.remove('disabled');
+    btnSkip.classList.remove('disabled');
+  } else {
+    btnStart.classList.remove('disabled');
+    btnStop.classList.add('disabled');
+    btnSkip.classList.add('disabled');
+  }
+}
+
+function setCtrlLoading(btnId, loading) {
+  var btn = document.getElementById(btnId);
+  if (loading) { btn.classList.add('loading'); } else { btn.classList.remove('loading'); }
+}
+
+async function ctrlStart() {
+  if (_pipelineRunning) return;
+  setCtrlLoading('btnStart', true);
+  var data = await apiFetch('/api/control/start', { method: 'POST' });
+  setCtrlLoading('btnStart', false);
+  if (data) {
+    if (data.error) {
+      showToast('⚠️ ' + data.error);
+    } else {
+      showToast('🚀 Pipeline ' + (data.status || 'started'));
+      _pipelineRunning = true;
+      updateCtrlButtons();
+      // Refresh status after a few seconds for cycle info
+      setTimeout(refreshPipelineStatus, 3000);
+      setTimeout(loadDashboard, 2000);
+    }
+  }
+}
+
+async function ctrlStop() {
+  if (!_pipelineRunning) return;
+  // Show confirmation dialog
+  var overlay = document.createElement('div');
+  overlay.className = 'ctrl-confirm-overlay';
+  overlay.innerHTML = '<div class="ctrl-confirm-box">' +
+    '<h3>⏹️ Stop Pipeline?</h3>' +
+    '<p>This will gracefully stop the current scan cycle. Any in-progress URL processing will finish first.</p>' +
+    '<div class="ctrl-confirm-btns">' +
+      '<button class="confirm-no" onclick="this.closest(\'.ctrl-confirm-overlay\').remove()">Cancel</button>' +
+      '<button class="confirm-yes" onclick="doCtrlStop(this)">Stop Pipeline</button>' +
+    '</div></div>';
+  document.body.appendChild(overlay);
+  overlay.addEventListener('click', function(e) { if (e.target === overlay) overlay.remove(); });
+}
+
+async function doCtrlStop(btn) {
+  var overlay = btn.closest('.ctrl-confirm-overlay');
+  btn.textContent = 'Stopping...';
+  btn.style.opacity = '0.6';
+  setCtrlLoading('btnStop', true);
+  var data = await apiFetch('/api/control/stop', { method: 'POST' });
+  setCtrlLoading('btnStop', false);
+  if (overlay) overlay.remove();
+  if (data) {
+    showToast('⏹️ Pipeline ' + (data.status || 'stopped'));
+    _pipelineRunning = false;
+    updateCtrlButtons();
+    setTimeout(refreshPipelineStatus, 2000);
+    setTimeout(loadDashboard, 2000);
+  }
+}
+
+async function ctrlSkip() {
+  if (!_pipelineRunning) return;
+  setCtrlLoading('btnSkip', true);
+  var data = await apiFetch('/api/control/skip', { method: 'POST' });
+  setCtrlLoading('btnSkip', false);
+  if (data) {
+    showToast('⏭️ Skip requested — moving to next cycle');
+    setTimeout(refreshPipelineStatus, 5000);
+  }
 }
 
 /* ═══════════════════ LIVE ACTIVITY LOG ═══════════════════ */
