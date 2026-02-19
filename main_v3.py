@@ -226,6 +226,13 @@ from crlf_scanner import CRLFScanner, CRLFResult
 from auto_dumper import AutoDumper, ParsedDumpData
 from dump_parser import DumpParser
 
+# v8.4.2: WebApp panel
+try:
+    from webapp_api import MadyWebApp
+    HAS_WEBAPP = True
+except ImportError:
+    HAS_WEBAPP = False
+
 # v5.0 Scanner imports
 try:
     from xxe_scanner import XXEScanner
@@ -10320,6 +10327,50 @@ async def cmd_apifuzz(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"❌ Error: {str(exc)[:200]}")
 
 
+# ═══════════════════════ WEBAPP PANEL ═══════════════════════
+
+async def cmd_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /panel — open the WebApp control panel."""
+    if not await require_owner(update):
+        return
+
+    p = get_pipeline()
+    webapp_port = int(os.getenv("DORKER_WEBAPP_PORT", "8443"))
+    webapp_host = os.getenv("DORKER_WEBAPP_HOST", "0.0.0.0")
+
+    if not HAS_WEBAPP:
+        await update.message.reply_text(
+            "❌ WebApp module not available.\n"
+            "Check that <code>webapp_api.py</code> exists.",
+            parse_mode="HTML",
+        )
+        return
+
+    # Build the webapp URL — uses the public server IP/domain
+    # If DORKER_WEBAPP_URL is set, use it; otherwise construct from host:port
+    webapp_url = os.getenv("DORKER_WEBAPP_URL", "")
+    if not webapp_url:
+        # Detect public URL
+        _host = os.getenv("DORKER_PUBLIC_HOST", "150.241.87.65")
+        webapp_url = f"https://{_host}:{webapp_port}"
+
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
+    keyboard = InlineKeyboardMarkup([[
+        InlineKeyboardButton(
+            "🌸 Open Panel",
+            web_app=WebAppInfo(url=webapp_url),
+        )
+    ]])
+
+    await update.message.reply_text(
+        "🌸 <b>MadyDorker Control Panel</b>\n\n"
+        "Tap the button below to open the WebApp dashboard.\n"
+        f"<i>URL: {webapp_url}</i>",
+        parse_mode="HTML",
+        reply_markup=keyboard,
+    )
+
+
 async def cmd_keys(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handle /keys command — export all Stripe keys as .txt file attachment."""
     if not await require_owner(update): return
@@ -11457,6 +11508,9 @@ def main(config: DorkerConfig = None):
     app.add_handler(CommandHandler("ratelimit", cmd_ratelimit, filters=chat_filter))
     app.add_handler(CommandHandler("apifuzz", cmd_apifuzz, filters=chat_filter))
 
+    # v8.4.2: WebApp panel command
+    app.add_handler(CommandHandler("panel", cmd_panel, filters=chat_filter))
+
     # Registration / auth commands (no chat_filter — allow DMs)
     app.add_handler(CommandHandler("register", cmd_register))
     app.add_handler(CommandHandler("myid", cmd_myid))
@@ -11481,6 +11535,17 @@ def main(config: DorkerConfig = None):
             p.set_telegram_context(application.bot, _auto_chat)
             logger.info("Auto-starting pipeline (auto_start_pipeline=True)...")
             pipeline_task = asyncio.create_task(p.start())
+
+            # v8.4.2: Start WebApp server alongside bot
+            if HAS_WEBAPP and getattr(config, 'webapp_enabled', True):
+                try:
+                    _wp = getattr(config, 'webapp_port', 8443)
+                    _wh = getattr(config, 'webapp_host', '0.0.0.0')
+                    _wk = getattr(config, 'webapp_api_key', '')
+                    p._webapp = MadyWebApp(p, host=_wh, port=_wp, api_key=_wk)
+                    await p._webapp.start()
+                except Exception as e:
+                    logger.error(f"WebApp server failed to start: {e}")
 
         app.post_init = post_init
 

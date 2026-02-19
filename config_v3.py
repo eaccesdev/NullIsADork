@@ -33,6 +33,13 @@ class DorkerConfig:
     telegram_group_id: str = os.getenv("DORKER_GROUP_ID", "")  # Channel for ALL findings
     owner_user_id: int = int(os.getenv("DORKER_OWNER_ID", "0"))
 
+    # =============== WEBAPP PANEL (v8.4.2) ===============
+    webapp_enabled: bool = os.getenv("DORKER_WEBAPP_ENABLED", "1") == "1"
+    webapp_port: int = int(os.getenv("DORKER_WEBAPP_PORT", "8443"))
+    webapp_host: str = os.getenv("DORKER_WEBAPP_HOST", "0.0.0.0")
+    webapp_api_key: str = os.getenv("DORKER_WEBAPP_KEY", "")  # Static API key for non-TG auth
+    webapp_public_url: str = os.getenv("DORKER_WEBAPP_URL", "")  # Public URL for /panel command
+
     # =============== DORK GENERATOR ===============
     params_dir: str = os.path.join(os.path.dirname(__file__), "params")
     custom_dork_file: str = os.path.join(
