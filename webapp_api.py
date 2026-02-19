@@ -6,6 +6,7 @@ Auth: Telegram WebApp initData validation (HMAC-SHA256) — owner-only.
 """
 
 import asyncio
+import collections
 import hashlib
 import hmac
 import json
@@ -16,7 +17,7 @@ import time
 import urllib.parse
 from dataclasses import asdict
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 
 from aiohttp import web
 
@@ -77,9 +78,12 @@ class MadyWebApp:
         self.api_key = api_key
         self.app = web.Application(middlewares=[self._auth_middleware])
         self._ws_clients: list = []
+        self._log_buffer: collections.deque = collections.deque(maxlen=500)
+        self._log_id = 0
         self._setup_routes()
         self._runner = None
         self._broadcast_task = None
+        self._log_hook_installed = False
 
     def _setup_routes(self):
         """Register all API routes."""
@@ -111,6 +115,7 @@ class MadyWebApp:
         r.add_get("/api/engines", self._api_engines)
         r.add_get("/api/payments", self._api_payments)
         r.add_get("/api/dumps", self._api_dumps)
+        r.add_get("/api/logs", self._api_logs)
 
         # Control endpoints
         r.add_post("/api/control/start", self._ctrl_start)
@@ -376,6 +381,39 @@ class MadyWebApp:
             "sites": pay_sites[:100],
         })
 
+    # ──────────────── API: Activity Log ────────────────
+
+    def push_log(self, level: str, source: str, message: str, extra: Dict = None):
+        """Push a log entry to the ring buffer and broadcast to WS clients."""
+        self._log_id += 1
+        entry = {
+            "id": self._log_id,
+            "ts": time.time(),
+            "level": level,         # info, warn, error, finding, scan
+            "source": source,       # scanner name, pipeline, etc.
+            "message": message,
+            "extra": extra or {},
+        }
+        self._log_buffer.append(entry)
+        # Fire-and-forget broadcast
+        if self._ws_clients:
+            asyncio.ensure_future(self.broadcast("log", {"entry": entry}))
+
+    async def _api_logs(self, request: web.Request):
+        """Return recent activity log entries."""
+        limit = min(int(request.query.get("limit", "100")), 500)
+        since_id = int(request.query.get("since_id", "0"))
+        level_filter = request.query.get("level", "")  # info, warn, error, finding, scan
+        
+        entries = list(self._log_buffer)
+        if since_id:
+            entries = [e for e in entries if e["id"] > since_id]
+        if level_filter:
+            entries = [e for e in entries if e["level"] == level_filter]
+        # Return most recent
+        entries = entries[-limit:]
+        return web.json_response({"logs": entries, "total": len(self._log_buffer)})
+
     async def _api_dumps(self, request: web.Request):
         """List dump files."""
         dumps_dir = Path(__file__).parent / "dumps"
@@ -482,6 +520,39 @@ class MadyWebApp:
 
     # ──────────────── Server lifecycle ────────────────
 
+    def _install_log_hook(self):
+        """Install a logging handler that feeds into the ring buffer."""
+        if self._log_hook_installed:
+            return
+        self._log_hook_installed = True
+        webapp = self
+
+        class WebAppLogHandler(logging.Handler):
+            """Captures madydorker.* log messages into the webapp ring buffer."""
+            def emit(self, record):
+                try:
+                    level_map = {
+                        logging.DEBUG: "debug",
+                        logging.INFO: "info",
+                        logging.WARNING: "warn",
+                        logging.ERROR: "error",
+                        logging.CRITICAL: "error",
+                    }
+                    lvl = level_map.get(record.levelno, "info")
+                    # Only capture info+ to avoid debug spam
+                    if record.levelno < logging.INFO:
+                        return
+                    src = record.name.replace("madydorker.", "")
+                    webapp.push_log(lvl, src, record.getMessage())
+                except Exception:
+                    pass
+
+        handler = WebAppLogHandler()
+        handler.setLevel(logging.INFO)
+        root_logger = logging.getLogger("madydorker")
+        root_logger.addHandler(handler)
+        logger.debug("WebApp log hook installed")
+
     async def start(self):
         """Start the aiohttp server."""
         self._runner = web.AppRunner(self.app)
@@ -489,6 +560,8 @@ class MadyWebApp:
         site = web.TCPSite(self._runner, self.host, self.port)
         await site.start()
         self._broadcast_task = asyncio.create_task(self._periodic_stats_broadcast())
+        self._install_log_hook()
+        self.push_log("info", "webapp", "🌸 WebApp server started")
         logger.info(f"🌸 MadyDorker WebApp started on http://{self.host}:{self.port}")
 
     async def stop(self):

@@ -33,6 +33,9 @@
   --glass-border: rgba(248, 165, 194, 0.3);
   --radius: 16px;
   --radius-sm: 10px;
+  --log-bg: #2d2233;
+  --log-text: #e8dff0;
+  --log-dim: #8a7590;
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -64,9 +67,7 @@ body {
   will-change: transform, opacity;
 }
 
-.petal svg {
-  filter: drop-shadow(0 1px 2px rgba(248, 165, 194, 0.3));
-}
+.petal svg { filter: drop-shadow(0 1px 2px rgba(248, 165, 194, 0.3)); }
 
 @keyframes sakuraFall {
   0% { opacity: 0; transform: translateX(0) translateY(0) rotate(0deg) scale(0.8); }
@@ -95,362 +96,210 @@ body {
   margin-bottom: 8px;
 }
 
-.logo {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--pink-dark);
-}
-
+.logo { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; color: var(--pink-dark); }
 .logo-icon { font-size: 22px; }
 
 .status-badge {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 12px;
-  border-radius: 20px;
-  font-size: 12px;
-  font-weight: 600;
-  background: var(--pink-light);
-  color: var(--pink-dark);
+  display: flex; align-items: center; gap: 6px;
+  padding: 4px 12px; border-radius: 20px;
+  font-size: 12px; font-weight: 600;
+  background: var(--pink-light); color: var(--pink-dark);
 }
 
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--danger);
-}
+.status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+.status-dot.active { background: var(--success); animation: pulse 2s infinite; }
 
-.status-dot.active {
-  background: var(--success);
-  animation: pulse 2s infinite;
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.6; transform: scale(1.3); }
-}
+@keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.6; transform: scale(1.3); } }
 
 /* ═══════════════════ NAV TABS ═══════════════════ */
 .nav-tabs {
-  display: flex;
-  gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  padding-bottom: 2px;
+  display: flex; gap: 4px; overflow-x: auto;
+  scrollbar-width: none; -ms-overflow-style: none; padding-bottom: 2px;
 }
-
 .nav-tabs::-webkit-scrollbar { display: none; }
 
 .tab-btn {
-  flex-shrink: 0;
-  padding: 6px 14px;
-  border: none;
-  border-radius: 20px;
-  background: transparent;
-  color: var(--text-light);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.25s ease;
-  white-space: nowrap;
+  flex-shrink: 0; padding: 6px 14px; border: none; border-radius: 20px;
+  background: transparent; color: var(--text-light);
+  font-size: 13px; font-weight: 500; cursor: pointer;
+  transition: all 0.25s ease; white-space: nowrap;
 }
-
 .tab-btn:hover { background: var(--pink-light); color: var(--pink-dark); }
-
 .tab-btn.active {
   background: linear-gradient(135deg, var(--pink), var(--lavender));
-  color: white;
-  box-shadow: 0 2px 8px var(--shadow-strong);
+  color: white; box-shadow: 0 2px 8px var(--shadow-strong);
 }
 
 .tab-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: rgba(255,255,255,0.3);
-  font-size: 10px;
-  font-weight: 700;
-  margin-left: 4px;
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: rgba(255,255,255,0.3); font-size: 10px; font-weight: 700; margin-left: 4px;
 }
 
-/* ═══════════════════ MAIN CONTENT ═══════════════════ */
+/* ═══════════════════ LIVE BAR ═══════════════════ */
+.live-bar {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 6px; font-size: 11px; font-weight: 600; color: var(--text-light);
+}
+.ws-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--danger); transition: background 0.3s; }
+.ws-dot.connected { background: var(--success); }
+
+/* ═══════════════════ MAIN ═══════════════════ */
 .main {
-  position: relative;
-  z-index: 1;
-  padding: 16px;
-  padding-bottom: 80px;
-  max-width: 600px;
-  margin: 0 auto;
+  position: relative; z-index: 1; padding: 16px;
+  padding-bottom: 40px; max-width: 600px; margin: 0 auto;
 }
-
 .page { display: none; animation: fadeIn 0.3s ease; }
 .page.active { display: block; }
-
 @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
-/* ═══════════════════ STAT CARDS ═══════════════════ */
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
-  margin-bottom: 16px;
-}
+/* ═══════════════════ STAT CARDS (clickable) ═══════════════════ */
+.stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 16px; }
 
 .stat-card {
-  background: var(--card-bg);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius);
-  padding: 14px;
-  text-align: center;
+  background: var(--card-bg); backdrop-filter: blur(10px);
+  border: 1px solid var(--glass-border); border-radius: var(--radius);
+  padding: 14px; text-align: center;
   box-shadow: 0 4px 15px var(--shadow);
-  transition: transform 0.2s ease;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  cursor: pointer; user-select: none;
 }
-
-.stat-card:hover { transform: translateY(-2px); }
+.stat-card:hover { transform: translateY(-2px); box-shadow: 0 6px 20px var(--shadow-strong); }
+.stat-card:active { transform: scale(0.97); }
 
 .stat-icon { font-size: 24px; margin-bottom: 4px; }
 .stat-value {
-  font-size: 28px;
-  font-weight: 800;
+  font-size: 28px; font-weight: 800;
   background: linear-gradient(135deg, var(--pink-dark), var(--lavender-dark));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
   line-height: 1.1;
 }
 .stat-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-light);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  margin-top: 2px;
+  font-size: 11px; font-weight: 600; color: var(--text-light);
+  text-transform: uppercase; letter-spacing: 0.5px; margin-top: 2px;
 }
+.stat-card .stat-hint {
+  font-size: 9px; color: var(--text-dim); margin-top: 4px;
+  opacity: 0; transition: opacity 0.2s;
+}
+.stat-card:hover .stat-hint { opacity: 1; }
 
 /* Wide stat card */
 .stat-card.wide {
-  grid-column: span 2;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  text-align: left;
-  padding: 12px 16px;
+  grid-column: span 2; display: flex; align-items: center;
+  gap: 14px; text-align: left; padding: 12px 16px;
 }
-
 .stat-card.wide .stat-icon { font-size: 28px; margin-bottom: 0; }
 .stat-card.wide .stat-value { font-size: 20px; }
 
 /* ═══════════════════ MEMORY BAR ═══════════════════ */
 .memory-bar-wrap {
-  background: var(--card-bg);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius);
-  padding: 14px;
-  margin-bottom: 16px;
-  box-shadow: 0 4px 15px var(--shadow);
+  background: var(--card-bg); backdrop-filter: blur(10px);
+  border: 1px solid var(--glass-border); border-radius: var(--radius);
+  padding: 14px; margin-bottom: 16px; box-shadow: 0 4px 15px var(--shadow);
 }
-
-.memory-label {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-light);
-  margin-bottom: 8px;
-}
-
-.memory-bar {
-  height: 10px;
-  background: var(--pink-light);
-  border-radius: 5px;
-  overflow: hidden;
-}
-
-.memory-fill {
-  height: 100%;
-  border-radius: 5px;
-  background: linear-gradient(90deg, var(--mint), var(--pink), var(--danger));
-  transition: width 0.5s ease;
-}
+.memory-label { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--text-light); margin-bottom: 8px; }
+.memory-bar { height: 10px; background: var(--pink-light); border-radius: 5px; overflow: hidden; }
+.memory-fill { height: 100%; border-radius: 5px; background: linear-gradient(90deg, var(--mint), var(--pink), var(--danger)); transition: width 0.5s ease; }
 
 /* ═══════════════════ SCANNER GRID ═══════════════════ */
-.scanner-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-bottom: 16px;
-}
-
+.scanner-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
 .scanner-chip {
-  background: var(--card-bg);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-sm);
-  padding: 8px;
-  text-align: center;
-  font-size: 11px;
-  box-shadow: 0 2px 8px var(--shadow);
+  background: var(--card-bg); border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm); padding: 8px; text-align: center;
+  font-size: 11px; box-shadow: 0 2px 8px var(--shadow);
+  cursor: pointer; transition: transform 0.15s;
 }
-
-.scanner-chip .chip-value {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--pink-dark);
-}
-
-.scanner-chip .chip-label {
-  color: var(--text-light);
-  font-weight: 500;
-  margin-top: 2px;
-}
+.scanner-chip:hover { transform: scale(1.04); }
+.scanner-chip .chip-value { font-size: 18px; font-weight: 700; color: var(--pink-dark); }
+.scanner-chip .chip-label { color: var(--text-light); font-weight: 500; margin-top: 2px; }
 
 /* ═══════════════════ DATA TABLE ═══════════════════ */
 .data-section {
-  background: var(--card-bg);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius);
-  overflow: hidden;
-  margin-bottom: 16px;
-  box-shadow: 0 4px 15px var(--shadow);
+  background: var(--card-bg); backdrop-filter: blur(10px);
+  border: 1px solid var(--glass-border); border-radius: var(--radius);
+  overflow: hidden; margin-bottom: 16px; box-shadow: 0 4px 15px var(--shadow);
 }
-
 .data-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: flex; align-items: center; justify-content: space-between;
   padding: 12px 16px;
   background: linear-gradient(135deg, rgba(248,165,194,0.15), rgba(195,174,214,0.15));
   border-bottom: 1px solid var(--glass-border);
 }
-
-.data-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--text);
-}
-
+.data-title { font-size: 14px; font-weight: 700; color: var(--text); }
 .data-count {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--lavender-dark);
-  background: var(--lavender-light);
-  padding: 2px 10px;
-  border-radius: 12px;
+  font-size: 12px; font-weight: 600; color: var(--lavender-dark);
+  background: var(--lavender-light); padding: 2px 10px; border-radius: 12px;
 }
+.data-toolbar {
+  display: flex; gap: 6px; padding: 8px 16px;
+  border-bottom: 1px solid rgba(248,165,194,0.1);
+}
+.data-search {
+  flex: 1; padding: 6px 12px; border: 1px solid var(--glass-border);
+  border-radius: 20px; background: var(--white); color: var(--text);
+  font-size: 12px; outline: none; transition: border-color 0.2s;
+}
+.data-search:focus { border-color: var(--pink); }
+.data-search::placeholder { color: var(--text-dim); }
+.data-filter-btn {
+  padding: 4px 12px; border: 1px solid var(--glass-border); border-radius: 16px;
+  background: var(--white); color: var(--text-light); font-size: 11px; font-weight: 600;
+  cursor: pointer; transition: all 0.2s;
+}
+.data-filter-btn.active { background: var(--pink-light); color: var(--pink-dark); border-color: var(--pink); }
 
-.data-list { max-height: 500px; overflow-y: auto; }
-
+.data-list { max-height: 65vh; overflow-y: auto; }
 .data-item {
-  padding: 10px 16px;
-  border-bottom: 1px solid rgba(248, 165, 194, 0.1);
+  padding: 10px 16px; border-bottom: 1px solid rgba(248,165,194,0.1);
   transition: background 0.15s;
 }
-
-.data-item:hover { background: rgba(248, 165, 194, 0.08); }
+.data-item:hover { background: rgba(248,165,194,0.08); }
 .data-item:last-child { border-bottom: none; }
-
-.data-item-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 4px;
-}
-
-.data-item-main {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-  word-break: break-all;
-}
-
+.data-item-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.data-item-main { font-size: 13px; font-weight: 600; color: var(--text); word-break: break-all; }
 .data-item-badge {
-  flex-shrink: 0;
-  padding: 2px 8px;
-  border-radius: 8px;
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
+  flex-shrink: 0; padding: 2px 8px; border-radius: 8px;
+  font-size: 10px; font-weight: 700; text-transform: uppercase;
 }
-
 .badge-card { background: var(--pink-light); color: var(--pink-dark); }
 .badge-secret { background: var(--lavender-light); color: var(--lavender-dark); }
 .badge-key { background: rgba(168,230,207,0.3); color: var(--mint-dark); }
 .badge-vuln { background: rgba(255,214,182,0.3); color: var(--peach-dark); }
 .badge-cred { background: rgba(255,238,167,0.3); color: #c9a602; }
+.badge-info { background: rgba(195,174,214,0.3); color: var(--lavender-dark); }
+.badge-scan { background: rgba(168,230,207,0.2); color: var(--mint-dark); }
 
 .data-item-sub {
-  font-size: 11px;
-  color: var(--text-dim);
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
+  font-size: 11px; color: var(--text-dim); display: flex; gap: 10px; flex-wrap: wrap;
 }
-
 .data-item-sub span { display: flex; align-items: center; gap: 3px; }
+.data-item-url {
+  font-size: 10px; color: var(--lavender-dark); word-break: break-all; display: block; margin-top: 3px;
+}
 
 /* ═══════════════════ ENGINE STATUS ═══════════════════ */
 .engine-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 16px;
-  border-bottom: 1px solid rgba(248, 165, 194, 0.1);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 16px; border-bottom: 1px solid rgba(248,165,194,0.1);
 }
-
-.engine-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.engine-stats {
-  display: flex;
-  gap: 12px;
-  font-size: 11px;
-  color: var(--text-light);
-}
-
+.engine-name { font-size: 13px; font-weight: 600; color: var(--text); }
+.engine-stats { display: flex; gap: 12px; font-size: 11px; color: var(--text-light); }
 .engine-ok { color: var(--mint-dark); }
 .engine-fail { color: var(--danger); }
+.engine-bar { width: 80px; height: 6px; background: var(--pink-light); border-radius: 3px; overflow: hidden; margin-top: 4px; }
+.engine-bar-fill { height: 100%; background: var(--mint); border-radius: 3px; transition: width 0.3s; }
 
-/* ═══════════════════ CONTROL BUTTONS ═══════════════════ */
-.controls-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  margin-bottom: 16px;
-}
-
+/* ═══════════════════ CONTROLS ═══════════════════ */
+.controls-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
 .ctrl-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 16px 12px;
-  border: none;
-  border-radius: var(--radius);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  box-shadow: 0 4px 15px var(--shadow);
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 16px 12px; border: none; border-radius: var(--radius);
+  font-size: 12px; font-weight: 600; cursor: pointer;
+  transition: all 0.2s ease; box-shadow: 0 4px 15px var(--shadow);
 }
-
 .ctrl-btn:active { transform: scale(0.95); }
 .ctrl-btn .ctrl-icon { font-size: 24px; }
-
 .ctrl-start { background: linear-gradient(135deg, var(--mint), #7ee8b2); color: #2d6a4f; }
 .ctrl-stop { background: linear-gradient(135deg, var(--danger), #fab1a0); color: #6c1e1e; }
 .ctrl-skip { background: linear-gradient(135deg, var(--peach), #ffeaa7); color: #856404; }
@@ -458,129 +307,109 @@ body {
 .ctrl-stop:hover { box-shadow: 0 6px 20px rgba(255, 118, 117, 0.4); }
 .ctrl-skip:hover { box-shadow: 0 6px 20px rgba(255, 211, 182, 0.4); }
 
+/* ═══════════════════ LIVE LOG PANEL ═══════════════════ */
+.log-panel {
+  background: var(--log-bg); border-radius: var(--radius);
+  border: 1px solid rgba(195,174,214,0.2);
+  overflow: hidden; margin-top: 16px;
+  box-shadow: 0 4px 20px rgba(45,34,51,0.3);
+}
+.log-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px;
+  background: rgba(255,255,255,0.05);
+  border-bottom: 1px solid rgba(195,174,214,0.15);
+}
+.log-header-left { display: flex; align-items: center; gap: 8px; }
+.log-title { font-size: 13px; font-weight: 700; color: var(--lavender); }
+.log-live-dot {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--success);
+  animation: pulse 2s infinite;
+}
+.log-controls { display: flex; gap: 6px; }
+.log-filter-btn {
+  padding: 2px 8px; border: 1px solid rgba(195,174,214,0.2); border-radius: 10px;
+  background: transparent; color: var(--log-dim); font-size: 10px; font-weight: 600;
+  cursor: pointer; transition: all 0.2s;
+}
+.log-filter-btn.active { background: rgba(195,174,214,0.2); color: var(--lavender); border-color: var(--lavender); }
+
+.log-body {
+  height: 200px; overflow-y: auto; padding: 8px 0;
+  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  font-size: 11px; line-height: 1.6;
+  scroll-behavior: smooth;
+}
+.log-body::-webkit-scrollbar { width: 4px; }
+.log-body::-webkit-scrollbar-track { background: transparent; }
+.log-body::-webkit-scrollbar-thumb { background: rgba(195,174,214,0.3); border-radius: 2px; }
+
+.log-entry {
+  padding: 1px 14px; display: flex; gap: 8px;
+  transition: background 0.1s;
+}
+.log-entry:hover { background: rgba(255,255,255,0.03); }
+.log-time { color: var(--log-dim); flex-shrink: 0; min-width: 55px; }
+.log-src { color: var(--lavender); flex-shrink: 0; min-width: 70px; font-weight: 600; }
+.log-msg { color: var(--log-text); word-break: break-word; }
+.log-entry.level-error .log-msg { color: var(--danger); }
+.log-entry.level-warning .log-msg { color: var(--warning); }
+.log-entry.level-finding .log-msg { color: var(--mint); font-weight: 600; }
+.log-entry.level-scan .log-src { color: var(--peach); }
+.log-entry-new { animation: logFlash 0.6s ease; }
+@keyframes logFlash { 0% { background: rgba(168,230,207,0.15); } 100% { background: transparent; } }
+
+.log-empty {
+  text-align: center; padding: 40px 20px; color: var(--log-dim);
+  font-family: -apple-system, sans-serif; font-size: 13px;
+}
+
 /* ═══════════════════ LOADING / EMPTY ═══════════════════ */
-.loading {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 40px;
-  gap: 12px;
-}
-
-.loading-spinner {
-  width: 32px;
-  height: 32px;
-  border: 3px solid var(--pink-light);
-  border-top-color: var(--pink);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
+.loading { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px; gap: 12px; }
+.loading-spinner { width: 32px; height: 32px; border: 3px solid var(--pink-light); border-top-color: var(--pink); border-radius: 50%; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-
-.empty-state {
-  text-align: center;
-  padding: 40px 20px;
-  color: var(--text-light);
-}
-
+.empty-state { text-align: center; padding: 40px 20px; color: var(--text-light); }
 .empty-state .empty-icon { font-size: 48px; margin-bottom: 8px; }
 .empty-state p { font-size: 14px; }
 
 /* ═══════════════════ PAGINATION ═══════════════════ */
-.pagination {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 16px;
-}
-
+.pagination { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 12px 16px; }
 .page-btn {
-  padding: 6px 14px;
-  border: 1px solid var(--glass-border);
-  border-radius: 20px;
-  background: var(--white);
-  color: var(--text-light);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s;
+  padding: 6px 14px; border: 1px solid var(--glass-border); border-radius: 20px;
+  background: var(--white); color: var(--text-light); font-size: 12px; font-weight: 600;
+  cursor: pointer; transition: all 0.2s;
 }
-
 .page-btn:hover { background: var(--pink-light); color: var(--pink-dark); }
 .page-btn:disabled { opacity: 0.4; cursor: default; }
+.page-info { font-size: 12px; color: var(--text-light); font-weight: 500; }
 
-.page-info {
-  font-size: 12px;
-  color: var(--text-light);
-  font-weight: 500;
-}
-
-/* ═══════════════════ LIVE INDICATOR ═══════════════════ */
-.live-bar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 6px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-light);
-}
-
-.ws-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--danger);
-  transition: background 0.3s;
-}
-
-.ws-dot.connected { background: var(--success); }
-
-/* ═══════════════════ TOAST NOTIFICATIONS ═══════════════════ */
+/* ═══════════════════ TOAST ═══════════════════ */
 .toast-container {
-  position: fixed;
-  bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 1000;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  pointer-events: none;
+  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+  z-index: 1000; display: flex; flex-direction: column; gap: 8px; pointer-events: none;
 }
-
 .toast {
-  background: var(--card-bg);
-  backdrop-filter: blur(20px);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-sm);
-  padding: 10px 20px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text);
+  background: var(--card-bg); backdrop-filter: blur(20px);
+  border: 1px solid var(--glass-border); border-radius: var(--radius-sm);
+  padding: 10px 20px; font-size: 13px; font-weight: 500; color: var(--text);
   box-shadow: 0 8px 30px var(--shadow-strong);
   animation: toastIn 0.4s ease, toastOut 0.4s ease 3s forwards;
   pointer-events: auto;
 }
-
 @keyframes toastIn { from { opacity: 0; transform: translateY(20px); } }
 @keyframes toastOut { to { opacity: 0; transform: translateY(-10px); } }
 
 /* ═══════════════════ RESPONSIVE ═══════════════════ */
 @media (max-width: 360px) {
-  .stats-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .stats-grid { gap: 8px; }
   .scanner-grid { grid-template-columns: repeat(2, 1fr); }
-  .controls-grid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .stat-value { font-size: 22px; }
+  .log-body { height: 160px; }
 }
 
-/* Mask card numbers by default */
+/* Masked values */
 .masked { cursor: pointer; }
-.masked::after { content: "tap to reveal"; font-size: 9px; color: var(--text-dim); margin-left: 6px; }
+.masked::after { content: " tap to reveal"; font-size: 9px; color: var(--text-dim); margin-left: 6px; }
 </style>
 </head>
 <body>
@@ -625,35 +454,41 @@ body {
   <!-- ══════════ DASHBOARD ══════════ -->
   <div class="page active" id="page-dashboard">
     <div class="stats-grid">
-      <div class="stat-card">
+      <div class="stat-card" onclick="switchTab('cards')">
         <div class="stat-icon">💳</div>
         <div class="stat-value" id="statCards">0</div>
         <div class="stat-label">Cards</div>
+        <div class="stat-hint">tap to view →</div>
       </div>
-      <div class="stat-card">
+      <div class="stat-card" onclick="switchTab('secrets')">
         <div class="stat-icon">🔑</div>
         <div class="stat-value" id="statSecrets">0</div>
         <div class="stat-label">Secrets</div>
+        <div class="stat-hint">tap to view →</div>
       </div>
-      <div class="stat-card">
+      <div class="stat-card" onclick="switchTab('keys')">
         <div class="stat-icon">🗝️</div>
         <div class="stat-value" id="statKeys">0</div>
         <div class="stat-label">Gateway Keys</div>
+        <div class="stat-hint">tap to view →</div>
       </div>
-      <div class="stat-card">
+      <div class="stat-card" onclick="switchTab('vulns')">
         <div class="stat-icon">💉</div>
         <div class="stat-value" id="statSQLi">0</div>
         <div class="stat-label">SQLi Vulns</div>
+        <div class="stat-hint">tap to view →</div>
       </div>
-      <div class="stat-card">
+      <div class="stat-card" onclick="switchTab('dorks')">
         <div class="stat-icon">🎯</div>
         <div class="stat-value" id="statDorks">0</div>
         <div class="stat-label">Dorks Processed</div>
+        <div class="stat-hint">tap to view →</div>
       </div>
-      <div class="stat-card">
+      <div class="stat-card" onclick="switchTab('engines')">
         <div class="stat-icon">🔍</div>
         <div class="stat-value" id="statURLs">0</div>
         <div class="stat-label">URLs Scanned</div>
+        <div class="stat-hint">tap to view →</div>
       </div>
     </div>
 
@@ -669,16 +504,33 @@ body {
     </div>
 
     <!-- Scanner Chips -->
-    <div class="scanner-grid" id="scannerGrid">
-      <!-- Populated by JS -->
-    </div>
+    <div class="scanner-grid" id="scannerGrid"></div>
 
     <!-- Cycle Info -->
-    <div class="stat-card wide">
+    <div class="stat-card wide" style="cursor:default">
       <div class="stat-icon">🔄</div>
       <div>
         <div class="stat-value" id="cycleInfo">Cycle 0</div>
         <div class="stat-label" id="cycleProgress">Waiting...</div>
+      </div>
+    </div>
+
+    <!-- Live Activity Log -->
+    <div class="log-panel" id="logPanel">
+      <div class="log-header">
+        <div class="log-header-left">
+          <span class="log-live-dot" id="logLiveDot"></span>
+          <span class="log-title">Activity Log</span>
+        </div>
+        <div class="log-controls">
+          <button class="log-filter-btn active" data-logfilter="all" onclick="setLogFilter('all',this)">All</button>
+          <button class="log-filter-btn" data-logfilter="finding" onclick="setLogFilter('finding',this)">Finds</button>
+          <button class="log-filter-btn" data-logfilter="error" onclick="setLogFilter('error',this)">Errors</button>
+          <button class="log-filter-btn" data-logfilter="scan" onclick="setLogFilter('scan',this)">Scans</button>
+        </div>
+      </div>
+      <div class="log-body" id="logBody">
+        <div class="log-empty">🌸 Waiting for activity...</div>
       </div>
     </div>
   </div>
@@ -689,6 +541,9 @@ body {
       <div class="data-header">
         <span class="data-title">💳 Card Data</span>
         <span class="data-count" id="cardsTotal">0 total</span>
+      </div>
+      <div class="data-toolbar">
+        <input class="data-search" id="cardsSearch" placeholder="Search cards..." oninput="filterCards()">
       </div>
       <div class="data-list" id="cardsList">
         <div class="loading"><div class="loading-spinner"></div><span>Loading cards...</span></div>
@@ -704,6 +559,10 @@ body {
         <span class="data-title">🔑 Secrets</span>
         <span class="data-count" id="secretsTotal">0 total</span>
       </div>
+      <div class="data-toolbar">
+        <input class="data-search" id="secretsSearch" placeholder="Search secrets..." oninput="filterSecrets()">
+        <button class="data-filter-btn" id="secretFilterHigh" onclick="toggleSecretFilter()">High Value</button>
+      </div>
       <div class="data-list" id="secretsList">
         <div class="loading"><div class="loading-spinner"></div><span>Loading secrets...</span></div>
       </div>
@@ -717,6 +576,9 @@ body {
       <div class="data-header">
         <span class="data-title">🗝️ Gateway Keys</span>
         <span class="data-count" id="keysTotal">0 total</span>
+      </div>
+      <div class="data-toolbar">
+        <input class="data-search" id="keysSearch" placeholder="Search keys..." oninput="filterKeys()">
       </div>
       <div class="data-list" id="keysList">
         <div class="loading"><div class="loading-spinner"></div><span>Loading keys...</span></div>
@@ -732,6 +594,9 @@ body {
         <span class="data-title">⚡ Vulnerable URLs</span>
         <span class="data-count" id="vulnsTotal">0 total</span>
       </div>
+      <div class="data-toolbar">
+        <input class="data-search" id="vulnsSearch" placeholder="Search vulns..." oninput="filterVulns()">
+      </div>
       <div class="data-list" id="vulnsList">
         <div class="loading"><div class="loading-spinner"></div><span>Loading vulns...</span></div>
       </div>
@@ -745,6 +610,12 @@ body {
       <div class="data-header">
         <span class="data-title">🎯 Top Dorks</span>
         <span class="data-count" id="dorksCount">-</span>
+      </div>
+      <div class="data-toolbar">
+        <input class="data-search" id="dorksSearch" placeholder="Search dorks..." oninput="filterDorks()">
+        <button class="data-filter-btn active" onclick="dorkSort('vulns_found',this)">Vulns</button>
+        <button class="data-filter-btn" onclick="dorkSort('hits',this)">Hits</button>
+        <button class="data-filter-btn" onclick="dorkSort('cards_found',this)">Cards</button>
       </div>
       <div class="data-list" id="dorksList">
         <div class="loading"><div class="loading-spinner"></div><span>Loading dorks...</span></div>
@@ -769,16 +640,13 @@ body {
   <div class="page" id="page-controls">
     <div class="controls-grid">
       <button class="ctrl-btn ctrl-start" onclick="ctrlAction('start')">
-        <span class="ctrl-icon">▶️</span>
-        Start
+        <span class="ctrl-icon">▶️</span> Start
       </button>
       <button class="ctrl-btn ctrl-stop" onclick="ctrlAction('stop')">
-        <span class="ctrl-icon">⏹️</span>
-        Stop
+        <span class="ctrl-icon">⏹️</span> Stop
       </button>
       <button class="ctrl-btn ctrl-skip" onclick="ctrlAction('skip')">
-        <span class="ctrl-icon">⏭️</span>
-        Skip Cycle
+        <span class="ctrl-icon">⏭️</span> Skip Cycle
       </button>
     </div>
 
@@ -798,97 +666,86 @@ body {
 <script>
 /* ═══════════════════ SAKURA PETALS ═══════════════════ */
 (function initSakura() {
-  const container = document.getElementById('sakura');
-  const PETAL_COUNT = 25;
-  const COLORS = ['#f8a5c2', '#fde2e9', '#f5c6d0', '#e8b4c8', '#fbb1c5', '#f9cad4'];
-
+  var container = document.getElementById('sakura');
+  var PETAL_COUNT = 25;
+  var COLORS = ['#f8a5c2', '#fde2e9', '#f5c6d0', '#e8b4c8', '#fbb1c5', '#f9cad4'];
   function createPetal() {
-    const el = document.createElement('div');
+    var el = document.createElement('div');
     el.className = 'petal';
-    const size = 12 + Math.random() * 14;
-    const color = COLORS[Math.floor(Math.random() * COLORS.length)];
-    el.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 20 20">
-      <path d="M10 0 C12 6, 18 8, 20 10 C18 12, 12 14, 10 20 C8 14, 2 12, 0 10 C2 8, 8 6, 10 0Z"
-            fill="${color}" opacity="0.8"/>
-    </svg>`;
+    var size = 12 + Math.random() * 14;
+    var color = COLORS[Math.floor(Math.random() * COLORS.length)];
+    el.innerHTML = '<svg width="' + size + '" height="' + size + '" viewBox="0 0 20 20">' +
+      '<path d="M10 0 C12 6, 18 8, 20 10 C18 12, 12 14, 10 20 C8 14, 2 12, 0 10 C2 8, 8 6, 10 0Z" fill="' + color + '" opacity="0.8"/></svg>';
     el.style.left = Math.random() * 100 + '%';
     el.style.setProperty('--drift', (Math.random() * 200 - 100) + 'px');
     el.style.setProperty('--spin', (Math.random() * 720 - 360) + 'deg');
     el.style.animationDuration = (8 + Math.random() * 12) + 's';
     el.style.animationDelay = Math.random() * 15 + 's';
     container.appendChild(el);
-    // Recycle
-    el.addEventListener('animationend', () => {
-      el.remove();
-      createPetal();
-    });
+    el.addEventListener('animationend', function() { el.remove(); createPetal(); });
   }
-
-  for (let i = 0; i < PETAL_COUNT; i++) createPetal();
+  for (var i = 0; i < PETAL_COUNT; i++) createPetal();
 })();
 
-/* ═══════════════════ APP STATE ═══════════════════ */
-const BASE = location.origin;
-let ws = null;
-let currentStats = {};
-let initData = '';
+/* ═══════════════════ STATE ═══════════════════ */
+var BASE = location.origin;
+var ws = null;
+var currentStats = {};
+var initData = '';
+var logFilter = 'all';
+var logAutoScroll = true;
 
-// Telegram WebApp integration
+// Cached data for local search/filter
+var _cardsCache = [];
+var _secretsCache = [];
+var _keysCache = [];
+var _vulnsCache = [];
+var _dorksCache = [];
+var _secretFilterHigh = false;
+var _dorkSortKey = 'vulns_found';
+
 if (window.Telegram && Telegram.WebApp) {
-  const tg = Telegram.WebApp;
+  var tg = Telegram.WebApp;
   tg.ready();
   tg.expand();
   initData = tg.initData || '';
-  // Apply Telegram theme colors if available
-  if (tg.themeParams) {
-    // We keep our custom theme but can adapt slightly
-    document.body.style.setProperty('--tg-bg', tg.themeParams.bg_color || '');
-  }
 }
 
-/* ═══════════════════ AUTH HEADER ═══════════════════ */
+/* ═══════════════════ AUTH ═══════════════════ */
 function authHeaders() {
-  const h = { 'Content-Type': 'application/json' };
+  var h = { 'Content-Type': 'application/json' };
   if (initData) h['X-Telegram-Init-Data'] = initData;
   return h;
 }
+function authQuery() { return initData ? '?initData=' + encodeURIComponent(initData) : ''; }
 
-function authQuery() {
-  return initData ? `?initData=${encodeURIComponent(initData)}` : '';
-}
-
-/* ═══════════════════ API CALLS ═══════════════════ */
-async function apiFetch(endpoint, opts = {}) {
+/* ═══════════════════ API ═══════════════════ */
+async function apiFetch(endpoint, opts) {
+  opts = opts || {};
   try {
-    const resp = await fetch(BASE + endpoint, {
-      headers: authHeaders(),
-      ...opts,
-    });
-    if (resp.status === 401) {
-      showToast('🔒 Unauthorized — Use the Telegram WebApp button');
-      return null;
-    }
+    var resp = await fetch(BASE + endpoint, Object.assign({ headers: authHeaders() }, opts));
+    if (resp.status === 401) { showToast('🔒 Unauthorized'); return null; }
     return await resp.json();
-  } catch (e) {
-    console.error('API error:', e);
-    return null;
-  }
+  } catch (e) { console.error('API error:', e); return null; }
 }
 
-/* ═══════════════════ TAB NAVIGATION ═══════════════════ */
-const tabs = document.querySelectorAll('.tab-btn');
-const pages = document.querySelectorAll('.page');
+/* ═══════════════════ TAB SWITCHING ═══════════════════ */
+var tabs = document.querySelectorAll('.tab-btn');
+var pages = document.querySelectorAll('.page');
 
-tabs.forEach(btn => {
-  btn.addEventListener('click', () => {
-    const tab = btn.dataset.tab;
-    tabs.forEach(t => t.classList.remove('active'));
-    btn.classList.add('active');
-    pages.forEach(p => p.classList.remove('active'));
-    document.getElementById('page-' + tab).classList.add('active');
-    // Load data for tab
-    loadTabData(tab);
-  });
+function switchTab(tabName) {
+  tabs.forEach(function(t) { t.classList.remove('active'); });
+  pages.forEach(function(p) { p.classList.remove('active'); });
+  var btn = document.querySelector('.tab-btn[data-tab="' + tabName + '"]');
+  if (btn) btn.classList.add('active');
+  var pg = document.getElementById('page-' + tabName);
+  if (pg) pg.classList.add('active');
+  if (btn) btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  loadTabData(tabName);
+}
+
+tabs.forEach(function(btn) {
+  btn.addEventListener('click', function() { switchTab(btn.dataset.tab); });
 });
 
 function loadTabData(tab) {
@@ -905,16 +762,14 @@ function loadTabData(tab) {
 
 /* ═══════════════════ DASHBOARD ═══════════════════ */
 async function loadDashboard() {
-  const data = await apiFetch('/api/stats');
+  var data = await apiFetch('/api/stats');
   if (!data) return;
-
   currentStats = data;
-  const s = data.stats || {};
-  const db = data.db || {};
-  const mem = data.memory || {};
-  const cyc = data.cycle || {};
+  var s = data.stats || {};
+  var db = data.db || {};
+  var mem = data.memory || {};
+  var cyc = data.cycle || {};
 
-  // Update stat values
   setText('statCards', db.total_cards || 0);
   setText('statSecrets', db.total_secrets || 0);
   setText('statKeys', db.total_keys || 0);
@@ -922,32 +777,27 @@ async function loadDashboard() {
   setText('statDorks', s.dorks_processed || 0);
   setText('statURLs', s.urls_scanned || 0);
 
-  // Badges
   setText('badgeCards', db.total_cards || 0);
-  setText('badgeSecrets', db.total_secrets || 0);
+  setText('badgeSecrets', fmtK(db.total_secrets || 0));
   setText('badgeKeys', db.total_keys || 0);
   setText('badgeVulns', db.total_vulns || 0);
 
-  // Status
-  const running = cyc.running;
-  const dot = document.getElementById('statusDot');
+  var running = cyc.running;
+  var dot = document.getElementById('statusDot');
   dot.className = 'status-dot' + (running ? ' active' : '');
   setText('statusText', running ? 'Running' : 'Stopped');
 
-  // Memory
-  setText('memLabel', `${mem.rss_mb || '--'} MB / ${mem.system_total_gb || '--'} GB (${mem.system_percent || 0}%)`);
+  setText('memLabel', (mem.rss_mb || '--') + ' MB / ' + (mem.system_total_gb || '--') + ' GB (' + (mem.system_percent || 0) + '%)');
   document.getElementById('memFill').style.width = (mem.system_percent || 0) + '%';
 
-  // Cycle
-  setText('cycleInfo', `Cycle ${cyc.current_cycle || 0}`);
+  setText('cycleInfo', 'Cycle ' + (cyc.current_cycle || 0));
   if (cyc.dorks_total_cycle > 0) {
-    setText('cycleProgress', `${cyc.dorks_this_cycle}/${cyc.dorks_total_cycle} dorks`);
+    setText('cycleProgress', cyc.dorks_this_cycle + '/' + cyc.dorks_total_cycle + ' dorks');
   } else {
     setText('cycleProgress', running ? 'Processing...' : 'Idle');
   }
 
-  // Scanner chips
-  const scanners = [
+  var scanners = [
     { key: 'xss_found', label: 'XSS', icon: '🔴' },
     { key: 'lfi_found', label: 'LFI', icon: '📂' },
     { key: 'ssrf_found', label: 'SSRF', icon: '🌐' },
@@ -959,274 +809,395 @@ async function loadDashboard() {
     { key: 'jwt_found', label: 'JWT', icon: '🎫' },
     { key: 'graphql_found', label: 'GraphQL', icon: '◆' },
     { key: 'oob_found', label: 'OOB', icon: '📡' },
-    { key: 'redirect_found', label: 'Redirect', icon: '↗️' },
+    { key: 'redirect_found', label: 'Redirect', icon: '↗️' }
   ];
-
-  const grid = document.getElementById('scannerGrid');
-  grid.innerHTML = scanners.map(sc => `
-    <div class="scanner-chip">
-      <div class="chip-value">${s[sc.key] || 0}</div>
-      <div class="chip-label">${sc.icon} ${sc.label}</div>
-    </div>
-  `).join('');
+  var grid = document.getElementById('scannerGrid');
+  grid.innerHTML = scanners.map(function(sc) {
+    return '<div class="scanner-chip" onclick="switchTab(\'vulns\')">' +
+      '<div class="chip-value">' + (s[sc.key] || 0) + '</div>' +
+      '<div class="chip-label">' + sc.icon + ' ' + sc.label + '</div></div>';
+  }).join('');
 }
 
-/* ═══════════════════ DATA PAGES ═══════════════════ */
+/* ═══════════════════ DATA LOADERS ═══════════════════ */
 
 // Cards
-let cardsPage = 0;
-async function loadCards(page = 0) {
+var cardsPage = 0;
+async function loadCards(page) {
+  if (page === undefined) page = 0;
   cardsPage = page;
-  const limit = 30;
-  const data = await apiFetch(`/api/cards?limit=${limit}&offset=${page * limit}`);
+  var limit = 30;
+  var data = await apiFetch('/api/cards?limit=' + limit + '&offset=' + (page * limit));
   if (!data) return;
-
-  setText('cardsTotal', `${data.total} total`);
-  const list = document.getElementById('cardsList');
-
-  if (!data.cards.length) {
-    list.innerHTML = '<div class="empty-state"><div class="empty-icon">💳</div><p>No card data found yet</p></div>';
-    return;
-  }
-
-  list.innerHTML = data.cards.map(c => `
-    <div class="data-item">
-      <div class="data-item-top">
-        <span class="data-item-main masked" onclick="this.classList.remove('masked')">${maskCard(c.card_number)}</span>
-        <span class="data-item-badge badge-card">${c.source || 'found'}</span>
-      </div>
-      <div class="data-item-sub">
-        ${c.expiry ? `<span>📅 ${c.expiry}</span>` : ''}
-        ${c.cvv ? `<span>🔒 ${c.cvv}</span>` : ''}
-        ${c.cardholder ? `<span>👤 ${c.cardholder}</span>` : ''}
-        <span>🌐 ${truncUrl(c.url)}</span>
-        ${c.found_at ? `<span>🕐 ${c.found_at}</span>` : ''}
-      </div>
-    </div>
-  `).join('');
-
-  renderPagination('cardsPagination', data.total, limit, page, loadCards);
+  setText('cardsTotal', data.total + ' total');
+  _cardsCache = data.cards;
+  renderCards(data.cards);
+  renderPagination('cardsPagination', data.total, limit, page, 'loadCards');
+}
+function renderCards(cards) {
+  var list = document.getElementById('cardsList');
+  if (!cards.length) { list.innerHTML = '<div class="empty-state"><div class="empty-icon">💳</div><p>No card data found yet</p></div>'; return; }
+  list.innerHTML = cards.map(function(c) {
+    return '<div class="data-item">' +
+      '<div class="data-item-top">' +
+        '<span class="data-item-main masked" onclick="this.classList.remove(\'masked\')">' + maskCard(c.card_number) + '</span>' +
+        '<span class="data-item-badge badge-card">' + (c.source || 'found') + '</span>' +
+      '</div>' +
+      '<div class="data-item-sub">' +
+        (c.expiry ? '<span>📅 ' + escHtml(c.expiry) + '</span>' : '') +
+        (c.cvv ? '<span class="masked" onclick="this.classList.remove(\'masked\')">🔒 ***</span>' : '') +
+        (c.cardholder ? '<span>👤 ' + escHtml(c.cardholder) + '</span>' : '') +
+      '</div>' +
+      '<span class="data-item-url">' + escHtml(c.url) + '</span>' +
+      (c.found_at ? '<div class="data-item-sub"><span>🕐 ' + escHtml(c.found_at) + '</span></div>' : '') +
+    '</div>';
+  }).join('');
+}
+function filterCards() {
+  var q = document.getElementById('cardsSearch').value.toLowerCase();
+  if (!q) { renderCards(_cardsCache); return; }
+  renderCards(_cardsCache.filter(function(c) {
+    return (c.card_number||'').toLowerCase().indexOf(q) >= 0 ||
+      (c.cardholder||'').toLowerCase().indexOf(q) >= 0 ||
+      (c.url||'').toLowerCase().indexOf(q) >= 0 ||
+      (c.source||'').toLowerCase().indexOf(q) >= 0;
+  }));
 }
 
 // Secrets
-let secretsPage = 0;
-async function loadSecrets(page = 0) {
+var secretsPage = 0;
+async function loadSecrets(page) {
+  if (page === undefined) page = 0;
   secretsPage = page;
-  const limit = 30;
-  const data = await apiFetch(`/api/secrets?limit=${limit}&offset=${page * limit}`);
+  var limit = 30;
+  var data = await apiFetch('/api/secrets?limit=' + limit + '&offset=' + (page * limit));
   if (!data) return;
-
-  setText('secretsTotal', `${data.total} total`);
-  const list = document.getElementById('secretsList');
-
-  if (!data.secrets.length) {
-    list.innerHTML = '<div class="empty-state"><div class="empty-icon">🔑</div><p>No secrets found yet</p></div>';
-    return;
+  setText('secretsTotal', data.total + ' total');
+  _secretsCache = data.secrets;
+  renderSecrets(data.secrets);
+  renderPagination('secretsPagination', data.total, limit, page, 'loadSecrets');
+}
+function renderSecrets(secrets) {
+  var list = document.getElementById('secretsList');
+  if (!secrets.length) { list.innerHTML = '<div class="empty-state"><div class="empty-icon">🔑</div><p>No secrets found yet</p></div>'; return; }
+  var filtered = secrets;
+  if (_secretFilterHigh) {
+    var highTypes = ['api_key','password','secret_key','private_key','aws_','stripe_','payment','token'];
+    filtered = filtered.filter(function(s) {
+      return highTypes.some(function(t) {
+        return (s.secret_type||'').toLowerCase().indexOf(t) >= 0 || (s.category||'').toLowerCase().indexOf(t) >= 0;
+      });
+    });
   }
-
-  list.innerHTML = data.secrets.map(s => `
-    <div class="data-item">
-      <div class="data-item-top">
-        <span class="data-item-main" style="font-size:11px">${escHtml(truncate(s.value, 80))}</span>
-        <span class="data-item-badge badge-secret">${s.secret_type || 'unknown'}</span>
-      </div>
-      <div class="data-item-sub">
-        ${s.category ? `<span>📁 ${s.category}</span>` : ''}
-        <span>🌐 ${truncUrl(s.url)}</span>
-        ${s.found_at ? `<span>🕐 ${s.found_at}</span>` : ''}
-      </div>
-    </div>
-  `).join('');
-
-  renderPagination('secretsPagination', data.total, limit, page, loadSecrets);
+  list.innerHTML = filtered.map(function(s) {
+    return '<div class="data-item">' +
+      '<div class="data-item-top">' +
+        '<span class="data-item-main masked" onclick="this.classList.remove(\'masked\')" style="font-size:11px">' + escHtml(truncate(s.value, 80)) + '</span>' +
+        '<span class="data-item-badge badge-secret">' + (s.secret_type || 'unknown') + '</span>' +
+      '</div>' +
+      '<div class="data-item-sub">' +
+        (s.category ? '<span>📁 ' + escHtml(s.category) + '</span>' : '') +
+        (s.confidence ? '<span>📊 ' + (s.confidence * 100).toFixed(0) + '%</span>' : '') +
+      '</div>' +
+      '<span class="data-item-url">' + escHtml(s.url) + '</span>' +
+      (s.found_at ? '<div class="data-item-sub"><span>🕐 ' + escHtml(s.found_at) + '</span></div>' : '') +
+    '</div>';
+  }).join('');
+}
+function filterSecrets() {
+  var q = document.getElementById('secretsSearch').value.toLowerCase();
+  if (!q && !_secretFilterHigh) { renderSecrets(_secretsCache); return; }
+  var filtered = _secretsCache;
+  if (q) filtered = filtered.filter(function(s) {
+    return (s.value||'').toLowerCase().indexOf(q) >= 0 ||
+      (s.secret_type||'').toLowerCase().indexOf(q) >= 0 ||
+      (s.url||'').toLowerCase().indexOf(q) >= 0 ||
+      (s.category||'').toLowerCase().indexOf(q) >= 0;
+  });
+  renderSecrets(filtered);
+}
+function toggleSecretFilter() {
+  _secretFilterHigh = !_secretFilterHigh;
+  document.getElementById('secretFilterHigh').classList.toggle('active', _secretFilterHigh);
+  filterSecrets();
 }
 
 // Keys
-let keysPage = 0;
-async function loadKeys(page = 0) {
+var keysPage = 0;
+async function loadKeys(page) {
+  if (page === undefined) page = 0;
   keysPage = page;
-  const limit = 30;
-  const data = await apiFetch(`/api/keys?limit=${limit}&offset=${page * limit}`);
+  var limit = 30;
+  var data = await apiFetch('/api/keys?limit=' + limit + '&offset=' + (page * limit));
   if (!data) return;
-
-  setText('keysTotal', `${data.total} total`);
-  const list = document.getElementById('keysList');
-
-  if (!data.keys.length) {
-    list.innerHTML = '<div class="empty-state"><div class="empty-icon">🗝️</div><p>No gateway keys found yet</p></div>';
-    return;
-  }
-
-  list.innerHTML = data.keys.map(k => `
-    <div class="data-item">
-      <div class="data-item-top">
-        <span class="data-item-main masked" onclick="this.classList.remove('masked')" style="font-size:11px">${maskKey(k.key_value)}</span>
-        <span class="data-item-badge badge-key">${k.source || k.key_type || 'key'}</span>
-      </div>
-      <div class="data-item-sub">
-        ${k.confidence ? `<span>📊 ${(k.confidence * 100).toFixed(0)}% conf</span>` : ''}
-        <span>🌐 ${truncUrl(k.url)}</span>
-        ${k.found_at ? `<span>🕐 ${k.found_at}</span>` : ''}
-      </div>
-    </div>
-  `).join('');
-
-  renderPagination('keysPagination', data.total, limit, page, loadKeys);
+  setText('keysTotal', data.total + ' total');
+  _keysCache = data.keys;
+  renderKeys(data.keys);
+  renderPagination('keysPagination', data.total, limit, page, 'loadKeys');
+}
+function renderKeys(keys) {
+  var list = document.getElementById('keysList');
+  if (!keys.length) { list.innerHTML = '<div class="empty-state"><div class="empty-icon">🗝️</div><p>No gateway keys found yet</p></div>'; return; }
+  list.innerHTML = keys.map(function(k) {
+    return '<div class="data-item">' +
+      '<div class="data-item-top">' +
+        '<span class="data-item-main masked" onclick="this.classList.remove(\'masked\')" style="font-size:11px">' + maskKey(k.key_value) + '</span>' +
+        '<span class="data-item-badge badge-key">' + (k.source || k.key_type || 'key') + '</span>' +
+      '</div>' +
+      '<div class="data-item-sub">' +
+        (k.key_type ? '<span>🏷️ ' + escHtml(k.key_type) + '</span>' : '') +
+        (k.confidence ? '<span>📊 ' + (k.confidence * 100).toFixed(0) + '% conf</span>' : '') +
+      '</div>' +
+      '<span class="data-item-url">' + escHtml(k.url) + '</span>' +
+      (k.found_at ? '<div class="data-item-sub"><span>🕐 ' + escHtml(k.found_at) + '</span></div>' : '') +
+    '</div>';
+  }).join('');
+}
+function filterKeys() {
+  var q = document.getElementById('keysSearch').value.toLowerCase();
+  if (!q) { renderKeys(_keysCache); return; }
+  renderKeys(_keysCache.filter(function(k) {
+    return (k.key_value||'').toLowerCase().indexOf(q) >= 0 ||
+      (k.key_type||'').toLowerCase().indexOf(q) >= 0 ||
+      (k.url||'').toLowerCase().indexOf(q) >= 0 ||
+      (k.source||'').toLowerCase().indexOf(q) >= 0;
+  }));
 }
 
 // Vulns
-let vulnsPage = 0;
-async function loadVulns(page = 0) {
+var vulnsPage = 0;
+async function loadVulns(page) {
+  if (page === undefined) page = 0;
   vulnsPage = page;
-  const limit = 30;
-  const data = await apiFetch(`/api/vulns?limit=${limit}&offset=${page * limit}`);
+  var limit = 30;
+  var data = await apiFetch('/api/vulns?limit=' + limit + '&offset=' + (page * limit));
   if (!data) return;
-
-  setText('vulnsTotal', `${data.total} total`);
-  const list = document.getElementById('vulnsList');
-
-  if (!data.vulns.length) {
-    list.innerHTML = '<div class="empty-state"><div class="empty-icon">⚡</div><p>No vulnerabilities found yet</p></div>';
-    return;
-  }
-
-  list.innerHTML = data.vulns.map(v => `
-    <div class="data-item">
-      <div class="data-item-top">
-        <span class="data-item-main" style="font-size:11px">${escHtml(truncUrl(v.url))}</span>
-        <span class="data-item-badge badge-vuln">${v.injection_type || 'vuln'}</span>
-      </div>
-      <div class="data-item-sub">
-        ${v.dbms ? `<span>🗄️ ${escHtml(v.dbms)}</span>` : ''}
-        ${v.technique ? `<span>🔧 ${escHtml(v.technique)}</span>` : ''}
-        ${v.payload_used ? `<span>🎯 ${escHtml(truncate(v.payload_used, 60))}</span>` : ''}
-        ${v.found_at ? `<span>🕐 ${v.found_at}</span>` : ''}
-      </div>
-    </div>
-  `).join('');
-
-  renderPagination('vulnsPagination', data.total, limit, page, loadVulns);
+  setText('vulnsTotal', data.total + ' total');
+  _vulnsCache = data.vulns;
+  renderVulns(data.vulns);
+  renderPagination('vulnsPagination', data.total, limit, page, 'loadVulns');
+}
+function renderVulns(vulns) {
+  var list = document.getElementById('vulnsList');
+  if (!vulns.length) { list.innerHTML = '<div class="empty-state"><div class="empty-icon">⚡</div><p>No vulnerabilities found yet</p></div>'; return; }
+  list.innerHTML = vulns.map(function(v) {
+    return '<div class="data-item">' +
+      '<div class="data-item-top">' +
+        '<span class="data-item-badge badge-vuln">' + (v.injection_type || 'vuln') + '</span>' +
+        (v.dbms && v.dbms !== 'unknown' ? '<span class="data-item-badge badge-info">' + escHtml(v.dbms) + '</span>' : '') +
+        (v.confidence ? '<span class="data-item-badge" style="background:rgba(168,230,207,0.2);color:var(--mint-dark)">' + (v.confidence * 100).toFixed(0) + '%</span>' : '') +
+      '</div>' +
+      '<span class="data-item-url">' + escHtml(v.url) + '</span>' +
+      '<div class="data-item-sub" style="margin-top:6px">' +
+        (v.parameter ? '<span>🎯 <b>' + escHtml(v.parameter) + '</b></span>' : '') +
+        (v.technique ? '<span>🔧 ' + escHtml(v.technique) + '</span>' : '') +
+      '</div>' +
+      (v.payload_used ? '<div class="data-item-sub" style="margin-top:4px;font-family:monospace;font-size:10px;color:var(--peach-dark)"><span>→ ' + escHtml(truncate(v.payload_used, 120)) + '</span></div>' : '') +
+      (v.found_at ? '<div class="data-item-sub" style="margin-top:4px"><span>🕐 ' + escHtml(v.found_at) + '</span></div>' : '') +
+    '</div>';
+  }).join('');
+}
+function filterVulns() {
+  var q = document.getElementById('vulnsSearch').value.toLowerCase();
+  if (!q) { renderVulns(_vulnsCache); return; }
+  renderVulns(_vulnsCache.filter(function(v) {
+    return (v.url||'').toLowerCase().indexOf(q) >= 0 ||
+      (v.injection_type||'').toLowerCase().indexOf(q) >= 0 ||
+      (v.dbms||'').toLowerCase().indexOf(q) >= 0 ||
+      (v.technique||'').toLowerCase().indexOf(q) >= 0 ||
+      (v.parameter||'').toLowerCase().indexOf(q) >= 0;
+  }));
 }
 
 // Dorks
-async function loadDorks() {
-  const data = await apiFetch('/api/dorks?limit=50&sort=vulns_found');
+async function loadDorks(sortKey) {
+  var sort = sortKey || _dorkSortKey;
+  var data = await apiFetch('/api/dorks?limit=100&sort=' + sort);
   if (!data) return;
-
-  const list = document.getElementById('dorksList');
-  setText('dorksCount', `${data.dorks.length} loaded`);
-
-  if (!data.dorks.length) {
-    list.innerHTML = '<div class="empty-state"><div class="empty-icon">🎯</div><p>No dork data yet</p></div>';
-    return;
-  }
-
-  list.innerHTML = data.dorks.map(d => `
-    <div class="data-item">
-      <div class="data-item-top">
-        <span class="data-item-main" style="font-size:11px">${escHtml(truncate(d.dork, 80))}</span>
-      </div>
-      <div class="data-item-sub">
-        <span>🎯 ${d.hits || 0} hits</span>
-        <span>💉 ${d.vulns_found || 0} vulns</span>
-        <span>💳 ${d.cards_found || 0} cards</span>
-        <span>🔑 ${d.secrets_found || 0} secrets</span>
-      </div>
-    </div>
-  `).join('');
+  _dorksCache = data.dorks;
+  setText('dorksCount', data.dorks.length + ' loaded');
+  renderDorks(data.dorks);
+}
+function renderDorks(dorks) {
+  var list = document.getElementById('dorksList');
+  if (!dorks.length) { list.innerHTML = '<div class="empty-state"><div class="empty-icon">🎯</div><p>No dork data yet</p></div>'; return; }
+  list.innerHTML = dorks.map(function(d, i) {
+    return '<div class="data-item">' +
+      '<div class="data-item-top">' +
+        '<span style="font-size:10px;color:var(--text-dim);margin-right:6px">#' + (i+1) + '</span>' +
+        '<span class="data-item-main" style="font-size:11px;flex:1">' + escHtml(truncate(d.dork, 100)) + '</span>' +
+      '</div>' +
+      '<div class="data-item-sub" style="margin-top:4px">' +
+        '<span>🎯 ' + (d.hits || 0) + ' hits</span>' +
+        '<span>🔄 ' + (d.uses || 0) + ' uses</span>' +
+        '<span style="color:var(--danger)">💉 ' + (d.vulns_found || 0) + '</span>' +
+        '<span style="color:var(--pink-dark)">💳 ' + (d.cards_found || 0) + '</span>' +
+        '<span style="color:var(--lavender-dark)">🔑 ' + (d.secrets_found || 0) + '</span>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+function filterDorks() {
+  var q = document.getElementById('dorksSearch').value.toLowerCase();
+  if (!q) { renderDorks(_dorksCache); return; }
+  renderDorks(_dorksCache.filter(function(d) { return (d.dork||'').toLowerCase().indexOf(q) >= 0; }));
+}
+function dorkSort(key, btn) {
+  _dorkSortKey = key;
+  document.querySelectorAll('#page-dorks .data-filter-btn').forEach(function(b) { b.classList.remove('active'); });
+  if (btn) btn.classList.add('active');
+  loadDorks(key);
 }
 
 // Engines
 async function loadEngines() {
-  const data = await apiFetch('/api/engines');
+  var data = await apiFetch('/api/engines');
   if (!data) return;
-
-  const list = document.getElementById('enginesList');
-  setText('enginesCount', `${data.engines.length} engines`);
-
-  if (!data.engines.length) {
-    list.innerHTML = '<div class="empty-state"><div class="empty-icon">⚙️</div><p>No engine data yet</p></div>';
-    return;
-  }
-
-  list.innerHTML = data.engines.map(e => `
-    <div class="engine-item">
-      <span class="engine-name">${escHtml(e.engine)}</span>
-      <div class="engine-stats">
-        <span class="engine-ok">✓ ${e.successes || 0}</span>
-        <span class="engine-fail">✗ ${e.failures || 0}</span>
-        <span>streak ${e.consecutive_failures || 0}</span>
-      </div>
-    </div>
-  `).join('');
+  var list = document.getElementById('enginesList');
+  setText('enginesCount', data.engines.length + ' engines');
+  if (!data.engines.length) { list.innerHTML = '<div class="empty-state"><div class="empty-icon">⚙️</div><p>No engine data yet</p></div>'; return; }
+  list.innerHTML = data.engines.map(function(e) {
+    var total = (e.successes || 0) + (e.failures || 0);
+    var pct = total > 0 ? ((e.successes || 0) / total * 100).toFixed(0) : 0;
+    var onCooldown = e.cooldown_until && e.cooldown_until > Date.now()/1000;
+    return '<div class="engine-item">' +
+      '<div>' +
+        '<span class="engine-name">' + escHtml(e.engine) + (onCooldown ? ' ❄️' : '') + '</span>' +
+        '<div class="engine-bar"><div class="engine-bar-fill" style="width:' + pct + '%"></div></div>' +
+      '</div>' +
+      '<div class="engine-stats">' +
+        '<span class="engine-ok">✓ ' + (e.successes || 0) + '</span>' +
+        '<span class="engine-fail">✗ ' + (e.failures || 0) + '</span>' +
+        '<span>' + pct + '%</span>' +
+      '</div></div>';
+  }).join('');
 }
 
 // Dumps
 async function loadDumps() {
-  const data = await apiFetch('/api/dumps');
+  var data = await apiFetch('/api/dumps');
   if (!data) return;
-
-  const list = document.getElementById('dumpsList');
-  if (!data.dumps.length) {
-    list.innerHTML = '<div class="empty-state"><div class="empty-icon">📁</div><p>No dump files yet</p></div>';
-    return;
-  }
-
-  list.innerHTML = data.dumps.map(d => `
-    <div class="data-item">
-      <div class="data-item-top">
-        <span class="data-item-main" style="font-size:11px">${escHtml(d.name)}</span>
-        <span class="data-item-badge badge-cred">${formatBytes(d.size)}</span>
-      </div>
-    </div>
-  `).join('');
+  var list = document.getElementById('dumpsList');
+  if (!data.dumps.length) { list.innerHTML = '<div class="empty-state"><div class="empty-icon">📁</div><p>No dump files yet</p></div>'; return; }
+  list.innerHTML = data.dumps.map(function(d) {
+    return '<div class="data-item">' +
+      '<div class="data-item-top">' +
+        '<span class="data-item-main" style="font-size:11px">' + escHtml(d.name) + '</span>' +
+        '<span class="data-item-badge badge-cred">' + formatBytes(d.size) + '</span>' +
+      '</div></div>';
+  }).join('');
 }
 
 /* ═══════════════════ CONTROLS ═══════════════════ */
 async function ctrlAction(action) {
-  const data = await apiFetch(`/api/control/${action}`, { method: 'POST' });
-  if (data) {
-    showToast(`✨ ${action}: ${data.status || data.error}`);
-    setTimeout(loadDashboard, 1000);
+  var data = await apiFetch('/api/control/' + action, { method: 'POST' });
+  if (data) { showToast('✨ ' + action + ': ' + (data.status || data.error)); setTimeout(loadDashboard, 1000); }
+}
+
+/* ═══════════════════ LIVE ACTIVITY LOG ═══════════════════ */
+var MAX_LOG_ENTRIES = 200;
+var logEntries = [];
+var lastLogId = 0;
+
+function appendLogEntry(entry) {
+  logEntries.push(entry);
+  if (logEntries.length > MAX_LOG_ENTRIES) logEntries.shift();
+  if (entry.id > lastLogId) lastLogId = entry.id;
+
+  // Apply filter
+  if (logFilter !== 'all' && entry.level !== logFilter) return;
+
+  var body = document.getElementById('logBody');
+  // Remove empty placeholder
+  var empty = body.querySelector('.log-empty');
+  if (empty) empty.remove();
+
+  var div = document.createElement('div');
+  div.className = 'log-entry level-' + entry.level + ' log-entry-new';
+  var ts = new Date(entry.ts * 1000);
+  var timeStr = ts.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  div.innerHTML = '<span class="log-time">' + timeStr + '</span><span class="log-src">' + escHtml(entry.source) + '</span><span class="log-msg">' + escHtml(entry.message) + '</span>';
+  body.appendChild(div);
+
+  // Trim old entries from DOM
+  while (body.children.length > MAX_LOG_ENTRIES) body.removeChild(body.firstChild);
+
+  // Auto-scroll if near bottom
+  if (logAutoScroll) body.scrollTop = body.scrollHeight;
+
+  // Remove animation class
+  setTimeout(function() { div.classList.remove('log-entry-new'); }, 600);
+}
+
+function renderLogEntries() {
+  var body = document.getElementById('logBody');
+  var filtered = logFilter === 'all' ? logEntries : logEntries.filter(function(e) { return e.level === logFilter; });
+  if (!filtered.length) { body.innerHTML = '<div class="log-empty">🌸 Waiting for activity...</div>'; return; }
+  body.innerHTML = filtered.map(function(entry) {
+    var ts = new Date(entry.ts * 1000);
+    var timeStr = ts.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    return '<div class="log-entry level-' + entry.level + '"><span class="log-time">' + timeStr + '</span><span class="log-src">' + escHtml(entry.source) + '</span><span class="log-msg">' + escHtml(entry.message) + '</span></div>';
+  }).join('');
+  body.scrollTop = body.scrollHeight;
+}
+
+function setLogFilter(filter, btn) {
+  logFilter = filter;
+  document.querySelectorAll('.log-filter-btn').forEach(function(b) { b.classList.remove('active'); });
+  if (btn) btn.classList.add('active');
+  renderLogEntries();
+}
+
+// Detect if user scrolls up (disable auto-scroll), re-enable when at bottom
+document.getElementById('logBody').addEventListener('scroll', function() {
+  var el = this;
+  logAutoScroll = (el.scrollHeight - el.scrollTop - el.clientHeight) < 40;
+});
+
+// Load initial log entries
+async function loadInitialLogs() {
+  var data = await apiFetch('/api/logs?limit=100');
+  if (!data || !data.logs) return;
+  for (var i = 0; i < data.logs.length; i++) {
+    logEntries.push(data.logs[i]);
+    if (data.logs[i].id > lastLogId) lastLogId = data.logs[i].id;
   }
+  renderLogEntries();
 }
 
 /* ═══════════════════ WEBSOCKET ═══════════════════ */
 function connectWS() {
-  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const wsUrl = `${proto}//${location.host}/ws/live${authQuery()}`;
-
+  var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  var wsUrl = proto + '//' + location.host + '/ws/live' + authQuery();
   ws = new WebSocket(wsUrl);
 
-  ws.onopen = () => {
+  ws.onopen = function() {
     document.getElementById('wsDot').classList.add('connected');
     setText('wsStatus', 'Live');
   };
-
-  ws.onclose = () => {
+  ws.onclose = function() {
     document.getElementById('wsDot').classList.remove('connected');
     setText('wsStatus', 'Reconnecting...');
     setTimeout(connectWS, 3000);
   };
+  ws.onerror = function() { setText('wsStatus', 'Error'); };
 
-  ws.onerror = () => {
-    setText('wsStatus', 'Error');
-  };
-
-  ws.onmessage = (event) => {
+  ws.onmessage = function(event) {
     try {
-      const msg = JSON.parse(event.data);
+      var msg = JSON.parse(event.data);
       if (msg.type === 'stats_update') {
         updateLiveStats(msg);
+      } else if (msg.type === 'log' && msg.entry) {
+        appendLogEntry(msg.entry);
       } else if (msg.type === 'finding') {
-        showToast(`🌸 New ${msg.finding_type}: ${msg.summary || ''}`);
+        showToast('🌸 New ' + msg.finding_type + ': ' + (msg.summary || ''));
       }
     } catch (e) {}
   };
 }
 
 function updateLiveStats(msg) {
-  const s = msg.stats || {};
+  var s = msg.stats || {};
   setText('statCards', s.card_data_found || 0);
   setText('statSecrets', s.secrets_found || 0);
   setText('statKeys', s.gateways_found || 0);
@@ -1234,82 +1205,59 @@ function updateLiveStats(msg) {
   setText('statDorks', s.dorks_processed || 0);
   setText('statURLs', s.urls_scanned || 0);
 
-  const dot = document.getElementById('statusDot');
+  var dot = document.getElementById('statusDot');
   dot.className = 'status-dot' + (msg.running ? ' active' : '');
   setText('statusText', msg.running ? 'Running' : 'Stopped');
 }
 
 /* ═══════════════════ HELPERS ═══════════════════ */
-function setText(id, val) {
-  const el = document.getElementById(id);
-  if (el) el.textContent = val;
-}
-
-function escHtml(s) {
-  if (!s) return '';
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-function truncate(s, n) {
-  if (!s) return '';
-  return s.length > n ? s.slice(0, n) + '…' : s;
-}
-
-function truncUrl(url) {
-  if (!url) return '';
-  try {
-    const u = new URL(url);
-    return u.hostname + (u.pathname.length > 30 ? u.pathname.slice(0, 30) + '…' : u.pathname);
-  } catch { return truncate(url, 50); }
-}
-
+function setText(id, val) { var el = document.getElementById(id); if (el) el.textContent = val; }
+function escHtml(s) { if (!s) return ''; return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function truncate(s, n) { if (!s) return ''; return s.length > n ? s.slice(0, n) + '…' : s; }
 function maskCard(num) {
   if (!num) return '****';
-  const s = num.replace(/\D/g, '');
+  var s = String(num).replace(/\D/g, '');
   if (s.length <= 8) return '****' + s.slice(-4);
   return s.slice(0, 4) + ' **** **** ' + s.slice(-4);
 }
-
 function maskKey(key) {
   if (!key) return '****';
   if (key.length <= 12) return key.slice(0, 4) + '****';
   return key.slice(0, 8) + '…' + key.slice(-4);
 }
-
 function formatBytes(b) {
   if (b < 1024) return b + ' B';
   if (b < 1024*1024) return (b/1024).toFixed(1) + ' KB';
   return (b/1024/1024).toFixed(1) + ' MB';
 }
+function fmtK(n) { return n >= 1000 ? (n/1000).toFixed(1) + 'k' : n; }
 
-function renderPagination(containerId, total, limit, currentPage, loadFn) {
-  const container = document.getElementById(containerId);
-  const totalPages = Math.ceil(total / limit);
+function renderPagination(containerId, total, limit, currentPage, loadFnName) {
+  var container = document.getElementById(containerId);
+  var totalPages = Math.ceil(total / limit);
   if (totalPages <= 1) { container.innerHTML = ''; return; }
-
-  container.innerHTML = `
-    <button class="page-btn" onclick="(${loadFn.name})(${currentPage - 1})" ${currentPage === 0 ? 'disabled' : ''}>← Prev</button>
-    <span class="page-info">${currentPage + 1} / ${totalPages}</span>
-    <button class="page-btn" onclick="(${loadFn.name})(${currentPage + 1})" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>Next →</button>
-  `;
+  container.innerHTML =
+    '<button class="page-btn" onclick="' + loadFnName + '(' + (currentPage - 1) + ')" ' + (currentPage === 0 ? 'disabled' : '') + '>← Prev</button>' +
+    '<span class="page-info">' + (currentPage + 1) + ' / ' + totalPages + '</span>' +
+    '<button class="page-btn" onclick="' + loadFnName + '(' + (currentPage + 1) + ')" ' + (currentPage >= totalPages - 1 ? 'disabled' : '') + '>Next →</button>';
 }
 
 function showToast(msg) {
-  const container = document.getElementById('toasts');
-  const toast = document.createElement('div');
+  var container = document.getElementById('toasts');
+  var toast = document.createElement('div');
   toast.className = 'toast';
   toast.textContent = msg;
   container.appendChild(toast);
-  setTimeout(() => toast.remove(), 3500);
+  setTimeout(function() { toast.remove(); }, 3500);
 }
 
 /* ═══════════════════ INIT ═══════════════════ */
 loadDashboard();
+loadInitialLogs();
 connectWS();
 
-// Refresh dashboard every 10s
-setInterval(() => {
-  const dashboardActive = document.getElementById('page-dashboard').classList.contains('active');
+setInterval(function() {
+  var dashboardActive = document.getElementById('page-dashboard').classList.contains('active');
   if (dashboardActive) loadDashboard();
 }, 10000);
 </script>
