@@ -49,17 +49,18 @@ class DorkerConfig:
         os.path.dirname(__file__), "params", "sqli_card_dorks.txt"
     )  # High-priority dorks served first every cycle
     extra_priority_dork_files: List[str] = field(default_factory=lambda: [
+        os.path.join(os.path.dirname(__file__), "params", "natural_language_dorks.txt"),
         os.path.join(os.path.dirname(__file__), "params", "gateway_priority_dorks.txt"),
         os.path.join(os.path.dirname(__file__), "params", "ecommerce_priority_dorks.txt"),
-    ])  # v7.1.3: Gateway + e-commerce store priority dorks loaded every cycle
-    max_dorks: int = 30000  # BEAST MODE: doubled dork pool for maximum coverage
-    max_per_pattern: int = 400  # BEAST MODE: more patterns explored
+    ])  # v9.4: Natural language dorks FIRST (work on all engines), then operator dorks
+    max_dorks: int = 5000  # v9.4: Quality over quantity — focused dork pool
+    max_per_pattern: int = 50  # v9.4: Tighter pattern expansion
     dork_shuffle: bool = True
-    priority_dork_ratio: float = 0.60  # v3.6.4: 60% of every cycle = priority dorks
+    priority_dork_ratio: float = 0.80  # v9.4: 80% priority dorks — card/gateway/ecommerce first
 
     # =============== SEARCH ENGINE ===============
-    search_delay_min: float = 0.05  # BEAST MODE: near-zero delay between searches
-    search_delay_max: float = 0.5  # BEAST MODE: was 1.5 — server is dedicated
+    search_delay_min: float = 2.0  # v9.4: Human-like delay — avoid IP bans
+    search_delay_max: float = 6.0  # v9.4: Realistic spacing between searches
     results_per_dork: int = 100  # BEAST MODE: grab more results per dork
     engines: List[str] = field(
         default_factory=lambda: [
@@ -194,10 +195,10 @@ class DorkerConfig:
     # =============== FIRECRAWL ===============
     firecrawl_api_key: str = os.getenv("FIRECRAWL_API_KEY", "")
     firecrawl_enabled: bool = True
-    firecrawl_search_limit: int = 150  # BEAST MODE: more results per search
+    firecrawl_search_limit: int = 50  # v8.9: 50 (was 150) — API quota + memory
     firecrawl_scrape_enabled: bool = True  # Use FC to scrape target pages
     firecrawl_crawl_enabled: bool = True  # Use FC for /scan domain crawls
-    firecrawl_crawl_limit: int = 800  # BEAST MODE: doubled crawl limit
+    firecrawl_crawl_limit: int = 300  # v8.9: 300 (was 800) — less memory from queued pages
     firecrawl_as_fallback: bool = False  # If True, only use when other engines fail
     firecrawl_scrape_formats: List[str] = field(
         default_factory=lambda: ["markdown", "html", "links"]
@@ -218,25 +219,19 @@ class DorkerConfig:
     # =============== HEADLESS BROWSER (search resilience) ===============
     browser_enabled: bool = True  # Enable Playwright headless browser fallback
     browser_headless: bool = True  # Run headless (no visible window)
-    browser_max_concurrent: int = 16  # v8.2: 16 tabs for 30GB/16-core server (was 8)
+    browser_max_concurrent: int = 5  # v8.9: 5 tabs — saves ~1.5GB vs 16 (each spawns ~200MB node+chrome)
     browser_page_timeout: int = 20000  # BEAST MODE: faster timeout (ms)
     browser_parallel: bool = True  # v8.2: run browser engines in parallel, not sequentially
-    browser_as_primary: bool = True  # v8.2: run browser alongside HTTP engines, not just as fallback
+    browser_as_primary: bool = False  # v8.9: fallback-only — saves memory, HTTP handles most engines fine
     browser_engines: List[str] = field(
         default_factory=lambda: [
-            "google",
-            "bing",
-            "duckduckgo",
-            "startpage",
-            "yahoo",         # v8.2: Yahoo via Playwright
-            "brave",         # v8.2: Brave via Playwright (own index)
-            "swisscows",     # v8.3: JS SPA — needs browser to render
-            "mojeek",        # v8.3: IP-blocked for HTTP, browser with fingerprint works
-            "dogpile",       # v8.3: Cloudflare-gated — browser only
-            "ask",           # v8.3: HTTP returns 400, browser renders fine
-            "metager",       # v8.3: Rate-limits HTTP, browser avoids
+            "google",        # Main engine — CAPTCHA'd often, browser helps
+            "bing",          # Reliable with browser
+            "duckduckgo",    # Solid secondary
+            "startpage",     # Privacy engine, works well
+            "brave",         # Own index, good diversity
         ]
-    )  # Engines to try in headless mode
+    )  # v8.9: Trimmed to 5 — fewer Playwright processes, less memory
 
     # v7.0: Camoufox / BrowserForge evasion
     use_camoufox: bool = os.getenv("USE_CAMOUFOX", "true").lower() in ("true", "1", "yes")
@@ -266,14 +261,14 @@ class DorkerConfig:
     # =============== WAF DETECTION ===============
     waf_detection_enabled: bool = True
     waf_skip_extreme: bool = True  # Skip targets with extreme protection
-    waf_skip_high: bool = True  # v7.1: Skip high-protection WAFs (Cloudflare etc.) — was False
+    waf_skip_high: bool = False  # v9.4: Allow scanning through high WAFs — real stores use Cloudflare
     waf_timeout: int = 10
-    waf_max_concurrent: int = 500  # BEAST MODE: 500 concurrent WAF checks
+    waf_max_concurrent: int = 200  # v8.9: 200 — still fast, 60% less memory pressure
 
     # =============== SECRET EXTRACTION ===============
     secret_extraction_enabled: bool = True   # v3.6.3: enabled — report ALL secrets
     secret_timeout: int = 10
-    secret_max_concurrent: int = 400  # BEAST MODE: doubled
+    secret_max_concurrent: int = 150  # v8.9: 150 — response bodies in-flight eat RAM
     # Secret types to suppress from Telegram reporting (truly worthless noise only)
     suppressed_secret_types: List[str] = field(
         default_factory=lambda: [
@@ -292,7 +287,7 @@ class DorkerConfig:
     # =============== SQL INJECTION SCANNER ===============
     sqli_enabled: bool = True
     sqli_timeout: int = 12
-    sqli_max_concurrent: int = 500  # BEAST MODE: 500 concurrent SQLi probes
+    sqli_max_concurrent: int = 200  # v8.9: 200 — still aggressive, less memory
     sqli_delay: int = 3  # For time-based injection (3s sufficient to distinguish from jitter)
     sqli_techniques: List[str] = field(
         default_factory=lambda: ["error", "union", "boolean", "time"]
@@ -311,9 +306,9 @@ class DorkerConfig:
 
     # Full database dump (v4.1 — download entire DB as text file)
     dumper_full_db: bool = True              # Enable full-DB dump after targeted dump
-    dumper_full_db_max_tables: int = 200     # BEAST MODE: dump ALL tables
-    dumper_full_db_max_rows: int = 100000    # BEAST MODE: 100K rows per table
-    dumper_full_db_page_size: int = 1000     # BEAST MODE: bigger pagination chunks
+    dumper_full_db_max_tables: int = 100     # v8.9: 100 tables (was 200)
+    dumper_full_db_max_rows: int = 50000     # v8.9: 50K rows (still huge, 50% less memory)
+    dumper_full_db_page_size: int = 500      # v8.9: smaller chunks = less peak memory
     dumper_full_db_timeout: int = 900        # BEAST MODE: 15 min budget
     dumper_full_db_skip_junk: bool = True    # Skip log/session/cache tables
 
@@ -328,19 +323,19 @@ class DorkerConfig:
     # =============== DEEP CRAWLER (v3.9 — Recursive BFS) ===============
     deep_crawl_enabled: bool = True
     deep_crawl_max_pages: int = (
-        800  # BEAST MODE: doubled crawl depth
+        300  # v8.9: 300 — still thorough, 62% less memory from queued pages
     )
-    deep_crawl_max_depth: int = 7  # BEAST MODE: 7 clicks deep
+    deep_crawl_max_depth: int = 5  # v8.9: 5 clicks deep (was 7)
     deep_crawl_timeout: int = 8  # BEAST MODE: faster timeout
-    deep_crawl_concurrent: int = 200  # BEAST MODE: 200 concurrent fetches
+    deep_crawl_concurrent: int = 80  # v8.9: 80 — less memory from in-flight pages
     deep_crawl_delay: float = 0.0  # BEAST MODE: zero delay
     deep_crawl_robots: bool = False  # Respect robots.txt Disallow rules
-    deep_crawl_sqli_limit: int = 250  # BEAST MODE: more SQLi candidates per crawl
+    deep_crawl_sqli_limit: int = 100  # v8.9: 100 SQLi candidates per crawl (was 250)
 
     # =============== PORT SCANNER (v3.10) ===============
     port_scan_enabled: bool = True
     port_scan_timeout: float = 1.5  # BEAST MODE: faster timeout
-    port_scan_concurrent: int = 1000  # BEAST MODE: 1000 concurrent port probes
+    port_scan_concurrent: int = 300  # v8.9: 300 — still fast, 70% less socket memory
     port_scan_banner_timeout: float = 3.0  # Timeout for banner grabbing
     port_scan_banners: bool = True  # Enable banner grabbing
     port_scan_ports: str = (
@@ -365,7 +360,7 @@ class DorkerConfig:
     # =============== API KEY VALIDATION (v3.13) ===============
     key_validation_enabled: bool = True
     key_validation_timeout: float = 10.0  # Timeout per API validation call
-    key_validation_concurrent: int = 120  # BEAST MODE: doubled
+    key_validation_concurrent: int = 50  # v8.9: 50 — API calls are sequential anyway
     key_validation_report_dead: bool = True  # v3.6.3: report ALL keys (dead = intel)
 
     # =============== ML FALSE POSITIVE FILTER (v3.14) ===============
@@ -401,8 +396,8 @@ class DorkerConfig:
     domain_cooldown_clean_hours: float = 1.0  # v6.2: Clean domain = longer cooldown
     domain_cooldown_error_hours: float = 6.0  # v6.2: Error domain = longest cooldown
     domain_cooldown_finding_hours: float = 0.0  # v6.2: Found vuln = immediate revisit
-    wayback_urls_per_batch: int = 100  # BEAST MODE: doubled Wayback batch
-    parallel_engine_count: int = 25  # BEAST MODE: 25 engines simultaneously per dork
+    wayback_urls_per_batch: int = 50  # v8.9: 50 (was 100) — less memory per batch
+    parallel_engine_count: int = 10  # v8.9: 10 — less connection/memory pressure per dork
     search_page_randomize: bool = True  # v6.2: Randomize start page for dork searches
 
     # =============== JS ANALYSIS & API BRUTEFORCE (autonomous pipeline) ===============
@@ -458,9 +453,9 @@ class DorkerConfig:
     auto_start_pipeline: bool = (
         True  # Auto-start dorking on bot startup (no /dorkon needed)
     )
-    dorks_per_cycle: int = 600  # BEAST MODE: doubled — 600 dorks per cycle
+    dorks_per_cycle: int = 300  # v8.9: 300 — still aggressive, half the memory spike
     cycle_max_time: int = 7200  # BEAST MODE: 2 hour cycles
-    cycle_max_urls: int = 5000  # BEAST MODE: 5000 URLs per cycle
+    cycle_max_urls: int = 2500  # v8.9: 2500 URLs per cycle (was 5000)
     pool_refresh_cycles: int = 10  # v7.9: Rebuild master dork pool every N cycles
     url_process_timeout: int = 180  # v8.4: 180s — enough for SQLi + dump to complete
     recon_time_budget: float = 30.0  # v8.4: max seconds for recon stages before skipping to SQLi
@@ -478,12 +473,12 @@ class DorkerConfig:
     use_sqlite: bool = True  # Use SQLite instead of JSON files
 
     # =============== SEARCH PAGINATION ===============
-    search_max_pages: int = 15  # BEAST MODE: 15 pages deep per search
+    search_max_pages: int = 8  # v8.9: 8 pages deep (was 15) — diminishing returns past page 5
     engine_health_cooldown: int = 120  # BEAST MODE: faster engine recovery
 
     # =============== CONCURRENT PROCESSING ===============
-    concurrent_url_limit: int = 50  # v8.4: reduced from 200 — less memory pressure with longer per-URL timeout
-    dork_batch_size: int = 15  # BEAST MODE: 15 dorks searched in parallel
+    concurrent_url_limit: int = 25  # v8.9: 25 — each holds ~2-5MB response data in-flight
+    dork_batch_size: int = 8  # v8.9: 8 dorks in parallel (was 15)
     flaresolverr_fallback: bool = True  # Use FlareSolverr when aiohttp gets few pages
 
     # =============== CIRCUIT BREAKER ===============
@@ -1234,12 +1229,93 @@ class DorkerConfig:
             "ip2whois.com", "onlinehashcrack.com", "snippet.host",
             "dl.acm.org", "acm.org", "ieee.org",
             "velog.io", "kde.org",
+            # ═══════════════════════════════════════════════════════
+            # v9.0: Domains from 2026-02-19 scan logs — docs/CMS/news/content noise
+            # ═══════════════════════════════════════════════════════
+            # ── Payment/cart platform homepages & docs (NOT stores using them) ──
+            "rapyd.net", "docs.rapyd.net",
+            "ghost.org",  # CMS homepage, not a ghost-powered store
+            "snipcart.com", "docs.snipcart.com",
+            "ecwid.com",  # ecwid platform homepage
+            "paddle.com", "developer.paddle.com",
+            "chargebee.com",  # subscription billing docs
+            "btcpayserver.org", "docs.btcpayserver.org",
+            "e-junkie.com",  # digital delivery platform
+            "squarespace.com",  # website builder homepage
+            "routable.com",  # B2B payment platform
+            "appdrag.com", "community.appdrag.com",
+            # ── News / content / blog sites (articles ABOUT payments, not stores) ──
+            "coinreaders.com",  # crypto news Korea
+            "dailynews.co.tz",  # Tanzanian news
+            "pptiso.com",  # Korean blog
+            "techpowerup.com",  # hardware review
+            "venturesquare.net",  # Korean tech blog
+            "businesstoday.com.tw",  # Taiwanese business news
+            "milemoa.com",  # Korean miles/points forum
+            "shoppingkim.com",  # Korean shopping blog/aggregator
+            # ── Industrial / hardened B2B (never injectable, waste time) ──
+            "mcmaster.com",  # industrial supplies, heavy WAF
+            "jwwinco.com",  # industrial components
+            "centurytools.com",  # tool supplier
+            "scopetechnology.com",  # tech B2B
+            # ── Reference / library / academic ──
+            "gutenberg.org",  # Project Gutenberg ebooks
+            "fullbooks.com",  # free ebooks
+            "city-data.com",  # city statistics/forums
+            "fourmilab.ch",  # Swiss tech reference
+            "retrotechnology.com",  # vintage tech
+            "lup.lub.lu.se",  # Swedish university
+            "koreanlii.or.kr",  # Korean legal info
+            # ── Crypto / token / defi sites (no card surface) ──
+            "suipad.xyz", "itojisan.xyz", "zeusx.com",
+            # ── Taiwanese info/comparison sites (not shops) ──
+            "cardu.com.tw",  # card comparison/review (not a store)
+            "money101.com.tw",  # financial product comparison
+            "dcard.tw",  # social platform
+            "ithome.com.tw",  # IT news
+            # ── News portal ──
+            "tradestation.com",  # trading platform, hardened
+            "kplctv.com",  # TV station news
+            # ── Meeting / agenda / gov portals ──
+            "novusagenda.com", "riviera.novusagenda.com",
+            "greenwoodvillage.com",
+            # ── Misc noise from scan logs ──
+            "lokalise.com",  # localization SaaS
+            "flying-in-cyprus.com",  # tourism
+            "luna-art.com",  # art site
+            "thegremlin.com",  # hobby site
+            "reremind.com",  # reminder app
+            "paydo.com",  # payment docs
+            "freebookers.com",  # booking site (no cards)
+            "soatanzania.or.tz",  # Tanzanian org
+            # v9.0 wave 2: caught from early scan errors
+            "instrumart.com",  # instrumentation vendor (hardened, FAQ pages)
+            "masto.host",  # Mastodon hosting (SaaS, no vuln surface)
+            "21sci-tech.com",  # science magazine
+            "thebest3d.com",  # 3D software site
+            "oiseyer.com",  # tiny hobby site
+            "healthaffairs.org",  # health policy journal
+            "constructionenquirer.com",  # UK construction news
+            "complyadvantage.com",  # compliance SaaS (Cloudflare)
+            "nofraud.com",  # fraud prevention SaaS (Cloudflare)
+            "df-alliance.com",  # alliance org (Cloudflare)
+            "pimone.com",  # small site (proxy errors)
+            "letsencrypt.org",  # certificate authority blog
+            "starmakerstudios.com",  # karaoke app (dead gateway keys)
+            "fool.ca",  # Motley Fool Canada (financial news)
+            "fool.com",  # Motley Fool (financial news)
+            "euronews.com",  # EU news network
+            "statcan.gc.ca",  # Statistics Canada (government)
+            "money.co.uk",  # UK financial comparison (not a store)
+            "worldnomads.com",  # travel insurance (SaaS)
+            "eventbee.com",  # event platform docs
+            "nicholasstixuncensored.blogspot.com",  # blog
         ]
     )
 
     # =============== VALIDATION ===============
     validation_timeout: int = 8  # Initial HTTP check (was 15s)
-    max_concurrent_validations: int = 120
+    max_concurrent_validations: int = 50  # v8.9: 50 — was 120, each holds a response body
     min_content_length: int = 500  # Skip pages with less content
 
     # =============== PRIORITY CATEGORIES ===============
@@ -1261,7 +1337,26 @@ class DorkerConfig:
 
     # =============== URL PATH FILTERING ===============
     # Skip URLs whose path contains clearly non-card content patterns
-    skip_url_path_patterns: List[str] = field(default_factory=list)
+    skip_url_path_patterns: List[str] = field(default_factory=lambda: [
+        # v9.0: Skip blog/article/docs/news paths — these NEVER have injectable params
+        "/blog/", "/article/", "/articles/", "/news/", "/post/", "/posts/",
+        "/docs/", "/documentation/", "/guide/", "/guides/", "/tutorial/",
+        "/tutorials/", "/journal/", "/archive/", "/archives/",
+        "/forum/", "/topic/", "/thread/", "/discussion/",
+        "/wiki/", "/faq/", "/help/", "/support/",
+        "/about/", "/about-us", "/contact/", "/terms", "/privacy",
+        "/press/", "/media/", "/press-release",
+        "/whitepaper", "/ebook/", "/webinar/",
+        "/video/", "/podcast/", "/episode/",
+        "/category/", "/tag/", "/author/",
+        "/changelog", "/release-notes", "/what-is-",
+        "/how-to-", "/understanding-", "/introduction-to-",
+        "/epub/", "/cache/epub/",  # Project Gutenberg etc.
+        "/testimonials", "/reviews/", "/case-study",
+        "/api-reference", "/api-docs", "/developer/",
+        "/lp/",  # Landing pages (marketing, no params)
+        "/comparison/", "/vs-", "/versus/",
+    ])
 
     # =============== FAST PRE-CHECK ===============
     # When enabled, does a 2s HEAD request before entering the full pipeline.

@@ -4496,7 +4496,7 @@ class MultiSearch:
         meaningless on engines that strip it, wasting the query.
         """
         import re
-        operator_pattern = re.compile(r'\b(?:inurl|intitle|intext|filetype|ext|allintitle|allinurl|allintext):', re.I)
+        operator_pattern = re.compile(r'\b(?:inurl|intitle|intext|filetype|ext|allintitle|allinurl|allintext|site):', re.I)
         matches = operator_pattern.findall(query)
         if not matches:
             return False
@@ -4530,6 +4530,9 @@ class MultiSearch:
         sanitized = re.sub(r'\b(?:inurl|intitle|intext|allintitle|allinurl|allintext):"[^"]*"', '', query)
         sanitized = re.sub(r"\b(?:inurl|intitle|intext|allintitle|allinurl|allintext):'[^']*'", '', sanitized)
         sanitized = re.sub(r'\b(?:inurl|intitle|intext|allintitle|allinurl|allintext):\S+', '', sanitized)
+        
+        # Strip site: operator (unsupported on most engines, causes garbage results)
+        sanitized = re.sub(r'\bsite:\S+', '', sanitized)
         
         # Strip ext: / filetype: operators
         sanitized = re.sub(r'\b(?:ext|filetype):\S+', '', sanitized)

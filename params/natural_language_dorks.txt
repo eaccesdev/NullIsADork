@@ -1,0 +1,165 @@
+# ══════════════════════════════════════════════════════════════════════════════
+# MadyDorker v9.4 — NATURAL LANGUAGE DORKS (ZERO OPERATORS)
+#
+# STRATEGY: These dorks contain NO search operators (no inurl:/intext:/site:)
+# so they work on ALL 120+ search engines without sanitization.
+#
+# They target:
+#   1. Small/mid e-commerce stores with vulnerable cart software
+#   2. Pages exposing payment gateway keys in source
+#   3. Admin panels and configuration pages
+#   4. Checkout pages with injectable parameters
+#
+# Every dork is a natural search phrase a human might type.
+# ══════════════════════════════════════════════════════════════════════════════
+
+# ══════════════════════════════════════════════════════════════
+# §1  VULNERABLE CMS STOREFRONTS
+# ══════════════════════════════════════════════════════════════
+"powered by osCommerce" "add to cart" "price"
+"powered by osCommerce" "product_info.php" "products_id"
+"powered by Zen Cart" "shopping cart" "checkout"
+"powered by CubeCart" "add to cart" "checkout"
+"powered by X-Cart" "add to cart" "price"
+"powered by CS-Cart" "add to cart" "checkout"
+"powered by AbanteCart" "add to cart"
+"powered by TomatoCart" "add to cart"
+"powered by OpenCart" "add to cart" product_id
+"powered by PrestaShop" "add to cart" id_product
+"powered by VirtueMart" "add to cart" virtuemart_product_id
+"powered by nopCommerce" "add to cart" productid
+"powered by Magento" "add to cart" catalog product
+"powered by WooCommerce" "add to cart" product_id
+"powered by Loaded Commerce" "add to cart"
+
+# ══════════════════════════════════════════════════════════════
+# §2  PRODUCT PAGE URL PATTERNS IN CONTENT
+# ══════════════════════════════════════════════════════════════
+"product.php?id=" "add to cart" "price"
+"product.php?id=" "buy now" "$"
+"products.php?id=" "shopping cart" "checkout"
+"item.php?id=" "add to cart" "price"
+"shop.php?id=" "add to cart" "$"
+"catalog.php?id=" "add to cart" "price"
+"detail.php?id=" "buy now" "checkout"
+"store.php?id=" "add to cart" "price"
+"goods.php?id=" "buy" "price" "$"
+"view_product.php?id=" "add to cart"
+"product_detail.php?id=" "add to cart"
+"buy.php?id=" "cart" "checkout"
+"order.php?id=" "total" "$"
+"checkout.php" "payment" "billing address"
+"cart.php" "quantity" "total" "checkout"
+
+# ══════════════════════════════════════════════════════════════
+# §3  PAYMENT GATEWAY KEY EXPOSURE
+# ══════════════════════════════════════════════════════════════
+"pk_live_" "checkout" "payment" -github -stripe.com
+"pk_live_51" "pay now" -github -stackoverflow
+"pk_live_" "donate now" -github -stripe.com
+"pk_live_" "woocommerce" "checkout" -github
+"sk_live_" "stripe" -github -stackoverflow -docs
+"Stripe.js" "pk_live_" "checkout" -github
+"stripe.confirmCardPayment" "pk_live_" -github
+"publishable_key" "pk_live_" -github -docs
+"STRIPE_PUBLISHABLE_KEY" "pk_live_" -github
+"sandbox" "false" "paypal" "client_id" -github -docs
+"braintree" "tokenization_key" -github -docs
+"braintree" "client_token" "production" -github
+"square" "application_id" "production" -github -docs
+"authorize.net" "apiLoginId" "transactionKey" -github -docs
+"razorpay" "key_id" "rzp_live_" -github -docs
+"mollie" "live_" "api_key" -github -docs
+"paystack" "pk_live_" -github -docs
+
+# ══════════════════════════════════════════════════════════════
+# §4  CHECKOUT / PAYMENT FORM PAGES
+# ══════════════════════════════════════════════════════════════
+"credit card number" "expiry date" "cvv" "place order"
+"card number" "expiration" "security code" "pay now"
+"billing address" "shipping address" "credit card" "checkout"
+"enter your card details" "pay" "total"
+"payment method" "visa" "mastercard" "checkout"
+"payment information" "card number" "expiry" "submit"
+"secure checkout" "card details" "billing"
+"complete your purchase" "credit card" "checkout"
+"order summary" "payment" "card number" "billing"
+"payment form" "card number" "cvc" "submit"
+
+# ══════════════════════════════════════════════════════════════
+# §5  ADMIN PANELS / CONFIG EXPOSURE
+# ══════════════════════════════════════════════════════════════
+"admin login" "osCommerce" "username" "password"
+"admin login" "OpenCart" "username" "password"
+"admin" "dashboard" "orders" "products" "customers"
+"store admin" "configuration" "payment modules"
+"phpmyadmin" "login" "username" "password"
+"adminer.php" "login" "server" "database"
+
+# ══════════════════════════════════════════════════════════════
+# §6  DATABASE ERROR PAGES (DIOS / ERROR-BASED)
+# ══════════════════════════════════════════════════════════════
+"mysql_fetch_array" "Warning" "product" "id"
+"mysql_num_rows" "Warning" "shop" "product"
+"You have an error in your SQL syntax" "product" "id"
+"Unclosed quotation mark" "product" "checkout"
+"ODBC SQL Server Driver" "shop" "product"
+"PostgreSQL ERROR" "product" "catalog"
+"ORA-01756" "product" "price"
+"SQL syntax" "near" "product.php"
+"mysql_query" "Warning" "store" "cart"
+"PDOException" "SQLSTATE" "product"
+
+# ══════════════════════════════════════════════════════════════
+# §7  REGIONAL / NICHE STORES (LOW SECURITY)
+# ══════════════════════════════════════════════════════════════
+"add to cart" "price" "PHP" "checkout" "product.php?id="
+"add to cart" "price" "INR" "checkout" "product"
+"add to cart" "price" "BRL" "comprar" "produto"
+"add to cart" "price" "MXN" "comprar" "producto"
+"agregar al carrito" "precio" "producto" "comprar"
+"adicionar ao carrinho" "preço" "produto" "comprar"
+"add to cart" "price" "ZAR" "checkout"
+"add to cart" "price" "NGN" "checkout"
+"add to cart" "price" "KES" "checkout"
+"add to cart" "price" "GHS" "checkout"
+"add to cart" "price" "TRY" "sepete ekle"
+"sepete ekle" "fiyat" "ürün" "sipariş"
+"add to cart" "price" "AED" "checkout"
+"add to cart" "price" "SAR" "checkout"
+"ajouter au panier" "prix" "produit" "paiement"
+"in den warenkorb" "preis" "produkt" "kasse"
+
+# ══════════════════════════════════════════════════════════════
+# §8  SPECIFIC INJECTABLE ENDPOINTS
+# ══════════════════════════════════════════════════════════════
+"product_info.php?products_id=" "shopping cart"
+"category.php?id=" "products" "add to cart"
+"product_list.php?cid=" "price" "buy"
+"viewitem.php?id=" "price" "cart"
+"productpage.php?id=" "add to cart"
+"show_product.php?id=" "price" "buy"
+"product-detail" "?id=" "add to cart" "price"
+"item-detail" "?id=" "add to cart"
+"shop" "product" "?pid=" "add to cart"
+"store" "product" "?item_id=" "add to cart"
+
+# ══════════════════════════════════════════════════════════════
+# §9  EXPOSED CONFIG / ENV FILES
+# ══════════════════════════════════════════════════════════════
+"DB_PASSWORD" "DB_HOST" "APP_KEY" ".env"
+"STRIPE_SECRET" "STRIPE_KEY" ".env"
+"AWS_ACCESS_KEY_ID" "AWS_SECRET_ACCESS_KEY" ".env"
+"MAIL_PASSWORD" "DB_PASSWORD" "laravel"
+"wp-config.php" "DB_NAME" "DB_PASSWORD" "table_prefix"
+"config.php" "db_password" "db_host" "db_name"
+"database.yml" "password" "production" "adapter"
+
+# ══════════════════════════════════════════════════════════════
+# §10  WHOLESALE / B2B STORES (LESS WAF, MORE DATA)
+# ══════════════════════════════════════════════════════════════
+"wholesale" "add to cart" "price" "minimum order" product.php
+"bulk order" "add to cart" "quantity" "price" "checkout"
+"wholesale login" "register" "price list" "products"
+"distributor portal" "login" "order" "products"
+"trade account" "login" "wholesale" "products"

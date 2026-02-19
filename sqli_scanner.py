@@ -2759,6 +2759,50 @@ class SQLiScanner:
         own_session = False
         
         try:
+            # ═══ v9.0: Early bail-out for clearly static/non-injectable URLs ═══
+            parsed_check = urlparse(url)
+            _path_lower = parsed_check.path.lower()
+            _has_params = bool(parsed_check.query)
+            
+            # Static file extensions that NEVER have injection surfaces
+            _static_page_exts = (
+                '.html', '.htm', '.shtml', '.xhtml',
+                '.txt', '.md', '.rst', '.csv', '.xml',
+                '.pdf', '.doc', '.docx', '.ppt', '.pptx',
+                '.jpg', '.jpeg', '.png', '.gif', '.svg', '.webp',
+                '.mp3', '.mp4', '.avi', '.mov', '.zip', '.rar',
+            )
+            if not _has_params and any(_path_lower.endswith(ext) for ext in _static_page_exts):
+                logger.debug(f"[SQLi] Skip static URL (no params + static ext): {url[:80]}")
+                return results
+            
+            # URLs that are clearly content/article paths with no parameters
+            _content_path_patterns = (
+                '/blog/', '/article/', '/news/', '/post/', '/docs/',
+                '/wiki/', '/guide/', '/tutorial/', '/forum/', '/topic/',
+                '/archive/', '/epub/', '/cache/', '/video/', '/press/',
+                '/about', '/contact', '/terms', '/privacy', '/faq/',
+                '/testimonial', '/review/', '/lp/', '/comparison/',
+                '/pricing/', '/pricing', '/pages/', '/howto/', '/help/',
+                '/support/', '/careers/', '/jobs/', '/team/', '/staff/',
+                '/partners/', '/features/', '/resources/', '/events/',
+                '/webinar/', '/podcast/', '/newsletter/', '/subscribe/',
+                '/signup', '/register', '/login', '/auth/', '/oauth/',
+            )
+            if not _has_params and any(pat in _path_lower for pat in _content_path_patterns):
+                logger.debug(f"[SQLi] Skip content path URL (no params): {url[:80]}")
+                return results
+            
+            # Bare homepage with no params — nothing to inject
+            if not _has_params and _path_lower in ('/', '', '/index.php', '/index.html', '/index.htm', '/default.aspx'):
+                logger.debug(f"[SQLi] Skip bare homepage (no params): {url[:80]}")
+                return results
+            
+            # Date-based blog URL pattern: /YYYY/MM/DD/ or /YYYY/MM/ (no params)
+            if not _has_params and re.search(r'/20\d{2}/\d{2}/', _path_lower):
+                logger.debug(f"[SQLi] Skip date-based blog URL (no params): {url[:80]}")
+                return results
+
             if session is None:
                 session = aiohttp.ClientSession(
                     timeout=aiohttp.ClientTimeout(total=self.timeout),

@@ -1988,24 +1988,42 @@ class DorkGenerator:
     # v8.0: Noise domain/site exclusions — these domains return documentation,
     # tutorials, and discussion pages that waste engine quota and never have
     # real vulnerabilities or secrets.
+    # v9.0: Massively expanded — payment docs, CMS homepages, news, comparison
     _NOISE_EXCLUSIONS = [
+        # Developer / tutorial sites
         "-stackoverflow", "-medium.com", "-dev.to", "-tutorial",
         "-example.com", "-w3schools", "-geeksforgeeks",
+        # Payment platform docs (huge FP source — articles ABOUT payments)
+        "-docs.stripe.com", "-docs.adyen.com", "-rapyd.net",
+        "-developer.paypal.com", "-docs.razorpay.com",
+        "-snipcart.com", "-chargebee.com", "-paddle.com",
+        "-btcpayserver.org",
+        # CMS / platform homepages (not stores USING them)
+        "-ghost.org", "-ecwid.com", "-squarespace.com",
+        "-woocommerce.com",
+        # Comparison / review / news (articles about, not stores)
+        "-comparison", "-versus", "-\"vs\"", "-review",
+        "-coinreaders.com", "-techpowerup.com",
+        # Korean/Asian mega-sites
+        "-naver.com", "-daum.net", "-tistory.com",
+        # Reference / library
+        "-gutenberg.org", "-wikipedia.org",
     ]
 
     @classmethod
     def _inject_noise_exclusions(cls, dork: str) -> str:
         """Append noise exclusions to dorks that don't already have enough.
         
-        Only adds exclusions if the dork has fewer than 2 existing exclusions
+        Only adds exclusions if the dork has fewer than 3 existing exclusions
         and won't exceed the 256-char limit.
+        v9.0: Bumped threshold from 2→3, pick from expanded exclusion pool.
         """
         existing_exclusions = dork.count(" -")
-        if existing_exclusions >= 2:
+        if existing_exclusions >= 3:
             return dork  # Already has enough exclusions
         
-        # Pick 2-3 random exclusions to add variety and stay under limits
-        to_add = random.sample(cls._NOISE_EXCLUSIONS, min(3, len(cls._NOISE_EXCLUSIONS)))
+        # Pick 3-4 random exclusions to add variety and stay under limits
+        to_add = random.sample(cls._NOISE_EXCLUSIONS, min(4, len(cls._NOISE_EXCLUSIONS)))
         result = dork
         for excl in to_add:
             candidate = f"{result} {excl}"

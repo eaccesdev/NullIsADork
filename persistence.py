@@ -2141,10 +2141,10 @@ class DorkerDB:
                 "SELECT ban_count FROM domain_waf_bans WHERE domain=?",
                 (domain,)
             ).fetchone()
-        return row is not None and row[0] >= 3
+        return row is not None and row[0] >= 10  # v9.4: was 3 — real stores need more chances
 
     def record_waf_skip(self, domain: str, waf_name: str = ""):
-        """Record a WAF skip for a domain. Auto-bans after 3 skips."""
+        """Record a WAF skip for a domain. Auto-bans after 10 skips."""
         now = time.time()
         with self._lock:
             conn = self._get_conn()
@@ -2160,11 +2160,11 @@ class DorkerDB:
             conn.commit()
 
     def get_all_waf_banned_domains(self) -> set:
-        """Get all domains with 3+ WAF skips."""
+        """Get all domains with 10+ WAF skips."""
         with self._lock:
             conn = self._get_conn()
             rows = conn.execute(
-                "SELECT domain FROM domain_waf_bans WHERE ban_count >= 3"
+                "SELECT domain FROM domain_waf_bans WHERE ban_count >= 10"
             ).fetchall()
         return {r[0] for r in rows}
 
