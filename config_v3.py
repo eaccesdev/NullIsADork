@@ -64,96 +64,110 @@ class DorkerConfig:
     results_per_dork: int = 100  # BEAST MODE: grab more results per dork
     engines: List[str] = field(
         default_factory=lambda: [
-            # v8.2: Maximum throughput — all working engines enabled
-            # inurl: stripped automatically by MultiSearch._sanitize_query_for_engine()
+            # v9.5b: Pruned 32 broken engines, expanded SearXNG to 7 parallel groups
+            # DEAD/removed: dogpile, qwant, qwant_lite, ask, swisscows, exalead (always 0)
+            # BROKEN/removed: rightdao(503), stract(JS), freespoke(403), ahrefs_ws(auth),
+            #   gab(DNS), searx_be(DNS), goo123(DC), yahoo_tw2(500), ninetail(DNS),
+            #   phind(403), yaani(DNS), yep_news(403), naver_academic(JS), naver_shop(JS),
+            #   daum_shop(JS), naver_cafe(JS), baidu_zhidao(JS), sogou_wx(JS), araby(JS),
+            #   lablab(DNS), yahoo_kr(500), zure(DNS), infotiger(timeout), boardreader(JS),
+            #   excite_us(dead), lycos(JS), infospace(403), zaba(DNS),
+            #   alltheinternet(redirect), entireweb(403), mojeek_fr(403), mojeek_de(403)
             #
-            # ── TIER 0: Meta-search / premium ──
-            "searxng",          # Meta-search — 10 results with inurl: via resi proxy
-            "dogpile",          # Meta-search — 10 results with inurl: via resi proxy
+            # ── TIER 0: SearXNG parallel groups (7 groups × 4 instances each = 28 instances) ──
+            "searxng",          # Group 0: nixnet, inetol, projectsegfau.lt, tiekoetter
+            "searxng_2",        # Group 1: ononoki, etsi.me, priv.au, sapti.me
+            "searxng_3",        # Group 2: paulgo, mdosch, namejeff, hbubli
+            "searxng_4",        # Group 3: catgirl, mble.dk, opnxng, baresearch
+            "searxng_5",        # Group 4: ox2.fr, perennialte.ch, tuxcloud, mha.fi
+            "searxng_6",        # Group 5: indst.eu, rhscz.eu, ankha.ac, rowie.at
+            "searxng_7",        # Group 6: dresden, lynnesbian, mastodontech, disroot
             #
-            # ── TIER 1: Independent indexes (max diversity) ──
-            "naver",            # South Korea #1 — own index
-            "presearch",        # Decentralized — independent index
-            "yandex_tr",        # Yandex Turkey — works when main yandex blocked
-            "daum",             # South Korea — Kakao-powered
-            "nate",             # South Korea — Nate.com
-            "rambler",          # Russia — independent
+            # ── TIER 1: PROVEN PRODUCERS (consistently returning results) ──
+            "naver",            # South Korea #1 — OUR BEST ENGINE (96-128/batch)
+            "daum",             # South Korea — Kakao-powered (24/batch)
+            "nate",             # South Korea — Nate.com (24/batch)
+            "presearch",        # Decentralized — independent (8/batch)
+            "rambler",          # Russia — independent (8/batch)
+            "naver_cafe",       # South Korea — community/forums (72-174/batch! TOP PRODUCER)
+            #
+            # ── TIER 2: Independent indexes (worth trying, may rate-limit) ──
+            "yandex_tr",        # Yandex Turkey
             "sogou",            # China — independent index
-            "baidu",            # China — largest Chinese search engine
-            "aol",              # Bing-powered but different rate limits
-            "mojeek",           # v8.2: UK independent index — own crawler
-            "yep",              # v8.2: Ahrefs-backed independent index
-            "marginalia",       # v8.2: Indie search, finds obscure pages
-            "wiby",             # v8.2: Indie search, classic web
-            "alexandria",       # v8.2: Dutch independent index
-            "brave",            # v8.2: Brave Search — own index
-            "ecosia",           # v8.2: Bing-powered, different rate limits
-            "duckduckgo",       # v8.2: DDG HTML lite mode
-            "startpage",        # v8.2: Google proxy (privacy)
-            "qwant",            # v8.2: French, own index
-            "qwant_lite",       # v8.2: Qwant lite variant
-            "ask",              # v8.2: Ask.com
-            "swisscows",        # v8.2: Swiss privacy search, Bing-backed
-            "metager",          # v8.2: German meta-search
-            "gibiru",           # v8.2: Uncensored private search
-            "exalead",          # v8.2: Dassault Systèmes search
-            "you",              # v8.2: You.com web search (no API key)
+            "baidu",            # China — largest Chinese engine
+            "aol",              # Bing-powered, different rate limits
+            "mojeek",           # UK independent index — own crawler
+            "yep",              # Ahrefs-backed independent index
+            "marginalia",       # Indie search, finds obscure pages
+            "wiby",             # Indie search, classic web
+            "alexandria",       # Dutch independent index
+            "brave",            # Brave Search — own index (rate-limited but valuable)
+            "ecosia",           # Bing-powered, different rate limits
+            "duckduckgo",       # DDG HTML lite mode (rate-limited but keep trying)
+            "startpage",        # Google proxy (rate-limited but valuable)
+            "metager",          # German meta-search (rate-limited)
+            "gibiru",           # Uncensored private search
+            "you",              # You.com web search
             #
-            # ── TIER 2: Regional independent (own indexes) ──
-            "seznam",           # v8.2: Czech Republic #1 — own crawler
-            "coccoc",           # v8.2: Vietnam #1 — own crawler
-            "yandex_ru",        # v8.2: Yandex Russia
-            "yandex_kz",        # v8.2: Yandex Kazakhstan
-            "yandex_by",        # v8.2: Yandex Belarus
-            "yandex_ua",        # v8.2: Yandex Ukraine
-            "mailru",           # v8.2: Mail.ru — Russia
-            "haosou",           # v8.2: 360 Search — China
-            "shenma",           # v8.2: Shenma — Alibaba mobile search
-            "petal",            # v8.2: Huawei Petal Search
-            "zum",              # v8.2: ZUM — South Korea
-            "goo_jp",           # v8.2: goo.ne.jp — Japan (NTT)
-            "yahoo_jp",         # v8.2: Yahoo Japan — separate index
+            # ── TIER 3: v9.5 NEW — Verified working engines ──
+            "yacy",             # v9.5: P2P decentralized (Germany) — VERIFIED
+            "muvico",           # v9.5: Vietnam — VNExpress search — VERIFIED
+            "zapmeta",          # v9.5: Netherlands EU meta-search — VERIFIED
+            "izito",            # v9.5: Denmark meta-search — VERIFIED
             #
-            # ── TIER 3: Country-specific portals ──
-            "sapo",             # v8.2: Portugal portal search
-            "virgilio",         # v8.2: Italy portal search
-            "onet",             # v8.2: Poland #1 portal
-            "interia",          # v8.2: Poland portal
-            "centrum",          # v8.2: Czech portal
-            "walla",            # v8.2: Israel portal
-            "kvasir",           # v8.2: Norway portal
-            "rediff",           # v8.2: India portal
-            "sanook",           # v8.2: Thailand portal
-            "cari",             # v8.2: Malaysia portal
-            "uol",              # v8.2: Brazil portal
-            "ananzi",           # v8.2: South Africa portal
-            "parsijoo",         # v8.2: Iran search
-            "fireball",         # v8.2: Germany search
-            "leit",             # v8.2: Iceland search
-            "search_ch",        # v8.2: Switzerland search
-            "meta_ua",          # v8.2: Ukraine meta-search
-            "najdi",            # v8.2: Slovenia search
+            # ── TIER 4: Existing regional independent (own indexes) ──
+            "seznam",           # Czech Republic #1 — own crawler
+            "coccoc",           # Vietnam #1 — own crawler
+            "yandex_ru",        # Yandex Russia
+            "yandex_kz",        # Yandex Kazakhstan
+            "yandex_by",        # Yandex Belarus
+            "yandex_ua",        # Yandex Ukraine
+            "mailru",           # Mail.ru — Russia
+            "haosou",           # 360 Search — China
+            "shenma",           # Shenma — Alibaba mobile search
+            "petal",            # Huawei Petal Search
+            "zum",              # ZUM — South Korea
+            "goo_jp",           # goo.ne.jp — Japan (NTT)
+            "yahoo_jp",         # Yahoo Japan — separate index
             #
-            # ── TIER 4: Bing main + regional (54 countries) ──
+            # ── TIER 5: Existing country-specific portals ──
+            "sapo",             # Portugal portal search
+            "virgilio",         # Italy portal search
+            "onet",             # Poland #1 portal
+            "interia",          # Poland portal
+            "centrum",          # Czech portal
+            "walla",            # Israel portal
+            "kvasir",           # Norway portal
+            "rediff",           # India portal
+            "sanook",           # Thailand portal
+            "cari",             # Malaysia portal
+            "uol",              # Brazil portal
+            "ananzi",           # South Africa portal
+            "parsijoo",         # Iran search
+            "fireball",         # Germany search
+            "leit",             # Iceland search
+            "search_ch",        # Switzerland search
+            "meta_ua",          # Ukraine meta-search
+            "najdi",            # Slovenia search
+            #
+            # ── TIER 6: Bing main + regional (54 countries) ──
             "bing",
             "bing_br", "bing_in", "bing_id", "bing_ph", "bing_za",
             "bing_ro", "bing_ua", "bing_eg", "bing_co", "bing_pl",
             "bing_cz", "bing_hu", "bing_ru", "bing_tw", "bing_il",
             "bing_au", "bing_at", "bing_be", "bing_dk", "bing_fr",
             "bing_it", "bing_nl", "bing_nz", "bing_pt", "bing_se",
-            # v8.2: new Bing regions
             "bing_ar", "bing_ca", "bing_cl", "bing_de", "bing_es",
             "bing_fi", "bing_gb", "bing_hk", "bing_jp", "bing_kr",
             "bing_mx", "bing_my", "bing_ng", "bing_no", "bing_pe",
             "bing_sa", "bing_sg", "bing_th", "bing_tr", "bing_vn",
             "bing_ae", "bing_ke", "bing_pk", "bing_bd",
             #
-            # ── TIER 5: Yahoo regional ──
+            # ── TIER 7: Yahoo regional ──
             "yahoo",
             "yahoo_br", "yahoo_in", "yahoo_id", "yahoo_ph", "yahoo_fr",
             "yahoo_es", "yahoo_hk", "yahoo_tw", "yahoo_ca", "yahoo_au",
             "yahoo_mx", "yahoo_my", "yahoo_nz", "yahoo_sg", "yahoo_vn",
-            # v8.2: new Yahoo regions
             "yahoo_uk", "yahoo_de", "yahoo_it", "yahoo_ar", "yahoo_th",
         ]
     )
