@@ -238,14 +238,14 @@ class MadyWebApp:
         limit = min(int(request.query.get("limit", "50")), 500)
         offset = int(request.query.get("offset", "0"))
         
-        with self.pipeline.db._connect() as conn:
-            rows = conn.execute(
-                "SELECT id, url, card_number, expiry, cvv, cardholder, source, "
-                "datetime(found_at, 'unixepoch') as found_at "
-                "FROM card_data ORDER BY found_at DESC LIMIT ? OFFSET ?",
-                (limit, offset)
-            ).fetchall()
-            total = conn.execute("SELECT COUNT(*) FROM card_data").fetchone()[0]
+        conn = self.pipeline.db._get_conn()
+        rows = conn.execute(
+            "SELECT id, url, card_number, expiry, cvv, cardholder, source, "
+            "datetime(found_at, 'unixepoch') as found_at "
+            "FROM card_data ORDER BY found_at DESC LIMIT ? OFFSET ?",
+            (limit, offset)
+        ).fetchall()
+        total = conn.execute("SELECT COUNT(*) FROM card_data").fetchone()[0]
 
         return web.json_response({
             "cards": [dict(r) for r in rows],
@@ -259,14 +259,14 @@ class MadyWebApp:
         limit = min(int(request.query.get("limit", "50")), 500)
         offset = int(request.query.get("offset", "0"))
         
-        with self.pipeline.db._connect() as conn:
-            rows = conn.execute(
-                "SELECT id, url, secret_type, value, category, "
-                "datetime(found_at, 'unixepoch') as found_at "
-                "FROM found_secrets ORDER BY found_at DESC LIMIT ? OFFSET ?",
-                (limit, offset)
-            ).fetchall()
-            total = conn.execute("SELECT COUNT(*) FROM found_secrets").fetchone()[0]
+        conn = self.pipeline.db._get_conn()
+        rows = conn.execute(
+            "SELECT id, url, secret_type, value, category, "
+            "datetime(found_at, 'unixepoch') as found_at "
+            "FROM found_secrets ORDER BY found_at DESC LIMIT ? OFFSET ?",
+            (limit, offset)
+        ).fetchall()
+        total = conn.execute("SELECT COUNT(*) FROM found_secrets").fetchone()[0]
 
         return web.json_response({
             "secrets": [dict(r) for r in rows],
@@ -280,14 +280,14 @@ class MadyWebApp:
         limit = min(int(request.query.get("limit", "50")), 500)
         offset = int(request.query.get("offset", "0"))
         
-        with self.pipeline.db._connect() as conn:
-            rows = conn.execute(
-                "SELECT id, url, key_type, key_value, source, confidence, "
-                "datetime(found_at, 'unixepoch') as found_at "
-                "FROM gateway_keys ORDER BY found_at DESC LIMIT ? OFFSET ?",
-                (limit, offset)
-            ).fetchall()
-            total = conn.execute("SELECT COUNT(*) FROM gateway_keys").fetchone()[0]
+        conn = self.pipeline.db._get_conn()
+        rows = conn.execute(
+            "SELECT id, url, key_type, key_value, source, confidence, "
+            "datetime(found_at, 'unixepoch') as found_at "
+            "FROM gateway_keys ORDER BY found_at DESC LIMIT ? OFFSET ?",
+            (limit, offset)
+        ).fetchall()
+        total = conn.execute("SELECT COUNT(*) FROM gateway_keys").fetchone()[0]
 
         return web.json_response({
             "keys": [dict(r) for r in rows],
@@ -315,15 +315,15 @@ class MadyWebApp:
         limit = min(int(request.query.get("limit", "50")), 500)
         offset = int(request.query.get("offset", "0"))
         
-        with self.pipeline.db._connect() as conn:
-            rows = conn.execute(
-                "SELECT id, url, parameter, injection_type, dbms, technique, "
-                "confidence, payload_used, "
-                "datetime(found_at, 'unixepoch') as found_at "
-                "FROM vulnerable_urls ORDER BY found_at DESC LIMIT ? OFFSET ?",
-                (limit, offset)
-            ).fetchall()
-            total = conn.execute("SELECT COUNT(*) FROM vulnerable_urls").fetchone()[0]
+        conn = self.pipeline.db._get_conn()
+        rows = conn.execute(
+            "SELECT id, url, parameter, injection_type, dbms, technique, "
+            "confidence, payload_used, "
+            "datetime(found_at, 'unixepoch') as found_at "
+            "FROM vulnerable_urls ORDER BY found_at DESC LIMIT ? OFFSET ?",
+            (limit, offset)
+        ).fetchall()
+        total = conn.execute("SELECT COUNT(*) FROM vulnerable_urls").fetchone()[0]
 
         return web.json_response({
             "vulns": [dict(r) for r in rows],
@@ -339,12 +339,12 @@ class MadyWebApp:
         allowed_sorts = {"hits", "uses", "vulns_found", "cards_found", "secrets_found"}
         if sort not in allowed_sorts:
             sort = "vulns_found"
-        with self.pipeline.db._connect() as conn:
-            rows = conn.execute(
-                f"SELECT dork, hits, uses, vulns_found, cards_found, secrets_found, last_used "
-                f"FROM dork_scores ORDER BY {sort} DESC LIMIT ?",
-                (limit,)
-            ).fetchall()
+        conn = self.pipeline.db._get_conn()
+        rows = conn.execute(
+            f"SELECT dork, hits, uses, vulns_found, cards_found, secrets_found, last_used "
+            f"FROM dork_scores ORDER BY {sort} DESC LIMIT ?",
+            (limit,)
+        ).fetchall()
 
         return web.json_response({
             "dorks": [dict(r) for r in rows],
@@ -352,11 +352,11 @@ class MadyWebApp:
 
     async def _api_engines(self, request: web.Request):
         """Search engine health status."""
-        with self.pipeline.db._connect() as conn:
-            rows = conn.execute(
-                "SELECT engine, successes, failures, consecutive_failures, "
-                "cooldown_until, last_used FROM engine_health ORDER BY successes DESC"
-            ).fetchall()
+        conn = self.pipeline.db._get_conn()
+        rows = conn.execute(
+            "SELECT engine, successes, failures, consecutive_failures, "
+            "cooldown_until, last_used FROM engine_health ORDER BY successes DESC"
+        ).fetchall()
 
         return web.json_response({
             "engines": [dict(r) for r in rows],
