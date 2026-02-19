@@ -80,10 +80,10 @@ body {
 }
 
 @keyframes leafFlutter {
-  0%, 100% { margin-left: 0; transform: rotateY(0deg) rotateX(0deg); }
-  25%  { margin-left: 8px; transform: rotateY(25deg) rotateX(8deg); }
-  50%  { margin-left: -5px; transform: rotateY(-15deg) rotateX(-5deg); }
-  75%  { margin-left: 6px; transform: rotateY(20deg) rotateX(6deg); }
+  0%, 100% { margin-left: 0; }
+  25%  { margin-left: 10px; }
+  50%  { margin-left: -6px; }
+  75%  { margin-left: 7px; }
 }
 
 /* ═══════════════════ HEADER ═══════════════════ */
@@ -1011,14 +1011,14 @@ body.dark-mode .data-filter-btn {
 .page {
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
-.page.swipe-left { animation: swipeLeft 0.25s ease forwards; }
-.page.swipe-right { animation: swipeRight 0.25s ease forwards; }
+.page.swipe-left { animation: swipeLeft 0.35s ease-out forwards; }
+.page.swipe-right { animation: swipeRight 0.35s ease-out forwards; }
 @keyframes swipeLeft {
-  0% { opacity: 0; transform: translateX(30px); }
+  0% { opacity: 0.3; transform: translateX(40px); }
   100% { opacity: 1; transform: translateX(0); }
 }
 @keyframes swipeRight {
-  0% { opacity: 0; transform: translateX(-30px); }
+  0% { opacity: 0.3; transform: translateX(-40px); }
   100% { opacity: 1; transform: translateX(0); }
 }
 
@@ -1070,53 +1070,6 @@ body.dark-mode .data-filter-btn {
 
   <!-- ══════════ DASHBOARD ══════════ -->
   <div class="page active" id="page-dashboard">
-    <div class="stats-grid">
-      <div class="stat-card" onclick="switchTab('cards')">
-        <div class="stat-icon">💳</div>
-        <div class="stat-value" id="statCards">0</div>
-        <div class="stat-label">Cards</div>
-        <div class="stat-hint">tap to view →</div>
-      </div>
-      <div class="stat-card" onclick="switchTab('secrets')">
-        <div class="stat-icon">🔑</div>
-        <div class="stat-value" id="statSecrets">0</div>
-        <div class="stat-label">Secrets</div>
-        <div class="stat-hint">tap to view →</div>
-      </div>
-      <div class="stat-card" onclick="switchTab('keys')">
-        <div class="stat-icon">🗝️</div>
-        <div class="stat-value" id="statKeys">0</div>
-        <div class="stat-label">Gateway Keys</div>
-        <div class="stat-hint">tap to view →</div>
-      </div>
-      <div class="stat-card" onclick="switchTab('vulns')">
-        <div class="stat-icon">💉</div>
-        <div class="stat-value" id="statSQLi">0</div>
-        <div class="stat-label">SQLi Vulns</div>
-        <div class="stat-hint">tap to view →</div>
-      </div>
-      <div class="stat-card" onclick="switchTab('dorks')">
-        <div class="stat-icon">🎯</div>
-        <div class="stat-value" id="statDorks">0</div>
-        <div class="stat-label">Dorks Processed</div>
-        <div class="stat-hint">tap to view →</div>
-      </div>
-      <div class="stat-card" onclick="switchTab('engines')">
-        <div class="stat-icon">🔍</div>
-        <div class="stat-value" id="statURLs">0</div>
-        <div class="stat-label">URLs Scanned</div>
-        <div class="stat-hint">tap to view →</div>
-      </div>
-    </div>
-
-    <!-- Uptime Bar -->
-    <div class="uptime-bar" id="uptimeBar">
-      <span class="uptime-icon">⏱️</span>
-      <span class="uptime-text" id="uptimeText">Idle</span>
-      <span class="uptime-sep">|</span>
-      <span class="uptime-detail" id="uptimeDetail">--</span>
-    </div>
-
     <!-- Manual Scanner Panel -->
     <div class="manual-scan-panel" id="manualScanPanel">
       <div class="ms-header">
@@ -1187,10 +1140,56 @@ body.dark-mode .data-filter-btn {
         </div>
         <div class="ms-progress-bar"><div class="ms-progress-fill" id="msProgressFill" style="width:0%"></div></div>
         <div class="ms-log-body" id="msLogBody"></div>
-        <!-- Results summary after completion -->
         <div class="ms-results" id="msResults"></div>
         <button class="ms-clear-btn" id="msClearBtn" style="display:none" onclick="clearManualScan()">🗑️ Clear & Scan Another</button>
       </div>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card" onclick="switchTab('cards')">
+        <div class="stat-icon">💳</div>
+        <div class="stat-value" id="statCards">0</div>
+        <div class="stat-label">Cards</div>
+        <div class="stat-hint">tap to view →</div>
+      </div>
+      <div class="stat-card" onclick="switchTab('secrets')">
+        <div class="stat-icon">🔑</div>
+        <div class="stat-value" id="statSecrets">0</div>
+        <div class="stat-label">Secrets</div>
+        <div class="stat-hint">tap to view →</div>
+      </div>
+      <div class="stat-card" onclick="switchTab('keys')">
+        <div class="stat-icon">🗝️</div>
+        <div class="stat-value" id="statKeys">0</div>
+        <div class="stat-label">Gateway Keys</div>
+        <div class="stat-hint">tap to view →</div>
+      </div>
+      <div class="stat-card" onclick="switchTab('vulns')">
+        <div class="stat-icon">💉</div>
+        <div class="stat-value" id="statSQLi">0</div>
+        <div class="stat-label">SQLi Vulns</div>
+        <div class="stat-hint">tap to view →</div>
+      </div>
+      <div class="stat-card" onclick="switchTab('dorks')">
+        <div class="stat-icon">🎯</div>
+        <div class="stat-value" id="statDorks">0</div>
+        <div class="stat-label">Dorks Processed</div>
+        <div class="stat-hint">tap to view →</div>
+      </div>
+      <div class="stat-card" onclick="switchTab('engines')">
+        <div class="stat-icon">🔍</div>
+        <div class="stat-value" id="statURLs">0</div>
+        <div class="stat-label">URLs Scanned</div>
+        <div class="stat-hint">tap to view →</div>
+      </div>
+    </div>
+
+    <!-- Uptime Bar -->
+    <div class="uptime-bar" id="uptimeBar">
+      <span class="uptime-icon">⏱️</span>
+      <span class="uptime-text" id="uptimeText">Idle</span>
+      <span class="uptime-sep">|</span>
+      <span class="uptime-detail" id="uptimeDetail">--</span>
     </div>
 
     <!-- Charts Row -->
@@ -3451,9 +3450,10 @@ function clearManualScan() {
   var tabOrder = ['dashboard','cards','secrets','keys','vulns','creds','payments','dorks','engines','scanner','keychecker','controls'];
   var startX = 0, startY = 0, startTime = 0;
   var THRESHOLD = 80;
-  var COOLDOWN = 400;
+  var COOLDOWN = 600;
   var lastSwipe = 0;
   var locked = false;
+  var handled = false;
 
   function getActiveTab() {
     var active = document.querySelector('.page.active');
@@ -3467,6 +3467,7 @@ function clearManualScan() {
     startY = e.touches[0].clientY;
     startTime = Date.now();
     locked = false;
+    handled = false;
   }, { passive: true });
 
   document.addEventListener('touchmove', function(e) {
@@ -3478,7 +3479,8 @@ function clearManualScan() {
   }, { passive: true });
 
   document.addEventListener('touchend', function(e) {
-    if (locked) return;
+    if (locked || handled) return;
+    handled = true;
     var now = Date.now();
     if (now - lastSwipe < COOLDOWN) return;
     var elapsed = now - startTime;
