@@ -946,3 +946,70 @@ class MLFilter:
             f"Secrets: {s['secret_passed']} passed / {s['secret_filtered']} filtered "
             f"({s['secret_checked']} total)"
         )
+    # ─────────────────────────────────────────────
+    #   v9.6: LLM SECOND-OPINION FOR AMBIGUOUS SCORES
+    # ─────────────────────────────────────────────
+
+    async def llm_second_opinion(
+        self,
+        result: FilterResult,
+        context: str = "",
+        *,
+        low_bound: float = 0.35,
+        high_bound: float = 0.65,
+    ) -> FilterResult:
+        """If the ML/rule score is in the ambiguous zone, ask the LLM.
+
+        Only called for scores between *low_bound* and *high_bound*.
+        Clear verdicts (outside the range) are returned unchanged.
+
+        Returns:
+            Updated FilterResult (may flip is_positive based on LLM).
+        """
+        if result.score < low_bound or result.score > high_bound:
+            return result  # Clear verdict — skip LLM
+
+        try:
+            import llm_client
+        except ImportError:
+            return result
+
+        if not await llm_client.is_available():
+            return result
+
+        _SYS = (
+            "You are a cybersecurity analysis engine. You classify scan findings "
+            "as TRUE_POSITIVE (real vulnerability/secret) or FALSE_POSITIVE "
+            "(benign, test data, documentation, noise)."
+        )
+
+        desc = f"type={result.finding_type}, url={result.url[:80]}"
+        if context:
+            desc += f", context={context[:200]}"
+        if result.features:
+            # Include up to 5 most informative features
+            top_feats = sorted(result.features.items(), key=lambda x: abs(x[1] - 0.5), reverse=True)[:5]
+            desc += ", features=" + str({k: round(v, 3) for k, v in top_feats})
+
+        verdict = await llm_client.classify(
+            f"Is this a true positive or false positive?\n{desc}",
+            ["TRUE_POSITIVE", "FALSE_POSITIVE"],
+            system=_SYS,
+        )
+
+        if verdict == "FALSE_POSITIVE" and result.is_positive:
+            result.is_positive = False
+            result.reason = f"{result.reason}+llm_fp"
+            logger.info(
+                f"[LLM] ML second opinion flipped → FP: {result.finding_type} "
+                f"{result.url[:60]} (score={result.score:.2f})"
+            )
+        elif verdict == "TRUE_POSITIVE" and not result.is_positive:
+            result.is_positive = True
+            result.reason = f"{result.reason}+llm_tp"
+            logger.info(
+                f"[LLM] ML second opinion flipped → TP: {result.finding_type} "
+                f"{result.url[:60]} (score={result.score:.2f})"
+            )
+
+        return result

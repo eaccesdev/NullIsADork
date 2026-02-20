@@ -267,6 +267,43 @@ class DumpParser:
         self._extract_from_rows(rows, report)
         return report
 
+    async def parse_file_async(self, filepath: str) -> "ParseReport":
+        """Async variant of parse_file — runs LLM column reclassification."""
+        report = self.parse_file(filepath)  # Do standard sync parse first
+
+        # Re-read rows for LLM reclassification, then re-extract
+        ext = os.path.splitext(filepath)[1].lower()
+        rows = []
+        if ext == '.csv':
+            rows = self._read_csv(filepath)
+        elif ext == '.json':
+            rows = self._read_json(filepath)
+        elif ext == '.sql':
+            rows = self._read_sql(filepath)
+        elif ext == '.xml':
+            rows = self._read_xml(filepath)
+        else:
+            rows = self._read_csv(filepath) or self._read_sql(filepath) or self._read_json(filepath) or []
+
+        if rows:
+            columns = list({col for row in rows for col in row.keys()})
+            sample_vals = {}
+            for row in rows[:10]:
+                for col, val in row.items():
+                    if col not in sample_vals:
+                        sample_vals[col] = []
+                    if val and str(val).lower() not in ("null", "none", "") and len(sample_vals[col]) < 3:
+                        sample_vals[col].append(str(val)[:50])
+
+            mapping = await self.llm_classify_columns(columns, sample_vals)
+            if mapping:
+                rows = self._apply_column_mapping(rows, mapping)
+                # Re-extract with enriched rows
+                report.total_rows = len(rows)
+                self._extract_from_rows(rows, report)
+
+        return report
+
     def parse_directory(self, dirpath: str) -> ParseReport:
         """
         Parse all dump files in a directory.
@@ -915,6 +952,127 @@ class DumpParser:
             }, f, indent=2)
 
         logger.info(f"[DumpParser] Saved outputs to {output_dir}")
+
+    # ═══════════════════════════════════════════════════════════════
+    #  v9.6: LLM-POWERED COLUMN NAME UNDERSTANDING
+    # ═══════════════════════════════════════════════════════════════
+
+    _KNOWN_COLUMNS = (
+        CARD_COLUMNS | CVV_COLUMNS | EXPIRY_COLUMNS | NAME_COLUMNS
+        | USERNAME_COLUMNS | EMAIL_COLUMNS | PASSWORD_COLUMNS
+    )
+
+    async def llm_classify_columns(
+        self, columns: list[str], sample_values: dict[str, list[str]] | None = None,
+    ) -> dict[str, str]:
+        """Use the LLM to classify ambiguous database column names.
+
+        Columns already in the known sets are skipped. Only unknown columns
+        are sent to the LLM with optional sample values for context.
+
+        Args:
+            columns:       List of column names from the table.
+            sample_values: Optional {col: [val1, val2, val3]} for context.
+
+        Returns:
+            Mapping of original column name → canonical category:
+            "card_number", "cvv", "expiry", "name", "username",
+            "email", "password", "hash", "phone", "ssn", "iban",
+            "address", "unknown".
+        """
+        try:
+            import llm_client
+        except ImportError:
+            return {}
+
+        unknown_cols = [c for c in columns if c.lower().strip() not in self._KNOWN_COLUMNS]
+        if not unknown_cols:
+            return {}
+
+        if not await llm_client.is_available():
+            return {}
+
+        _SYS = (
+            "You are a database schema analyst. Classify column names into "
+            "standard categories for a security data extraction pipeline."
+        )
+
+        lines = []
+        for col in unknown_cols[:30]:  # Cap at 30 columns
+            line = f"- {col}"
+            if sample_values and col in sample_values:
+                samples = [str(v)[:50] for v in sample_values[col][:3]]
+                line += f"  (samples: {', '.join(samples)})"
+            lines.append(line)
+
+        prompt = (
+            "Classify each database column into one of these categories:\n"
+            "card_number, cvv, expiry, name, username, email, password, hash, "
+            "phone, ssn, iban, address, unknown\n\n"
+            "Reply with ONLY the column name and category, one per line.\n"
+            "Example:\n- cc_num: card_number\n- passwd: password\n\n"
+            "Columns:\n" + "\n".join(lines)
+        )
+
+        raw = await llm_client.ask(prompt, system=_SYS, temperature=0.1, max_tokens=256)
+        if not raw:
+            return {}
+
+        mapping: dict[str, str] = {}
+        valid_categories = {
+            "card_number", "cvv", "expiry", "name", "username",
+            "email", "password", "hash", "phone", "ssn", "iban",
+            "address", "unknown",
+        }
+
+        for line in raw.strip().splitlines():
+            line = line.strip().lstrip("-•").strip()
+            if ":" in line:
+                parts = line.split(":", 1)
+                col_name = parts[0].strip()
+                category = parts[1].strip().lower().replace(" ", "_")
+                if category in valid_categories and category != "unknown":
+                    mapping[col_name] = category
+
+        if mapping:
+            logger.info(f"[LLM] Column classification: {len(mapping)} columns mapped")
+        return mapping
+
+    def _apply_column_mapping(
+        self, rows: list[dict], mapping: dict[str, str],
+    ) -> list[dict]:
+        """Apply LLM column mapping — add virtual column aliases to rows.
+
+        For each mapped column, if the canonical category maps to a known
+        column set (e.g. 'password' → PASSWORD_COLUMNS), add the value
+        under a standardised key so _extract_from_rows picks it up.
+        """
+        _CAT_TO_COL = {
+            "card_number": "card_number",
+            "cvv": "cvv",
+            "expiry": "expiry",
+            "name": "full_name",
+            "username": "username",
+            "email": "email",
+            "password": "password",
+            "hash": "password",  # Treat as password for hash identification
+            "phone": "phone",
+            "ssn": "ssn",
+            "iban": "iban",
+            "address": "address",
+        }
+
+        if not mapping:
+            return rows
+
+        for row in rows:
+            for orig_col, category in mapping.items():
+                if orig_col in row and category in _CAT_TO_COL:
+                    canonical = _CAT_TO_COL[category]
+                    if canonical not in row:
+                        row[canonical] = row[orig_col]
+
+        return rows
 
 
 # ──────────────────────────────────────────────────────────────

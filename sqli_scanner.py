@@ -918,6 +918,49 @@ class SQLiScanner:
                 logger.debug(f"WAF bypass test error ({technique_name}): {e}")
                 continue
         
+        # v9.6: LLM adaptive bypass — last resort when all static encoders fail
+        try:
+            if hasattr(self, 'waf_detector') and self.waf_detector:
+                llm_encoders = await self.waf_detector.generate_llm_bypass_encoders(waf_name, canary)
+            else:
+                from waf_detector import WAFDetector as _WD
+                _wd = _WD()
+                llm_encoders = await _wd.generate_llm_bypass_encoders(waf_name, canary)
+
+            for i, encoder in enumerate(llm_encoders):
+                try:
+                    bypassed_canary = encoder(canary)
+                    if bypassed_canary == canary:
+                        continue
+
+                    test_params = params.copy()
+                    test_params[param_name] = str(params[param_name]) + bypassed_canary
+
+                    async with self.semaphore:
+                        async with session.get(
+                            base, params=test_params,
+                            allow_redirects=True, ssl=False, proxy=self.proxy,
+                            timeout=aiohttp.ClientTimeout(total=10)
+                        ) as resp:
+                            body = await resp.text(errors="ignore")
+                            if resp.status not in (403, 406, 429, 503) and not any(
+                                sig in body.lower() for sig in [
+                                    "access denied", "blocked", "forbidden",
+                                    "waf", "firewall", "captcha", "challenge"
+                                ]
+                            ):
+                                technique_name = f"llm_adaptive_{i}"
+                                logger.info(
+                                    f"✅ LLM adaptive WAF bypass found for {domain} ({waf_name}): {technique_name}"
+                                )
+                                self._waf_bypass_cache[cache_key] = technique_name
+                                return technique_name
+                except Exception as _llm_e:
+                    logger.debug(f"LLM bypass test error ({i}): {_llm_e}")
+                    continue
+        except Exception as e:
+            logger.debug(f"[LLM] Adaptive WAF bypass generation skipped: {e}")
+
         # No bypass worked
         logger.warning(f"❌ No WAF bypass found for {domain} ({waf_name})")
         self._waf_bypass_cache[cache_key] = None
@@ -3037,6 +3080,13 @@ class SQLiScanner:
             if own_session and session:
                 await session.close()
         
+        # v9.6: LLM post-scan validation — filter ambiguous results
+        if results:
+            try:
+                results = await self._llm_validate_sqli_results(results)
+            except Exception as e:
+                logger.debug(f"[LLM] SQLi validation skipped: {e}")
+
         return results
 
     async def batch_scan(self, urls: List[str], waf_name: Optional[str] = None) -> List[SQLiResult]:
@@ -3664,3 +3714,91 @@ class SQLiScanner:
             logger.error(f"Multipart injection scan error for {url}: {e}")
 
         return results
+
+    # ══════════════════════════════════════════════════════════
+    #  v9.6: LLM POST-SCAN SQLI RESULT VALIDATION
+    # ══════════════════════════════════════════════════════════
+
+    async def _llm_validate_sqli_results(
+        self, results: List["SQLiResult"],
+    ) -> List["SQLiResult"]:
+        """Use the LLM to validate ambiguous SQLi findings.
+
+        High-confidence results (>=0.80) and strong injection types (error, union)
+        are kept as-is.  Only results with confidence < 0.80 AND weaker types
+        (boolean, time, orderby, etc.) are sent to the LLM for a second opinion.
+
+        The LLM receives the URL, parameter, injection type, payload, DBMS,
+        and the response evidence.  It classifies each as TRUE_POSITIVE or
+        FALSE_POSITIVE.  If FALSE_POSITIVE, the result is removed.
+
+        Fail-open: on any error, all original results are returned.
+        """
+        try:
+            import llm_client
+        except ImportError:
+            return results
+
+        if not await llm_client.is_available():
+            return results
+
+        # Split into confident and ambiguous
+        confident = []
+        ambiguous = []
+        _STRONG_TYPES = {"error", "union"}
+        for r in results:
+            if r.confidence >= 0.80 or r.injection_type in _STRONG_TYPES:
+                confident.append(r)
+            else:
+                ambiguous.append(r)
+
+        if not ambiguous:
+            return results
+
+        _SYS = (
+            "You are a SQL injection security analyst. Evaluate whether "
+            "each finding is a real SQL injection or a false positive. "
+            "Consider the injection type, payload, DBMS, and evidence."
+        )
+
+        lines = []
+        for i, r in enumerate(ambiguous[:10]):  # Cap at 10
+            lines.append(
+                f"[{i}] URL={r.url[:100]} param={r.parameter} "
+                f"type={r.injection_type} dbms={r.dbms} "
+                f"confidence={r.confidence:.2f} payload={r.payload_used[:80]}"
+            )
+            if r.error_message:
+                lines.append(f"    evidence: {r.error_message[:120]}")
+
+        prompt = (
+            "For each finding below, reply with ONLY its index and verdict.\n"
+            "Example:\n[0] TRUE_POSITIVE\n[1] FALSE_POSITIVE\n\n"
+            "Findings:\n" + "\n".join(lines)
+        )
+
+        raw = await llm_client.ask(prompt, system=_SYS, temperature=0.1, max_tokens=256)
+        if not raw:
+            return results
+
+        # Parse verdicts
+        import re as _re
+        keep_idx = set(range(len(ambiguous)))
+        for line in raw.strip().splitlines():
+            m = _re.match(r'\[(\d+)\]\s*(TRUE_POSITIVE|FALSE_POSITIVE)', line.strip())
+            if m:
+                idx = int(m.group(1))
+                verdict = m.group(2)
+                if verdict == "FALSE_POSITIVE" and idx < len(ambiguous):
+                    keep_idx.discard(idx)
+                    logger.info(
+                        f"[LLM] SQLi FP removed: {ambiguous[idx].url[:60]} "
+                        f"param={ambiguous[idx].parameter} type={ambiguous[idx].injection_type}"
+                    )
+
+        filtered_ambiguous = [ambiguous[i] for i in sorted(keep_idx)]
+        removed = len(ambiguous) - len(filtered_ambiguous)
+        if removed:
+            logger.info(f"[LLM] SQLi validation: removed {removed}/{len(ambiguous)} false positives")
+
+        return confident + filtered_ambiguous

@@ -225,6 +225,7 @@ from hint_engine import (
     get_sqli_hint,
     get_dump_hint,
     get_contextual_hints,
+    get_llm_attack_chain,
     CMS_HINTS,
     WAF_BYPASS_HINTS,
 )
@@ -463,7 +464,7 @@ except ImportError:
 
 # v7.0 AI-powered dork generation
 try:
-    from ai_dorker import AIDorkGenerator, AIDorkConfig, generate_ai_dorks, is_ai_dork_configured
+    from ai_dorker import AIDorkGenerator, AIDorkConfig, generate_ai_dorks, is_ai_dork_configured, llm_score_dork_batch
     HAS_AI_DORKER = True
 except ImportError:
     HAS_AI_DORKER = False
@@ -1918,6 +1919,82 @@ class MadyDorkerPipeline:
 
         return score
 
+    # ══════════════════════════════════════════════════════════
+    #  v9.6: LLM URL RE-SCORING
+    # ══════════════════════════════════════════════════════════
+
+    async def _llm_rescore_urls(self, urls: list) -> list:
+        """Re-rank URLs in the ambiguous mid-range using LLM scoring.
+
+        Takes an already-sorted URL list, picks URLs whose heuristic score
+        is in the ambiguous zone (30-70), asks the LLM to rate them 1-10
+        for SQL injection potential, and re-sorts based on combined score.
+
+        Returns re-sorted URL list.  Fail-open: returns original on error.
+        """
+        try:
+            import llm_client
+        except ImportError:
+            return urls
+
+        if len(urls) < 5 or not await llm_client.is_available():
+            return urls
+
+        # Find ambiguous URLs (heuristic score 30-70)
+        scored = [(u, self._score_url_priority(u)) for u in urls]
+        ambiguous = [(u, s) for u, s in scored if 30 <= s <= 70]
+
+        if not ambiguous or len(ambiguous) < 3:
+            return urls
+
+        # Sample up to 20 ambiguous URLs
+        sample = ambiguous[:20]
+
+        _SYS = (
+            "You are a penetration testing URL analyst. Rate URLs for SQL injection "
+            "potential. Consider parameter names, path structure, and file extensions."
+        )
+        lines = []
+        for i, (u, _) in enumerate(sample):
+            lines.append(f"[{i}] {u[:150]}")
+
+        prompt = (
+            "Rate each URL from 1 (unlikely injectable) to 10 (very likely injectable).\n"
+            "Reply with ONLY the index and rating, one per line.\n"
+            "Example:\n[0] 8\n[1] 3\n\n"
+            "URLs:\n" + "\n".join(lines)
+        )
+
+        raw = await llm_client.ask(prompt, system=_SYS, temperature=0.1, max_tokens=256)
+        if not raw:
+            return urls
+
+        # Parse LLM scores
+        import re as _re
+        llm_scores: dict[str, int] = {}
+        for line in raw.strip().splitlines():
+            m = _re.match(r'\[(\d+)\]\s*(\d+)', line.strip())
+            if m:
+                idx = int(m.group(1))
+                rating = min(10, max(1, int(m.group(2))))
+                if idx < len(sample):
+                    llm_scores[sample[idx][0]] = rating
+
+        if not llm_scores:
+            return urls
+
+        # Combine: heuristic score + (LLM rating * 5) for rescored URLs
+        combined = {}
+        for u, s in scored:
+            if u in llm_scores:
+                combined[u] = s + (llm_scores[u] * 5)
+            else:
+                combined[u] = s
+
+        urls_resorted = sorted(urls, key=lambda u: combined.get(u, 0), reverse=True)
+        logger.info(f"[LLM] Re-scored {len(llm_scores)}/{len(urls)} URLs")
+        return urls_resorted
+
     def set_telegram_context(self, bot, chat_id):
         """Store telegram bot and chat for progress messages."""
         self._bot = bot
@@ -2696,6 +2773,13 @@ class MadyDorkerPipeline:
                             if isinstance(scan_data, dict)
                             else scan_data
                         )
+
+                    # ═══ v9.6: LLM false-positive validation ═══
+                    if secrets:
+                        try:
+                            secrets = await self.secret_extractor.llm_validate_secrets(secrets)
+                        except Exception as _llm_err:
+                            logger.debug(f"[LLM] Secret validation skipped: {_llm_err}")
 
                     if secrets:
                             result["secrets"] = [
@@ -3963,6 +4047,11 @@ class MadyDorkerPipeline:
                             proxy.db_version = sqli_entry.get("db_version", "")
                             try:
                                 fr = self.ml_filter.filter_sqli(sqli_result=proxy)
+                                # v9.6: LLM second opinion for ambiguous scores
+                                try:
+                                    fr = await self.ml_filter.llm_second_opinion(fr)
+                                except Exception:
+                                    pass
                                 if fr.is_positive:
                                     sqli_entry["ml_confidence"] = fr.confidence
                                     filtered_sqli.append(sqli_entry)
@@ -4124,6 +4213,13 @@ class MadyDorkerPipeline:
                                 fr = self.ml_filter.filter_secret(
                                     secret_match=secret_match
                                 )
+                                # v9.6: LLM second opinion for ambiguous scores
+                                try:
+                                    fr = await self.ml_filter.llm_second_opinion(
+                                        fr, context=s.get("value", "")[:100],
+                                    )
+                                except Exception:
+                                    pass
                                 if fr.is_positive:
                                     s["ml_confidence"] = fr.confidence
                                     filtered_secrets.append(s)
@@ -5406,6 +5502,14 @@ class MadyDorkerPipeline:
                 if ai_new_dorks:
                     existing_set = set(dorks)
                     unique_ai = [d for d in ai_new_dorks if d not in existing_set]
+                    # v9.6: LLM batch scoring of AI-generated dorks
+                    try:
+                        unique_ai = await asyncio.wait_for(
+                            llm_score_dork_batch(unique_ai),
+                            timeout=60.0,
+                        )
+                    except Exception as _score_err:
+                        logger.debug(f"[DorkPool] LLM dork scoring skipped: {_score_err}")
                     dorks.extend(unique_ai)
                     _aseed = hash(frozenset(dorks)) & 0xFFFFFFFF
                     random.Random(_aseed).shuffle(dorks)
@@ -5874,6 +5978,12 @@ class MadyDorkerPipeline:
                 key=lambda u: self._score_url_priority(u), reverse=True
             )
 
+            # v9.6: LLM re-ranking of ambiguous URLs
+            try:
+                all_batch_urls = await self._llm_rescore_urls(all_batch_urls)
+            except Exception as _llm_err:
+                logger.debug(f"[LLM] URL rescore skipped: {_llm_err}")
+
             # v6.2: Wayback mining — supplement URLs with historical endpoints (expanded)
             _wb_limit = getattr(self.config, 'wayback_urls_per_batch', 50)
             if self.wayback_miner:
@@ -6330,10 +6440,10 @@ class MadyDorkerPipeline:
                 self._save_state()
             except Exception as e:
                 logger.debug(f"Save state error: {e}")
-            # v7.0 F.3: Generate HTML report
+            # v7.0 F.3: Generate HTML report (v9.6: with LLM narrative)
             try:
                 _ts = datetime.now().strftime('%Y%m%d_%H%M%S')
-                _html_path = self.reporter.generate_html_report(
+                _html_path = await self.reporter.generate_html_report_async(
                     f"exports/report_{_ts}.html"
                 )
                 logger.info(f"HTML scan report written: {_html_path}")
@@ -8722,6 +8832,13 @@ async def _do_scan(update: Update, url: str):
         # Save state
         p._save_state()
 
+    # ═══ v9.6: LLM false-positive validation on aggregated secrets ═══
+    if all_secrets:
+        try:
+            all_secrets = await p.secret_extractor.llm_validate_secrets(all_secrets)
+        except Exception as _llm_err:
+            logger.debug(f"[LLM] Secret validation skipped: {_llm_err}")
+
     # v9.1: Report gateway secrets ONLY after live API validation
     for secret in all_secrets:
         if secret.category == "gateway":
@@ -9092,6 +9209,43 @@ async def _do_scan(update: Update, url: str):
         text += "<b>🧠 Combined Intelligence:</b>\n"
         for ch in ctx_hints:
             text += f"{ch}\n\n"
+
+    # ═══ v9.6: LLM cross-finding attack chain ═══
+    try:
+        from urllib.parse import urlparse as _urlparse_hint
+        _hint_domain = _urlparse_hint(url).netloc or url
+        # Collect all finding types present for this domain
+        _finding_types = set()
+        if result.get("sqli"):
+            _finding_types.add("sqli")
+        if all_secrets:
+            _finding_types.add("secret")
+        if result.get("xss"):
+            _finding_types.add("xss")
+        if result.get("ssrf"):
+            _finding_types.add("ssrf")
+        if result.get("ssti"):
+            _finding_types.add("ssti")
+        if result.get("lfi"):
+            _finding_types.add("lfi")
+        if result.get("nosql"):
+            _finding_types.add("nosql")
+        if result.get("cors"):
+            _finding_types.add("cors")
+        if all_cookies:
+            _finding_types.add("session_cookies")
+        if len(_finding_types) >= 2:
+            _chain_html = await get_llm_attack_chain(
+                _hint_domain, list(_finding_types),
+            )
+            if _chain_html:
+                # Strip HTML tags for Telegram (it only supports basic HTML)
+                import re as _re_hint
+                _chain_text = _re_hint.sub(r'<br\s*/?>', '\n', _chain_html)
+                _chain_text = _re_hint.sub(r'</?div>', '', _chain_text)
+                text += f"\n{_chain_text}\n\n"
+    except Exception as _chain_err:
+        logger.debug(f"[LLM] Attack chain generation failed: {_chain_err}")
 
     text += "━━━━━━━━━━━━━━━━━━━━"
 

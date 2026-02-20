@@ -165,6 +165,7 @@ class HTMLReporter:
     def __init__(self, config: Optional[ReportConfig] = None):
         self.config = config or ReportConfig()
         self.findings: List[Finding] = []
+        self._llm_narrative: str = ""  # v9.6: LLM-generated exec summary narrative
         self.scan_metadata: Dict[str, Any] = {
             "start_time": datetime.now().isoformat(),
             "scanner_version": "7.0",
@@ -291,6 +292,76 @@ class HTMLReporter:
 
         logger.info(f"[HTMLReporter] Report saved: {output_path} ({len(self.findings)} findings)")
         return output_path
+
+    async def generate_async(self, output_path: str = "exports/report.html") -> str:
+        """Generate the HTML report with LLM-powered executive narrative.
+
+        Calls Ollama to produce a 3-paragraph executive summary, then writes
+        the report to disk.  Falls back to the standard metrics-only summary
+        if the LLM is unavailable.
+
+        Returns:
+            Path to the generated file.
+        """
+        await self._generate_llm_narrative()
+        return self.generate(output_path)
+
+    async def _generate_llm_narrative(self) -> None:
+        """Build a 3-paragraph executive summary via the LLM."""
+        try:
+            import llm_client
+        except ImportError:
+            return
+
+        if not self.findings:
+            return
+
+        if not await llm_client.is_available():
+            return
+
+        sev = self._severity_counts()
+        cats = self._category_counts()
+        domains = self._domain_groups()
+
+        # Build a compact JSON digest for the LLM (keeps prompt small)
+        top5 = []
+        for f in sorted(
+            self.findings,
+            key=lambda f: (-_SEV_ORDER.get(f.severity.lower(), 0), f.url),
+        )[:5]:
+            top5.append({"url": f.url[:80], "sev": f.severity, "cat": f.category, "title": f.title[:60]})
+
+        digest = {
+            "total_findings": len(self.findings),
+            "severity": dict(sev),
+            "categories": dict(cats),
+            "domains_scanned": len(domains),
+            "urls_scanned": self.scan_metadata.get("total_urls_scanned", 0),
+            "top_5_findings": top5,
+        }
+
+        import json as _json
+        _SYS = (
+            "You are a senior penetration tester writing the executive summary section of "
+            "a security assessment report. Write for a non-technical executive audience."
+        )
+        prompt = (
+            "Based on this scan data, write a concise 3-paragraph executive summary:\n"
+            "1) Overall risk posture and key statistics\n"
+            "2) Most critical findings and their potential business impact\n"
+            "3) Recommended immediate remediation priorities\n\n"
+            f"Scan data:\n```json\n{_json.dumps(digest, indent=2)}\n```\n\n"
+            "Write in professional third person. No markdown headers. "
+            "Each paragraph should be 2-3 sentences. Total under 200 words."
+        )
+
+        raw = await llm_client.ask(prompt, system=_SYS, temperature=0.4, max_tokens=512)
+        if raw:
+            # Sanitise HTML
+            import html as _html
+            self._llm_narrative = _html.escape(raw).replace("\n\n", "</p><p>").replace("\n", " ")
+            self._llm_narrative = f"<p>{self._llm_narrative}</p>"
+            logger.info("[LLM] Executive narrative generated for HTML report")
 
     def generate_pdf(self, output_path: str = "exports/report.pdf") -> Optional[str]:
         """Generate a PDF report using WeasyPrint (if available).
@@ -521,6 +592,7 @@ details>.detail-body{{padding:12px;border:1px solid {card_border};border-top:non
   <div class="card"><div class="num">{domain_count}</div><div class="lbl">Domains</div></div>
   <div class="card"><div class="num">{urls_scanned}</div><div class="lbl">URLs Scanned</div></div>
 </div>
+{('<div style="margin-top:16px;line-height:1.6;font-size:.95em">' + self._llm_narrative + '</div>') if self._llm_narrative else ''}
 """
 
     def _html_severity_breakdown(self, sev: Dict[str, int]) -> str:

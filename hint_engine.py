@@ -1022,3 +1022,69 @@ def get_contextual_hints(url: str, cookies: Dict = None, secrets: list = None,
             )
     
     return hints
+
+# ═══════════════════════════════════════════════════════════════
+#  v9.6: LLM-POWERED CROSS-FINDING ATTACK CHAINS
+# ═══════════════════════════════════════════════════════════════
+
+async def get_llm_attack_chain(
+    domain: str,
+    finding_types: list[str],
+    sample_findings: list[dict] | None = None,
+) -> str | None:
+    """Generate an LLM-powered combined attack-chain narrative.
+
+    Called when a domain has multiple vulnerability types, to describe
+    how they can be chained together for maximum impact.
+
+    Args:
+        domain:         Target domain.
+        finding_types:  List of finding categories (e.g. ["sqli", "xss", "secret"]).
+        sample_findings: Optional list of dicts with keys url, category, severity, title.
+
+    Returns:
+        HTML-formatted attack-chain narrative, or None if LLM unavailable.
+    """
+    if len(finding_types) < 2:
+        return None
+
+    try:
+        import llm_client
+    except ImportError:
+        return None
+
+    if not await llm_client.is_available():
+        return None
+
+    _SYS = (
+        "You are an expert penetration tester. Given a list of vulnerability types "
+        "found on a single domain, describe how they can be chained together into "
+        "a realistic attack scenario. Be specific and actionable."
+    )
+
+    findings_desc = ""
+    if sample_findings:
+        for f in sample_findings[:8]:
+            findings_desc += (
+                f"- {f.get('category','?')} [{f.get('severity','?')}] "
+                f"at {f.get('url','?')[:80]}: {f.get('title','')[:60]}\n"
+            )
+    else:
+        findings_desc = ", ".join(finding_types)
+
+    prompt = (
+        f"Domain: {domain}\n"
+        f"Vulnerability types found: {', '.join(finding_types)}\n\n"
+        f"Sample findings:\n{findings_desc}\n\n"
+        "Describe a realistic attack chain combining these vulnerabilities. "
+        "Format as numbered steps (max 5). Include which finding enables the next step. "
+        "Keep it under 150 words."
+    )
+
+    raw = await llm_client.ask(prompt, system=_SYS, temperature=0.4, max_tokens=384)
+    if not raw:
+        return None
+
+    import html as _html
+    safe = _html.escape(raw).replace("\n", "<br>")
+    return f"<div><b>🔗 AI Attack Chain — {_html.escape(domain)}</b><br>{safe}</div>"

@@ -1955,3 +1955,104 @@ class SecretExtractor:
                 lines.append("")
         
         return "\n".join(lines)
+    # ═══════════════════════════════════════════════════════════════
+    #   v9.6: LLM-POWERED FALSE-POSITIVE CLASSIFICATION
+    # ═══════════════════════════════════════════════════════════════
+
+    async def llm_validate_secrets(
+        self, secrets: List[ExtractedSecret], *, confidence_threshold: float = 0.90,
+    ) -> List[ExtractedSecret]:
+        """Post-filter secrets through the LLM for false-positive classification.
+
+        Only queries the LLM for ambiguous findings (confidence < threshold).
+        High-confidence findings pass through untouched.
+
+        Returns:
+            Filtered list with FPs removed.
+        """
+        try:
+            import llm_client
+        except ImportError:
+            return secrets  # LLM not available — pass through
+
+        if not secrets:
+            return secrets
+
+        # Separate high-confidence (skip LLM) from ambiguous (needs LLM)
+        passed: List[ExtractedSecret] = []
+        candidates: List[ExtractedSecret] = []
+        for s in secrets:
+            if s.confidence >= confidence_threshold:
+                passed.append(s)
+            else:
+                candidates.append(s)
+
+        if not candidates:
+            return passed
+
+        # Check LLM availability once
+        if not await llm_client.is_available():
+            logger.debug("[LLM] Ollama unavailable — skipping secret validation")
+            return secrets
+
+        _SYS = (
+            "You are a cybersecurity analyst classifying extracted strings from web pages. "
+            "Determine if each string is a REAL secret (API key, token, password, credential) "
+            "or a FALSE POSITIVE (CSS class, HTML id, code identifier, placeholder, example value, "
+            "documentation sample, template variable, build hash, version string)."
+        )
+
+        # Batch up to 10 at a time for efficiency
+        BATCH_SIZE = 10
+        for i in range(0, len(candidates), BATCH_SIZE):
+            batch = candidates[i : i + BATCH_SIZE]
+            lines = []
+            for idx, s in enumerate(batch, 1):
+                # Truncate context to save tokens
+                ctx = (s.context or "")[:200].replace("\n", " ")
+                lines.append(
+                    f"{idx}. type={s.type} value={s.value[:80]} context=\"{ctx}\""
+                )
+
+            prompt = (
+                "Classify each item as REAL or FALSE_POSITIVE. "
+                "Reply with ONLY the number and verdict, one per line. Example:\n"
+                "1. REAL\n2. FALSE_POSITIVE\n\n"
+                + "\n".join(lines)
+            )
+
+            raw = await llm_client.ask(prompt, system=_SYS, temperature=0.1, max_tokens=128)
+            if not raw:
+                # LLM failed — keep all candidates (fail-open)
+                passed.extend(batch)
+                continue
+
+            # Parse verdicts
+            verdicts: dict[int, str] = {}
+            for line in raw.strip().splitlines():
+                line = line.strip().lstrip("-•").strip()
+                if not line:
+                    continue
+                parts = line.split(".", 1)
+                if len(parts) == 2:
+                    try:
+                        num = int(parts[0].strip())
+                        verdict = parts[1].strip().upper()
+                        verdicts[num] = verdict
+                    except ValueError:
+                        continue
+
+            for idx, s in enumerate(batch, 1):
+                v = verdicts.get(idx, "REAL")  # Default: keep (fail-open)
+                if "FALSE" in v or "FP" in v:
+                    logger.info(
+                        f"[LLM-FP] Filtered {s.type}: {s.value[:40]}… from {s.url[:60]}"
+                    )
+                else:
+                    passed.append(s)
+
+        logger.info(
+            f"[LLM] Secret validation: {len(secrets)} in → {len(passed)} kept "
+            f"({len(secrets) - len(passed)} filtered)"
+        )
+        return passed

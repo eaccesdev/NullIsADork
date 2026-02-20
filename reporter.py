@@ -1890,6 +1890,29 @@ class TelegramReporter:
         except ImportError:
             pass  # Fall through to inline generator
 
+        return self._generate_html_inline(output_path)
+
+    async def generate_html_report_async(self, output_path: str = "exports/report.html") -> str:
+        """v9.6: Async version with LLM-powered executive narrative."""
+        try:
+            from html_reporter import HTMLReporter, ReportConfig
+            reporter = HTMLReporter(config=ReportConfig(
+                title="MadyDorker Scan Report",
+                subtitle=f"Scan session — {self.stats.start_time[:19]}",
+            ))
+            reporter.add_findings_from_dicts(self._findings_log)
+            reporter.set_metadata(
+                total_urls_scanned=self.stats.urls_scanned,
+                total_dorks_processed=self.stats.dorks_processed,
+                start_time=self.stats.start_time,
+            )
+            return await reporter.generate_async(output_path)
+        except ImportError:
+            pass
+        return self._generate_html_inline(output_path)
+
+    def _generate_html_inline(self, output_path: str) -> str:
+        """Inline HTML report generator (fallback when html_reporter unavailable)."""
         import os
         os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
 

@@ -694,6 +694,97 @@ def is_ai_dork_configured(provider: str = "ollama") -> bool:
     return config.is_configured
 
 
+# ═══════════════════════════════════════════════════════════════
+#  v9.6: LLM DORK BATCH PRE-SCORING
+# ═══════════════════════════════════════════════════════════════
+
+async def llm_score_dork_batch(dorks: List[str], top_n: int = 50) -> List[str]:
+    """Re-rank dorks using the LLM for quality assessment.
+
+    Sends the top and bottom *top_n* dorks (by heuristic score) to the LLM
+    and asks it to rank them by likely vulnerability discovery yield.
+
+    Only called once per generation cycle (~100 dorks → 1 LLM call).
+
+    Returns:
+        Re-ordered list of dorks (best first).
+    """
+    if len(dorks) <= 5:
+        return dorks
+
+    try:
+        import llm_client
+    except ImportError:
+        return dorks
+
+    if not await llm_client.is_available():
+        return dorks
+
+    # Sample: take top_n best + top_n worst (by heuristic) for LLM review
+    gen = AIDorkGenerator()
+    scored = [(d, gen._quality_score(d)) for d in dorks]
+    scored.sort(key=lambda x: x[1], reverse=True)
+
+    sample_size = min(top_n, len(scored))
+    top = scored[:sample_size]
+    bottom = scored[-sample_size:] if len(scored) > sample_size else []
+
+    # Build a compact list for the LLM
+    combined = top + [b for b in bottom if b not in top]
+    lines = [f"{i+1}. {d[:120]}" for i, (d, _) in enumerate(combined)]
+
+    _SYS = (
+        "You are a Google dorking expert. Score each dork by its likely effectiveness "
+        "for discovering vulnerable web pages with injectable parameters."
+    )
+    prompt = (
+        "Rate each dork's quality from 1 (poor) to 10 (excellent) for finding "
+        "SQL injection and exposed secrets. Reply with ONLY the number and score, one per line.\n"
+        "Example:\n1. 8\n2. 3\n\n" + "\n".join(lines)
+    )
+
+    raw = await llm_client.ask(prompt, system=_SYS, temperature=0.2, max_tokens=512)
+    if not raw:
+        return dorks
+
+    # Parse scores
+    llm_scores: dict[int, float] = {}
+    for line in raw.strip().splitlines():
+        line = line.strip().lstrip("-•").strip()
+        parts = line.split(".", 1)
+        if len(parts) == 2:
+            try:
+                idx = int(parts[0].strip())
+                # Extract number from the rest
+                score_part = parts[1].strip()
+                # Handle "8" or "8/10" or "score: 8"
+                nums = re.findall(r'(\d+(?:\.\d+)?)', score_part)
+                if nums:
+                    llm_scores[idx] = float(nums[0])
+            except (ValueError, IndexError):
+                continue
+
+    if not llm_scores:
+        return dorks
+
+    # Re-rank the combined sample using LLM scores, keep unseen dorks in original order
+    combined_reranked = []
+    for i, (d, heuristic) in enumerate(combined):
+        llm_sc = llm_scores.get(i + 1, heuristic * 10)  # fallback to heuristic
+        combined_reranked.append((d, llm_sc))
+
+    combined_reranked.sort(key=lambda x: x[1], reverse=True)
+    reranked_dorks = [d for d, _ in combined_reranked]
+
+    # Dorks not in the sample stay at their original relative position
+    sample_set = {d for d, _ in combined}
+    unseen = [d for d in dorks if d not in sample_set]
+    result = reranked_dorks + unseen
+
+    logger.info(f"[LLM] Dork batch scoring: ranked {len(combined)} dorks via LLM")
+    return result
+
+
 # ────────────────── CLI Runner ────────────────────────────
 
 

@@ -1,0 +1,230 @@
+"""
+MadyDorker v9.5c — Shared LLM Client
+
+Centralised async Ollama client used by all LLM-powered modules:
+  - Secret FP classification
+  - Executive summary generation
+  - ML filter second opinion
+  - Cross-finding attack chains
+  - Dork batch pre-scoring
+  - Dump column understanding
+  - SQLi post-scan validation
+  - URL param scoring
+  - Adaptive WAF bypass
+
+Reads OLLAMA_URL / OLLAMA_MODEL from env.  One global instance, one
+aiohttp session, retry with exponential backoff, token-budget cap.
+"""
+
+import asyncio
+import logging
+import os
+import time
+from typing import Optional
+
+import aiohttp
+
+logger = logging.getLogger("llm_client")
+
+# ═══════════════════════════════════════════════════════════════
+#   CONFIG
+# ═══════════════════════════════════════════════════════════════
+
+OLLAMA_URL: str = os.getenv("OLLAMA_URL", "http://localhost:11434")
+OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
+MAX_RETRIES: int = 2
+REQUEST_TIMEOUT: float = 90.0        # seconds — generous for 7B on CPU
+RATE_LIMIT_RPM: int = 30             # max requests/minute to avoid CPU contention
+DEFAULT_TEMPERATURE: float = 0.3     # low creativity for classification tasks
+DEFAULT_MAX_TOKENS: int = 512
+
+
+# ═══════════════════════════════════════════════════════════════
+#   RATE LIMITER
+# ═══════════════════════════════════════════════════════════════
+
+class _RateLimiter:
+    """Simple sliding-window rate limiter."""
+
+    def __init__(self, rpm: int):
+        self._interval = 60.0 / rpm
+        self._last = 0.0
+        self._lock = asyncio.Lock()
+
+    async def acquire(self):
+        async with self._lock:
+            now = time.monotonic()
+            wait = self._interval - (now - self._last)
+            if wait > 0:
+                await asyncio.sleep(wait)
+            self._last = time.monotonic()
+
+
+_limiter = _RateLimiter(RATE_LIMIT_RPM)
+
+
+# ═══════════════════════════════════════════════════════════════
+#   SESSION MANAGEMENT
+# ═══════════════════════════════════════════════════════════════
+
+_session: Optional[aiohttp.ClientSession] = None
+_session_lock = asyncio.Lock()
+
+
+async def _get_session() -> aiohttp.ClientSession:
+    global _session
+    if _session is None or _session.closed:
+        async with _session_lock:
+            if _session is None or _session.closed:
+                timeout = aiohttp.ClientTimeout(total=REQUEST_TIMEOUT)
+                _session = aiohttp.ClientSession(timeout=timeout)
+    return _session
+
+
+async def close():
+    """Shut down the shared session (call on app exit)."""
+    global _session
+    if _session and not _session.closed:
+        await _session.close()
+        _session = None
+
+
+# ═══════════════════════════════════════════════════════════════
+#   CORE CALL
+# ═══════════════════════════════════════════════════════════════
+
+async def ask(
+    prompt: str,
+    *,
+    system: str = "",
+    temperature: float = DEFAULT_TEMPERATURE,
+    max_tokens: int = DEFAULT_MAX_TOKENS,
+    timeout: float = REQUEST_TIMEOUT,
+    model: str = "",
+) -> str:
+    """Send a prompt to the local Ollama instance and return the text response.
+
+    Args:
+        prompt:      User / task prompt.
+        system:      Optional system-level instruction prefix.
+        temperature: Sampling temperature (lower = more deterministic).
+        max_tokens:  Max tokens to generate.
+        timeout:     Per-request timeout override.
+        model:       Model override (default: env OLLAMA_MODEL).
+
+    Returns:
+        Generated text, or empty string on failure.
+    """
+    await _limiter.acquire()
+
+    session = await _get_session()
+    url = f"{OLLAMA_URL.rstrip('/')}/api/generate"
+    full_prompt = f"{system}\n\n{prompt}" if system else prompt
+
+    payload = {
+        "model": model or OLLAMA_MODEL,
+        "prompt": full_prompt,
+        "stream": False,
+        "options": {
+            "temperature": temperature,
+            "num_predict": max_tokens,
+        },
+    }
+
+    for attempt in range(MAX_RETRIES + 1):
+        try:
+            req_timeout = aiohttp.ClientTimeout(total=timeout)
+            async with session.post(url, json=payload, timeout=req_timeout) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    text = data.get("response", "").strip()
+                    if text:
+                        logger.debug(
+                            f"LLM OK ({len(text)} chars, "
+                            f"{data.get('eval_count', '?')} tok, "
+                            f"{data.get('eval_duration', 0) / 1e9:.1f}s)"
+                        )
+                    return text
+                else:
+                    error = await resp.text()
+                    logger.warning(
+                        f"LLM API error (attempt {attempt + 1}/{MAX_RETRIES + 1}): "
+                        f"{resp.status} — {error[:200]}"
+                    )
+        except asyncio.TimeoutError:
+            logger.warning(f"LLM timeout (attempt {attempt + 1}/{MAX_RETRIES + 1})")
+        except aiohttp.ClientError as e:
+            logger.warning(f"LLM connection error (attempt {attempt + 1}/{MAX_RETRIES + 1}): {e}")
+
+        if attempt < MAX_RETRIES:
+            await asyncio.sleep(2 ** attempt)
+
+    logger.error("LLM call failed after all retries")
+    return ""
+
+
+# ═══════════════════════════════════════════════════════════════
+#   CONVENIENCE HELPERS
+# ═══════════════════════════════════════════════════════════════
+
+async def classify(
+    prompt: str,
+    options: list[str],
+    *,
+    system: str = "",
+    temperature: float = 0.1,
+) -> str:
+    """Ask the LLM to pick one of the given options.
+
+    Returns the matched option string, or empty string if no match.
+    """
+    options_str = " | ".join(options)
+    full_prompt = (
+        f"{prompt}\n\n"
+        f"Reply with ONLY one of: {options_str}\n"
+        f"No explanation."
+    )
+    raw = await ask(full_prompt, system=system, temperature=temperature, max_tokens=32)
+    raw_lower = raw.lower().strip().strip(".")
+
+    # Exact / substring match
+    for opt in options:
+        if opt.lower() in raw_lower:
+            return opt
+    return ""
+
+
+async def score(
+    prompt: str,
+    *,
+    system: str = "",
+    temperature: float = 0.2,
+) -> Optional[float]:
+    """Ask the LLM to return a numeric score 0.0–1.0.
+
+    Returns float or None on parse failure.
+    """
+    full_prompt = (
+        f"{prompt}\n\n"
+        f"Reply with ONLY a decimal number between 0.0 and 1.0.\n"
+        f"No explanation."
+    )
+    raw = await ask(full_prompt, system=system, temperature=temperature, max_tokens=16)
+    try:
+        val = float(raw.strip())
+        return max(0.0, min(1.0, val))
+    except (ValueError, TypeError):
+        return None
+
+
+async def is_available() -> bool:
+    """Quick health check — can we reach Ollama?"""
+    try:
+        session = await _get_session()
+        async with session.get(
+            f"{OLLAMA_URL.rstrip('/')}/api/tags",
+            timeout=aiohttp.ClientTimeout(total=5),
+        ) as resp:
+            return resp.status == 200
+    except Exception:
+        return False
