@@ -61,7 +61,7 @@ class EngineHealth:
     - Throttled status when result count drops below threshold
     """
 
-    def __init__(self, cooldown: float = 120, blocked_cooldown: float = 600):
+    def __init__(self, cooldown: float = 120, blocked_cooldown: float = 300):
         self.cooldown = cooldown
         self.blocked_cooldown = blocked_cooldown
         self._success: Dict[str, int] = defaultdict(int)
@@ -114,8 +114,8 @@ class EngineHealth:
         self._requests[engine] += 1
         self._consecutive_fail[engine] += 1
         self._block_count[engine] += 1
-        # Exponential backoff: 900s, 1800s, 3600s, 3600s, ...
-        backoff_multiplier = min(self._block_count[engine], 4)  # Cap at 4x
+        # Exponential backoff: 300s, 600s, 900s, 900s, ... (v10f: capped at 3× / 300s base)
+        backoff_multiplier = min(self._block_count[engine], 3)  # Cap at 3x
         effective_cooldown = self.blocked_cooldown * backoff_multiplier
         self._cooldown_until[engine] = time.time() + effective_cooldown
         self._status[engine] = EngineStatus.BLOCKED

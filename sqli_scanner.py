@@ -700,10 +700,20 @@ class SQLiScanner:
         return f"{base}?{query}" if query else base
 
     def _prioritize_params(self, params: Dict[str, List[str]]) -> List[str]:
-        """Sort parameters by injection likelihood — id/cat/pid first, utm/ref last."""
+        """Sort parameters by injection likelihood — id/cat/pid first, utm/ref last.
+        v10f: Skip params with score <= 1 (tracking/display junk)."""
+        # Params never worth injecting — pure tracking/display
+        _SKIP_PARAMS = frozenset({
+            'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
+            'fbclid', 'gclid', 'msclkid', 'ref', 'source',
+            'hl', 'lang', 'language', 'locale', 'theme', 'style', 'color',
+            'callback', 'jsonp', '_', 'timestamp', 'v', 'ver', 'version',
+        })
         scored = []
         for name in params:
             name_lower = name.lower()
+            if name_lower in _SKIP_PARAMS:
+                continue  # v10f: skip known-junk params entirely
             # Check exact match first
             score = self.PARAM_PRIORITY.get(name_lower, 4)
             # Pattern-based scoring

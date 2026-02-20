@@ -80,6 +80,20 @@ _TRACKING_PARAMS = frozenset({
     'ICID', 'icid', 'zanpid', 'kenshoo_clickid',
 })
 
+# v10f: Parameters that are never worth injecting into.
+# URLs where ALL params are in this set get skipped entirely.
+# NOT included: sort/order/limit/offset (injectable for ORDER BY SQLi)
+_USELESS_INJECTION_PARAMS = frozenset({
+    'hl', 'lang', 'language', 'locale', 'l10n', 'i18n',
+    'theme', 'template', 'style', 'color', 'size', 'font',
+    'display', 'view', 'mode', 'layout', 'columns', 'rows',
+    'width', 'height', 'zoom', 'scale', 'quality', 'dpi',
+    'format', 'output', 'callback', 'jsonp', 'jsonpcallback',
+    '_', 'timestamp', 't', 'v', 'ver', 'version', 'cache', 'nocache',
+    'tab', 'section', 'anchor', 'hash', 'fragment',
+    'print', 'pdf', 'embed', 'iframe', 'popup', 'modal', 'ajax',
+})
+
 
 def _endpoint_fingerprint(url: str) -> str:
     """v7.0 C.4: Structural endpoint fingerprint for cross-cycle dedup.
@@ -308,7 +322,7 @@ import gc
 class MemoryMonitor:
     """Monitor memory usage and trigger cleanup when thresholds are exceeded."""
     
-    def __init__(self, max_rss_mb: int = 1024, warn_pct: float = 0.80):
+    def __init__(self, max_rss_mb: int = 768, warn_pct: float = 0.80):
         self.max_rss_mb = max_rss_mb
         self.warn_pct = warn_pct
         self._warned = False
@@ -1032,7 +1046,7 @@ class MadyDorkerPipeline:
 
         # Memory monitor (v5.0)
         self.memory_monitor = MemoryMonitor(
-            max_rss_mb=getattr(self.config, 'max_memory_mb', 1024)
+            max_rss_mb=getattr(self.config, 'max_memory_mb', 768)
         )
 
         _all_scanners = [
@@ -1378,6 +1392,17 @@ class MadyDorkerPipeline:
             if 'myshopify.com' in domain or domain.endswith('.shopify.com') or domain == 'shopify.com' or domain == 'shopify.dev':
                 return True
 
+            # v10f: Other managed SaaS platforms — no SQLi possible
+            _saas_domains = (
+                '.squarespace.com', '.wixsite.com', '.wix.com',
+                '.webflow.io', '.netlify.app', '.vercel.app',
+                '.herokuapp.com', '.azurewebsites.net',
+                '.firebaseapp.com', '.web.app',
+                '.bigcartel.com', '.ecwid.com',
+            )
+            if any(domain.endswith(sd) for sd in _saas_domains):
+                return True
+
             # Google subdomains (support, cloud, developers, etc.)
             if domain.endswith('.google.com') and not domain.startswith('www.'):
                 return True
@@ -1435,6 +1460,10 @@ class MadyDorkerPipeline:
                 'cloudfront.net', 'akamaized.net', 'fastly.net',
                 'azureedge.net', 'googleusercontent.com', 'gstatic.com',
                 'cdnjs.cloudflare.com', 'unpkg.com', 'jsdelivr.net',
+                # v10f: Additional CDN / managed hosting never worth scanning
+                'storage.googleapis.com', 'blob.core.windows.net',
+                'digitaloceanspaces.com', 'r2.cloudflarestorage.com',
+                'imgix.net', 'twimg.com', 'fbcdn.net',
             )
             if any(domain.startswith(pat) or pat in domain for pat in _cdn_patterns):
                 return True
@@ -1455,6 +1484,10 @@ class MadyDorkerPipeline:
                 }
                 param_names = set(p.split('=')[0].lower() for p in parsed.query.split('&') if '=' in p)
                 if param_names and param_names.issubset(_tracking_only_params):
+                    return True
+                # v10f: Skip URLs where ALL params are useless for injection
+                # (e.g. ?hl=en&theme=dark — display/locale params, no DB interaction)
+                if param_names and param_names.issubset(_USELESS_INJECTION_PARAMS):
                     return True
 
             # Skip search engine redirect/tracking URLs (common patterns)
@@ -2649,6 +2682,9 @@ class MadyDorkerPipeline:
                                 "cookies": len(crawl_result.all_cookies),
                                 "b3_cookies": len(crawl_result.b3_cookies),
                             }
+                            # v10f: Proactive browser cleanup after crawl to prevent orphan Chrome processes
+                            if self.memory_monitor and self.memory_monitor.check() != "ok":
+                                self.memory_monitor._kill_orphan_browsers()
                     elif self.config.secret_extraction_enabled:
                         # --- Fallback: flat deep_extract_site ---
                         scan_data = await self.secret_extractor.deep_extract_site(
@@ -3329,7 +3365,8 @@ class MadyDorkerPipeline:
 
                     # Step 4: SQLi Testing (now with cookie/header/POST injection + WAF bypass)
                     # Also test param URLs discovered by the recursive crawler
-                    if self.config.sqli_enabled:
+                    # v10f: Skip paramless URLs — 89% of SQLi failures were on URLs with no query params
+                    if self.config.sqli_enabled and _has_query_params:
                         try:
                             # Set proxy for SQLi requests (avoids exposing server IP)
                             self.sqli_scanner.proxy = _url_proxy
@@ -3738,7 +3775,7 @@ class MadyDorkerPipeline:
                                                     except Exception as e:
                                                         logger.debug(f"storing blind dump results: {e}")
                         except Exception as e:
-                            self._track_error("sqli", f"SQLi scan failed: {e}", url)
+                            self._track_error("sqli", f"SQLi scan failed: {type(e).__name__}: {str(e)[:120]}", url)
 
                     # Step 6: SQLi on crawler-discovered param URLs (v3.9)
                     if (
@@ -4115,6 +4152,8 @@ class MadyDorkerPipeline:
                             return
                         if _is_static_ext:
                             return  # v7.2 P3: skip XSS on static assets
+                        if not _has_query_params:
+                            return  # v10f: XSS needs query params to inject into
                         try:
                             xss_results = await self.xss_scanner.scan(url, session, waf_name=waf_name)
                             if xss_results:
@@ -4154,6 +4193,8 @@ class MadyDorkerPipeline:
                             return
                         if _is_static_ext:
                             return  # v7.2 P3: skip SSTI on static assets
+                        if not _has_query_params:
+                            return  # v10f: SSTI needs query params to inject into
                         try:
                             ssti_results = await self.ssti_scanner.scan(url, session, waf_name=waf_name)
                             if ssti_results:
@@ -4766,13 +4807,22 @@ class MadyDorkerPipeline:
                             logger.debug(f"Checkout analysis error: {e}")
 
                     # Launch all 15 scanners in parallel (v7.0 perf optimization)
-                    await asyncio.gather(
-                        _scan_xss(), _scan_ssti(), _scan_nosql(), _scan_lfi(),
-                        _scan_ssrf(), _scan_cors(), _scan_redirect(), _scan_crlf(),
-                        _scan_xxe(), _scan_jwt(), _scan_graphql(), _scan_deser(),
-                        _scan_prototype(), _scan_smuggling(), _scan_checkout(),
-                        return_exceptions=True,
-                    )
+                    # v10f: Hard timeout on the gather block to prevent runaway scanners
+                    _gather_timeout = getattr(self.config, 'scanner_gather_timeout', 60.0)
+                    try:
+                        await asyncio.wait_for(
+                            asyncio.gather(
+                                _scan_xss(), _scan_ssti(), _scan_nosql(), _scan_lfi(),
+                                _scan_ssrf(), _scan_cors(), _scan_redirect(), _scan_crlf(),
+                                _scan_xxe(), _scan_jwt(), _scan_graphql(), _scan_deser(),
+                                _scan_prototype(), _scan_smuggling(), _scan_checkout(),
+                                return_exceptions=True,
+                            ),
+                            timeout=_gather_timeout,
+                        )
+                    except asyncio.TimeoutError:
+                        logger.warning(f"[Gather] Parallel scanners timed out after {_gather_timeout}s for {url[:60]}")
+                        self._track_error("timeout", f"Scanner gather timed out ({_gather_timeout}s)", url)
 
                     # ══════════════════════════════════════════════════════
                     # Step 26: Exploit Chaining (v7.0 F.1)
@@ -4914,12 +4964,12 @@ class MadyDorkerPipeline:
             # Do NOT count as a domain failure (would trigger circuit breaker unfairly).
             self._track_error("timeout", f"Pipeline timeout: {url[:80]}", url)
         except aiohttp.ClientError as e:
-            self._track_error("network", f"Connection error: {e}", url)
+            self._track_error("network", f"Connection error: {type(e).__name__}: {str(e)[:120]}", url)
             self.db.record_domain_failure(domain)
         except Exception as e:
             err_str = str(e).lower()
             cat = "ssl" if "ssl" in err_str else "proxy" if "proxy" in err_str else "unknown"
-            self._track_error(cat, f"Pipeline error: {e}", url)
+            self._track_error(cat, f"Pipeline error: {type(e).__name__}: {str(e)[:120]}", url)
         finally:
             # Only mark URL/domain as processed if the pipeline actually completed.
             # This ensures failed/timed-out URLs remain eligible for retry.
@@ -5190,7 +5240,7 @@ class MadyDorkerPipeline:
                         if filepath:
                             await self._send_export_file(filepath)
                     except Exception as e:
-                        self._track_error("export", str(e), url)
+                        self._track_error("export", f"{type(e).__name__}: {str(e)[:120]}", url)
         except asyncio.TimeoutError:
             self._track_error("timeout", f"URL processing timed out ({_timeout}s)", url)
             try:
@@ -5532,6 +5582,7 @@ class MadyDorkerPipeline:
         )
 
         cycle_urls_found = 0
+        _consecutive_zero_batches = 0  # v10f: track batches returning 0 URLs for global backoff
         cycle_urls_processed = 0  # Track URLs actually processed for cap
         cycle_findings = []  # Use list for thread-safe counting
         cycle_results = []
@@ -5807,8 +5858,14 @@ class MadyDorkerPipeline:
                         _dork_url_map[fu] = dork
 
             if not all_batch_urls:
-                # Brief yield between batches even if no URLs
-                await asyncio.sleep(0.2)
+                # v10f: Global backoff when engines are all rate-limited
+                _consecutive_zero_batches += 1
+                if _consecutive_zero_batches >= 5:
+                    _backoff = min(30 * (_consecutive_zero_batches - 4), 120)
+                    logger.warning(f"[Search] {_consecutive_zero_batches} consecutive empty batches — backing off {_backoff}s")
+                    await asyncio.sleep(_backoff)
+                else:
+                    await asyncio.sleep(2.0)  # v10f: was 0.2s, too aggressive when rate-limited
                 continue
 
             # Sort by priority score (high-value params first)
@@ -5880,6 +5937,7 @@ class MadyDorkerPipeline:
                 })
 
             cycle_urls_found += len(all_batch_urls)
+            _consecutive_zero_batches = 0  # v10f: reset on success
 
             # Notify when URLs found
             if len(all_batch_urls) >= 5:

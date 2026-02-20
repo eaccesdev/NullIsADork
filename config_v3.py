@@ -471,8 +471,15 @@ class DorkerConfig:
     cycle_max_time: int = 7200  # BEAST MODE: 2 hour cycles
     cycle_max_urls: int = 2500  # v8.9: 2500 URLs per cycle (was 5000)
     pool_refresh_cycles: int = 10  # v7.9: Rebuild master dork pool every N cycles
-    url_process_timeout: int = 180  # v8.4: 180s — enough for SQLi + dump to complete
+    url_process_timeout: int = 90  # v10f: 90s — was 180s, halved to prevent timeout cascade
     recon_time_budget: float = 30.0  # v8.4: max seconds for recon stages before skipping to SQLi
+
+    # v10f: Max retries per URL before giving up (was unset, defaulted to 3)
+    max_url_retries: int = 2
+    # v10f: Hard timeout on the parallel vuln scanner gather block
+    scanner_gather_timeout: float = 60.0
+    # v10f: Max RSS memory in MB before aggressive cleanup (was 1024)
+    max_memory_mb: int = 768
 
     # =============== STORAGE ===============
     found_sites_file: str = os.path.join(os.path.dirname(__file__), "found_sites.json")
