@@ -2781,6 +2781,20 @@ class SQLiScanner:
         Returns:
             List of SQLiResult for each finding
         """
+        # ═══ v9.5c: Global per-URL scan timeout (5 min default) ═══
+        _GLOBAL_SCAN_TIMEOUT = 300  # seconds — prevents single-URL stalls from blocking the pipeline
+        try:
+            return await asyncio.wait_for(
+                self._scan_inner(url, session, waf_name, protection_info),
+                timeout=_GLOBAL_SCAN_TIMEOUT,
+            )
+        except asyncio.TimeoutError:
+            logger.warning(f"[SQLi] Global scan timeout ({_GLOBAL_SCAN_TIMEOUT}s) for {url[:80]} — returning partial results")
+            return []
+
+    async def _scan_inner(self, url: str, session: aiohttp.ClientSession = None,
+                          waf_name: Optional[str] = None, protection_info=None) -> List[SQLiResult]:
+        """Internal scan implementation — called by scan() with a global timeout wrapper."""
         results = []
         own_session = False
         

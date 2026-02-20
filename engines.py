@@ -6026,7 +6026,9 @@ class MultiSearch:
         sanitized = ' '.join(sanitized.split())
         
         # If stripping left us with almost nothing, return empty (caller should skip)
-        if len(sanitized.strip()) < 10:
+        # v9.5c: Lowered from 10→2 — old threshold killed valid short dorks like
+        # "inurl:wp-json" (→"wp-json" 7 chars), "intitle:login" (→"login" 5 chars)
+        if len(sanitized.strip()) < 2:
             return ''
         
         return sanitized.strip()
@@ -6087,7 +6089,20 @@ class MultiSearch:
             ordered = self.health.sorted_engines(self.engine_names)
             available = [n for n in ordered if self.health.is_available(n)]
             if not available:
-                available = ordered
+                # v9.5c: Instead of immediately hammering blocked engines,
+                # wait for the nearest cooldown to expire (up to 60s)
+                _cooldowns = {n: self.health._cooldown_until.get(n, 0) for n in ordered}
+                _now = time.time()
+                _waits = [cd - _now for cd in _cooldowns.values() if cd > _now]
+                if _waits:
+                    _min_wait = min(_waits)
+                    if 0 < _min_wait <= 60:
+                        logger.info(f"SEARCH | All engines cooling down — waiting {_min_wait:.0f}s for nearest recovery")
+                        await asyncio.sleep(_min_wait)
+                        available = [n for n in ordered if self.health.is_available(n)]
+                if not available:
+                    logger.warning(f"SEARCH | ENGINE STARVATION: No available engines for '{query[:40]}' — using blocked engines as last resort")
+                    available = ordered
 
             all_results = []
             engine_results = {}
@@ -6132,6 +6147,14 @@ class MultiSearch:
                     _operator_eligible.append(name)
             # Operator engines first, then non-operator engines as supplemental
             _eligible = _operator_eligible + _nonop_eligible
+            
+            # v9.5c: Warn on engine starvation — all engines filtered out
+            if not _eligible:
+                logger.warning(
+                    f"SEARCH | ENGINE STARVATION: 0 eligible engines for '{query[:40]}' — "
+                    f"{len(_operator_eligible)} operator + {len(_nonop_eligible)} non-operator "
+                    f"(available pool: {len(available)})"
+                )
 
             # v8.2: Browser as PRIMARY — fire browser search in parallel with first HTTP batch
             _browser_task = None
@@ -6221,6 +6244,10 @@ class MultiSearch:
                                     break
                                 await asyncio.sleep(random.uniform(0.2, 0.5))
                             else:
+                                # v9.5c: Track 0-result pages as soft failure so engines
+                                # that consistently return nothing eventually enter cooldown
+                                if pg == _start_page and not results:
+                                    self.health.record_failure(name)
                                 break
                         except CaptchaDetectedError:
                             self.health.record_failure(name)

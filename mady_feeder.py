@@ -614,9 +614,17 @@ class MadyFeeder:
         """Sync wrapper for _send_telegram — works from any context."""
         try:
             loop = asyncio.get_running_loop()
-            # We're inside an async context — schedule it
-            asyncio.ensure_future(self._send_telegram(text))
-            return 1  # Optimistic — fire-and-forget
+            # We're inside an async context — schedule with delivery check callback
+            fut = asyncio.ensure_future(self._send_telegram(text))
+            def _check_delivery(f):
+                try:
+                    sent = f.result()
+                    if sent == 0:
+                        logger.warning("[MadyFeed] Telegram delivery failed (0 targets reached)")
+                except Exception as e:
+                    logger.error(f"[MadyFeed] Telegram delivery exception: {e}")
+            fut.add_done_callback(_check_delivery)
+            return 1  # Optimistic — actual result checked via callback
         except RuntimeError:
             # No running loop — create one
             try:

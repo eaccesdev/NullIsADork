@@ -9,9 +9,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpango-1.0-0 libcairo2 libasound2 libxshmfence1 \
     && rm -rf /var/lib/apt/lists/*
 
-# Install dependencies
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Install dependencies (use consolidated file with all required packages)
+COPY requirements_consolidated.txt .
+RUN pip install --no-cache-dir -r requirements_consolidated.txt
 
 # Install Playwright Chromium
 RUN playwright install chromium

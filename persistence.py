@@ -176,7 +176,6 @@ class DorkerDB:
             CREATE INDEX IF NOT EXISTS idx_gateway_type ON gateway_keys(key_type);
             CREATE INDEX IF NOT EXISTS idx_cookies_domain ON cookies(domain);
             CREATE INDEX IF NOT EXISTS idx_b3_url ON b3_cookies(url);
-            CREATE INDEX IF NOT EXISTS idx_port_scans_domain ON port_scans(domain);
             
             CREATE TABLE IF NOT EXISTS port_scans (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -192,6 +191,8 @@ class DorkerDB:
                 found_at REAL
             );
             
+            CREATE INDEX IF NOT EXISTS idx_port_scans_domain ON port_scans(domain);
+
             CREATE TABLE IF NOT EXISTS oob_results (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 url TEXT NOT NULL,

@@ -560,7 +560,11 @@ class NoSQLScanner:
                         break
 
                     # Response changed significantly → operator was processed
-                    if body_diff > 500 and status == 200 and status == baseline_status:
+                    # v9.5: Raised threshold from 500→2000 bytes + require >30% change
+                    # to avoid false positives from dynamic page content (ads, CSRF tokens, etc.)
+                    _baseline_len = max(baseline_len, 1)
+                    _pct_diff = body_diff / _baseline_len
+                    if body_diff > 2000 and _pct_diff > 0.3 and status == 200 and status == baseline_status:
                         results.append(NoSQLResult(
                             url=url,
                             parameter=pname,
@@ -568,8 +572,8 @@ class NoSQLScanner:
                             nosql_type="operator",
                             dbms=detected_db or "mongodb",
                             payload_used=json.dumps({pname: operator_payload}),
-                            evidence=f"JSON body response diff: {body_diff} bytes",
-                            confidence=0.65,
+                            evidence=f"JSON body response diff: {body_diff} bytes ({_pct_diff:.0%})",
+                            confidence=0.55,
                             injection_point="json_body",
                         ))
                         break
@@ -694,6 +698,13 @@ class NoSQLScanner:
         action = login_form.get('action', '')
         method = login_form.get('method', 'post').lower()
 
+        # Resolve form action to full URL
+        if action:
+            from urllib.parse import urljoin
+            action_url = urljoin(url, action)
+        else:
+            action_url = url  # POST to same page if no action specified
+
         # Determine content type
         enctype = login_form.get('enctype', 'application/x-www-form-urlencoded')
         is_json = 'json' in enctype.lower() or self._is_api_endpoint(url, html_body, {})
@@ -749,7 +760,8 @@ class NoSQLScanner:
                         evidence = f"Auth bypass redirected to: {location}"
 
                 # Check for significant response difference
-                if abs(len(body) - len(baseline)) > 500 and status == 200:
+                # v9.5: Raised threshold 500→1000 to reduce FPs from dynamic content
+                if abs(len(body) - len(baseline)) > 1000 and status == 200:
                     # Check for success indicators
                     success_words = ['welcome', 'dashboard', 'logout', 'profile', 'settings', 'account']
                     if any(w in body.lower() for w in success_words):

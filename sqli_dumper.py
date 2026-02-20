@@ -2150,7 +2150,8 @@ class SQLiDumper:
                                 else:
                                     logger.debug(f"[BIN] Rejected card {card_num[:6]}...: {reason}")
                             else:
-                                dump.card_data.append(card_entry)
+                                # v9.5: Skip entries with no parseable card number
+                                logger.debug(f"[BIN] Skipping card entry with no parseable number: {list(card_entry.keys())}")
                     else:
                         dump.card_data.extend(categorized["card_data"])
                     dump.credentials.extend(categorized["credentials"])

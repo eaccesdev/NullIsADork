@@ -83,12 +83,13 @@ _TRACKING_PARAMS = frozenset({
 # v10f: Parameters that are never worth injecting into.
 # URLs where ALL params are in this set get skipped entirely.
 # NOT included: sort/order/limit/offset (injectable for ORDER BY SQLi)
+# NOT included: callback/jsonp/format (injectable for JSONP XSS / content-type manipulation)
 _USELESS_INJECTION_PARAMS = frozenset({
     'hl', 'lang', 'language', 'locale', 'l10n', 'i18n',
     'theme', 'template', 'style', 'color', 'size', 'font',
     'display', 'view', 'mode', 'layout', 'columns', 'rows',
     'width', 'height', 'zoom', 'scale', 'quality', 'dpi',
-    'format', 'output', 'callback', 'jsonp', 'jsonpcallback',
+    'output',
     '_', 'timestamp', 't', 'v', 'ver', 'version', 'cache', 'nocache',
     'tab', 'section', 'anchor', 'hash', 'fragment',
     'print', 'pdf', 'embed', 'iframe', 'popup', 'modal', 'ajax',

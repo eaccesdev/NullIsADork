@@ -2040,12 +2040,12 @@ class DorkGenerator:
     )
 
     @classmethod
-    def _quality_filter(cls, dork: str) -> bool:
+    def _quality_filter(cls, dork: str, require_operator: bool = True) -> bool:
         """Return True if dork passes quality checks, False to discard.
 
         Checks:
         1. Length: 8 ≤ len ≤ 256  (too-short = noise, too-long = truncated by engine)
-        2. At least 1 search operator  (plain keywords waste quota)
+        2. At least 1 search operator  (plain keywords waste quota) — skipped when require_operator=False
         3. No double operators  (inurl:intext:foo is invalid)
         4. Balanced quotes  (odd quotes → engine interprets differently)
         5. Non-trivial content  (not all whitespace / punctuation)
@@ -2056,8 +2056,8 @@ class DorkGenerator:
         # Length check
         if len(d) < 8 or len(d) > 256:
             return False
-        # At least one operator
-        if not cls._DORK_OPERATOR_RE.search(d):
+        # At least one operator (skipped for priority/NL dorks that use natural language)
+        if require_operator and not cls._DORK_OPERATOR_RE.search(d):
             return False
         # No double-stacked operators
         if cls._DORK_DOUBLE_OP_RE.search(d):
@@ -2487,8 +2487,13 @@ class DorkGenerator:
                     f"{static_added} static + {len(other_list) - custom_count - static_added:,} dynamic)")
         
         # ── v7.0 C.3: Quality filter + fuzzy dedup ───────────────────────
+        # v9.5: Priority dorks (incl. natural language) are exempt from operator requirement
+        _priority_set = frozenset(priority_list)
         pre_filter = len(ordered)
-        ordered = [d for d in ordered if self._quality_filter(d)]
+        ordered = [
+            d for d in ordered
+            if self._quality_filter(d, require_operator=(d not in _priority_set))
+        ]
         post_filter = len(ordered)
         if pre_filter > post_filter:
             logger.info(f"[C.3] Quality filter removed {pre_filter - post_filter:,} low-quality dorks "

@@ -887,13 +887,16 @@ class BrowserManager:
     async def _cleanup(self):
         """Clean up browser resources."""
         self._started = False
-        # Camoufox context manager cleanup
+        # Camoufox context manager cleanup — __aexit__ closes context+browser internally
         if self._camoufox_ctx:
             try:
                 await self._camoufox_ctx.__aexit__(None, None, None)
             except Exception as e:
                 logger.debug(f"closing camoufox: {e}")
             self._camoufox_ctx = None
+            # Camoufox already closed these — null them to avoid double-close
+            self._context = None
+            self._browser = None
         try:
             if self._context:
                 await self._context.close()
@@ -935,7 +938,7 @@ class BrowserManager:
         Returns:
             List of result URLs
         """
-        if not _HAS_PLAYWRIGHT:
+        if not (_HAS_PLAYWRIGHT or _HAS_CAMOUFOX):
             return []
         
         engine_cfg = BROWSER_ENGINES.get(engine_name)
