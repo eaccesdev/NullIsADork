@@ -258,20 +258,31 @@ class NoSQLScanner:
         is_nosql_likely = self._detect_nosql_tech(html_body, headers)
         detected_db = self._detect_db_type(html_body, headers)
 
+        # FIX: Check for SQL error signatures — if present, this is likely a SQL-backed
+        # site that returned varied content, NOT a NoSQL injection.
+        _SQL_ERROR_SIGS = [
+            r'(?:SQL\s*syntax|mysql_|ORA-\d|PLS-\d|SQLSTATE|pg_query|sqlite3?_)',
+            r'(?:Microsoft.*ODBC|\[ODBC\]|80040e14|SqlClient)',
+            r'(?:You have an error in your SQL)',
+        ]
+        _has_sql_errors = any(
+            re.search(sig, html_body, re.I) for sig in _SQL_ERROR_SIGS
+        )
+
         # Step 2: URL parameter injection
         parsed = urlparse(url)
         params = parse_qs(parsed.query, keep_blank_values=True)
-        if params:
+        if params and (is_nosql_likely or not _has_sql_errors):
             url_results = await self._test_url_params(url, params, session, detected_db)
             results.extend(url_results)
 
         # Step 3: JSON body injection (for API-like endpoints)
-        if self._is_api_endpoint(url, html_body, headers):
+        if self._is_api_endpoint(url, html_body, headers) and (is_nosql_likely or not _has_sql_errors):
             json_results = await self._test_json_body(url, params, session, detected_db)
             results.extend(json_results)
 
         # Step 4: Auth bypass (if login form detected)
-        if self._has_login_form(html_body):
+        if self._has_login_form(html_body) and is_nosql_likely:
             auth_results = await self._test_auth_bypass(url, html_body, session)
             results.extend(auth_results)
 
@@ -465,12 +476,14 @@ class NoSQLScanner:
                         # $ne="" should return different results than normal query
                         elif operator_suffix == "[$ne]":
                             body_diff = abs(len(body) - baseline_len)
-                            if body_diff > 500 and status == 200:
+                            # FIX: Raised threshold from 500→2000 bytes AND require >20% change
+                            pct_change = body_diff / max(baseline_len, 1)
+                            if body_diff > 2000 and pct_change > 0.20 and status == 200:
                                 # Different content returned — operator was processed
                                 vuln_detected = True
                                 evidence = (f"Response diff with {operator_suffix}: "
                                           f"baseline={baseline_len}, injected={len(body)} "
-                                          f"(diff={body_diff})")
+                                          f"(diff={body_diff}, {pct_change:.0%})")
                                 confidence = 0.65
 
                         # $regex=.* returning more data than normal
@@ -486,7 +499,7 @@ class NoSQLScanner:
                                 parameter=pname,
                                 vulnerable=True,
                                 nosql_type="operator",
-                                dbms=detected_db or "mongodb",
+                                dbms=detected_db or "unknown",
                                 payload_used=f"{pname}{operator_suffix}={operator_value}",
                                 evidence=evidence,
                                 confidence=confidence,
@@ -570,7 +583,7 @@ class NoSQLScanner:
                             parameter=pname,
                             vulnerable=True,
                             nosql_type="operator",
-                            dbms=detected_db or "mongodb",
+                            dbms=detected_db or "unknown",
                             payload_used=json.dumps({pname: operator_payload}),
                             evidence=f"JSON body response diff: {body_diff} bytes ({_pct_diff:.0%})",
                             confidence=0.55,

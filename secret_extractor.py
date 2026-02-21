@@ -738,10 +738,164 @@ class SecretExtractor:
          re.compile(r'ch_[A-Za-z0-9]{24,50}'), 0.65),
         ("Stripe Subscription ID", "gateway", "stripe_sub",
          re.compile(r'sub_[A-Za-z0-9]{24,50}'), 0.60),
+        ("Stripe Token (Card)", "gateway", "stripe_tok",
+         re.compile(r'tok_[A-Za-z0-9]{24,50}'), 0.70),
+        ("Stripe Invoice ID", "gateway", "stripe_invoice",
+         re.compile(r'in_[A-Za-z0-9]{24,50}'), 0.55),
+        ("Stripe Price ID", "gateway", "stripe_price",
+         re.compile(r'price_[A-Za-z0-9]{24,50}'), 0.50),
+        ("Stripe Payout ID", "gateway", "stripe_payout",
+         re.compile(r'po_[A-Za-z0-9]{24,50}'), 0.55),
+        ("Stripe Balance Txn", "gateway", "stripe_bal_txn",
+         re.compile(r'txn_[A-Za-z0-9]{24,50}'), 0.55),
+        ("Stripe Refund ID", "gateway", "stripe_refund",
+         re.compile(r're_[A-Za-z0-9]{24,50}'), 0.55),
         ("Braintree Payment Nonce", "gateway", "braintree_nonce",
          re.compile(r'"(?:payment_method_nonce|nonce)"\s*:\s*"([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})"'), 0.80),
         ("Square Payment Nonce", "gateway", "square_nonce",
          re.compile(r'cnon:[A-Za-z0-9_-]{20,}'), 0.80),
+
+        # =============== v9.7: FINANCIAL IDENTIFIERS ===============
+
+        # ── IBAN (International Bank Account Number) ──
+        ("IBAN (International)", "financial", "iban",
+         re.compile(r'(?<![A-Z0-9])[A-Z]{2}\d{2}[A-Z0-9]{11,30}(?![A-Z0-9])'), 0.60),
+        ("IBAN in JSON/Config", "financial", "iban_json",
+         re.compile(r'(?:iban|bank_?account)["\s:=]+["\']?([A-Z]{2}\d{2}[A-Z0-9]{11,30})["\']?', re.I), 0.75),
+
+        # ── SWIFT/BIC Code ──
+        ("SWIFT/BIC Code", "financial", "swift_bic",
+         re.compile(r'(?:swift|bic|swift_?code|bic_?code)["\s:=]+["\']?([A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)["\']?', re.I), 0.70),
+
+        # ── US Routing / ABA Number ──
+        ("US ABA Routing Number", "financial", "aba_routing",
+         re.compile(r'(?:routing[_\-\s]?(?:number|num|no)?|aba[_\-\s]?(?:number|routing)?)["\s:=]+["\']?(\d{9})["\']?', re.I), 0.70),
+        ("US Bank Account Number", "financial", "us_bank_acct",
+         re.compile(r'(?:bank[_\-\s]?account[_\-\s]?(?:number|num|no)?|acct[_\-\s]?(?:number|num))["\s:=]+["\']?(\d{8,17})["\']?', re.I), 0.65),
+
+        # ── UK Sort Code ──
+        ("UK Sort Code", "financial", "uk_sort_code",
+         re.compile(r'(?:sort[_\-\s]?code)["\s:=]+["\']?(\d{2}[-\s]?\d{2}[-\s]?\d{2})["\']?', re.I), 0.70),
+
+        # ── Australian BSB ──
+        ("AU BSB Number", "financial", "au_bsb",
+         re.compile(r'(?:bsb[_\-\s]?(?:number|code)?)["\s:=]+["\']?(\d{3}[-\s]?\d{3})["\']?', re.I), 0.65),
+
+        # ── Canadian Transit / Institution ──
+        ("CA Transit Number", "financial", "ca_transit",
+         re.compile(r'(?:transit[_\-\s]?(?:number|no)|institution[_\-\s]?(?:number|no))["\s:=]+["\']?(\d{3,5})["\']?', re.I), 0.55),
+
+        # ── ACH / Wire Transfer ──
+        ("ACH Routing in Config", "financial", "ach_routing",
+         re.compile(r'(?:ach[_\-\s]?routing|wire[_\-\s]?routing)["\s:=]+["\']?(\d{9})["\']?', re.I), 0.75),
+
+        # =============== v9.7: BNPL GATEWAY KEYS ===============
+
+        # ── Afterpay / Clearpay ──
+        ("Afterpay Merchant ID", "gateway", "afterpay_merchant",
+         re.compile(r'(?:afterpay|clearpay)[._-]?(?:merchant[._-]?)?(?:id|key)["\s:=]+["\']?([A-Za-z0-9_-]{8,60})["\']?', re.I), 0.80),
+        ("Afterpay Secret Key", "gateway", "afterpay_secret",
+         re.compile(r'(?:afterpay|clearpay)[._-]?(?:secret[._-]?)?key["\s:=]+["\']?([A-Za-z0-9_-]{20,80})["\']?', re.I), 0.85),
+
+        # ── Affirm ──
+        ("Affirm Public Key", "gateway", "affirm_pk",
+         re.compile(r'(?:affirm)[._-]?(?:public[._-]?)?(?:api[._-]?)?key["\s:=]+["\']?([A-Za-z0-9_-]{20,80})["\']?', re.I), 0.80),
+        ("Affirm Private Key", "gateway", "affirm_sk",
+         re.compile(r'(?:affirm)[._-]?(?:private[._-]?|secret[._-]?)?key["\s:=]+["\']?([A-Za-z0-9_-]{20,80})["\']?', re.I), 0.85),
+
+        # ── Sezzle ──
+        ("Sezzle Public Key", "gateway", "sezzle_pk",
+         re.compile(r'(?:sezzle)[._-]?(?:public[._-]?)?key["\s:=]+["\']?([A-Za-z0-9_-]{20,80})["\']?', re.I), 0.80),
+        ("Sezzle Private Key", "gateway", "sezzle_sk",
+         re.compile(r'(?:sezzle)[._-]?(?:private[._-]?|secret[._-]?)?key["\s:=]+["\']?([A-Za-z0-9_-]{20,80})["\']?', re.I), 0.85),
+
+        # ── Zip (formerly Quadpay) ──
+        ("Zip/Quadpay Key", "gateway", "zip_key",
+         re.compile(r'(?:zip|quadpay)[._-]?(?:api[._-]?)?key["\s:=]+["\']?([A-Za-z0-9_-]{20,80})["\']?', re.I), 0.75),
+
+        # ── Splitit ──
+        ("Splitit API Key", "gateway", "splitit_key",
+         re.compile(r'(?:splitit)[._-]?(?:api[._-]?)?key["\s:=]+["\']?([A-Za-z0-9_-]{20,80})["\']?', re.I), 0.75),
+
+        # ── Tabby ──
+        ("Tabby Public Key", "gateway", "tabby_pk",
+         re.compile(r'(?:tabby)[._-]?(?:public[._-]?)?key["\s:=]+["\']?([A-Za-z0-9_-]{20,80})["\']?', re.I), 0.75),
+
+        # ── Tamara ──
+        ("Tamara API Token", "gateway", "tamara_token",
+         re.compile(r'(?:tamara)[._-]?(?:api[._-]?)?(?:key|token)["\s:=]+["\']?([A-Za-z0-9_-]{20,120})["\']?', re.I), 0.75),
+
+        # =============== v9.7: ADDITIONAL GATEWAYS ===============
+
+        # ── NMI (Network Merchants Inc) ──
+        ("NMI API Key", "gateway", "nmi_api_key",
+         re.compile(r'(?:nmi|network_?merchants)[._-]?(?:api[._-]?)?key["\s:=]+["\']?([A-Za-z0-9_-]{20,80})["\']?', re.I), 0.80),
+
+        # ── USAePay ──
+        ("USAePay Source Key", "gateway", "usaepay_key",
+         re.compile(r'(?:usaepay|usa_?epay)[._-]?(?:source[._-]?)?key["\s:=]+["\']?([A-Za-z0-9_-]{20,80})["\']?', re.I), 0.80),
+        ("USAePay PIN", "gateway", "usaepay_pin",
+         re.compile(r'(?:usaepay|usa_?epay)[._-]?pin["\s:=]+["\']?([A-Za-z0-9_-]{4,20})["\']?', re.I), 0.75),
+
+        # ── Moneris ──
+        ("Moneris Store ID", "gateway", "moneris_store",
+         re.compile(r'(?:moneris)[._-]?(?:store[._-]?)?id["\s:=]+["\']?([A-Za-z0-9_-]{8,40})["\']?', re.I), 0.75),
+        ("Moneris API Token", "gateway", "moneris_token",
+         re.compile(r'(?:moneris)[._-]?(?:api[._-]?)?token["\s:=]+["\']?([A-Za-z0-9_-]{20,80})["\']?', re.I), 0.80),
+
+        # ── WePay ──
+        ("WePay Access Token", "gateway", "wepay_token",
+         re.compile(r'(?:wepay)[._-]?access[._-]?token["\s:=]+["\']?([A-Za-z0-9_-]{20,80})["\']?', re.I), 0.80),
+
+        # ── Paddle ──
+        ("Paddle Vendor Auth Code", "gateway", "paddle_auth",
+         re.compile(r'(?:paddle)[._-]?(?:vendor[._-]?)?(?:auth[._-]?)?code["\s:=]+["\']?([A-Za-z0-9_-]{20,80})["\']?', re.I), 0.80),
+        ("Paddle API Key", "gateway", "paddle_api",
+         re.compile(r'(?:paddle)[._-]?(?:api[._-]?)?key["\s:=]+["\']?([A-Za-z0-9_-]{20,80})["\']?', re.I), 0.80),
+
+        # ── FastSpring ──
+        ("FastSpring API Key", "gateway", "fastspring_key",
+         re.compile(r'(?:fastspring)[._-]?(?:api[._-]?)?(?:key|credential)["\s:=]+["\']?([A-Za-z0-9_-]{20,80})["\']?', re.I), 0.75),
+
+        # ── Chargebee ──
+        ("Chargebee API Key", "gateway", "chargebee_key",
+         re.compile(r'(?:chargebee)[._-]?(?:api[._-]?)?key["\s:=]+["\']?([A-Za-z0-9_-]{20,80})["\']?', re.I), 0.80),
+
+        # ── GoCardless ──
+        ("GoCardless Access Token", "gateway", "gocardless_token",
+         re.compile(r'(?:gocardless)[._-]?(?:access[._-]?)?token["\s:=]+["\']?([A-Za-z0-9_-]{20,80})["\']?', re.I), 0.80),
+
+        # ── Worldline / Ingenico ──
+        ("Worldline API Key", "gateway", "worldline_key",
+         re.compile(r'(?:worldline|ingenico)[._-]?(?:api[._-]?)?(?:key|secret)["\s:=]+["\']?([A-Za-z0-9_-]{20,80})["\']?', re.I), 0.75),
+
+        # ── PayU ──
+        ("PayU Merchant Key", "gateway", "payu_key",
+         re.compile(r'(?:payu)[._-]?(?:merchant[._-]?)?key["\s:=]+["\']?([A-Za-z0-9_-]{8,40})["\']?', re.I), 0.75),
+        ("PayU Salt", "gateway", "payu_salt",
+         re.compile(r'(?:payu)[._-]?salt["\s:=]+["\']?([A-Za-z0-9_-]{8,40})["\']?', re.I), 0.80),
+
+        # =============== v9.7: TRACK DATA / MAGSTRIPE ===============
+
+        ("Track 1 Data", "card", "track1_data",
+         re.compile(r'%B\d{13,19}\^[A-Z\s/]{2,26}\^\d{4}\d*\?'), 0.90),
+        ("Track 2 Data", "card", "track2_data",
+         re.compile(r';\d{13,19}=\d{4}\d*\?'), 0.90),
+        ("EMV TLV Tag 57 (Track2 Equiv)", "card", "emv_tag57",
+         re.compile(r'(?:tag[_\-\s]?57|track2[_\-\s]?equivalent)["\s:=]+["\']?([0-9A-Fa-f]{20,40})["\']?', re.I), 0.80),
+
+        # =============== v9.7: DIGITAL WALLET TOKENS ===============
+
+        ("Apple Pay Payment Token", "gateway", "apple_pay_token",
+         re.compile(r'"paymentData"\s*:\s*\{[^}]*"signature"\s*:\s*"[A-Za-z0-9+/=]{40,}"', re.I), 0.85),
+        ("Google Pay Token", "gateway", "gpay_token",
+         re.compile(r'"protocolVersion"\s*:\s*"EC[vV]2"', re.I), 0.80),
+        ("Apple Pay JS Session", "gateway", "apple_pay_session",
+         re.compile(r'apple-pay\.apple\.com/paymentservices/startSession', re.I), 0.75),
+        ("Samsung Pay Token", "gateway", "samsung_pay_token",
+         re.compile(r'(?:samsung[_\-]?pay)[._-]?(?:token|reference)["\s:=]+["\']?([A-Za-z0-9_-]{20,80})["\']?', re.I), 0.70),
+        ("Amazon Pay Session", "gateway", "amazon_pay_session",
+         re.compile(r'(?:amazonPaySessionId|amazon_?pay[._-]?session)["\s:=]+["\']?([A-Za-z0-9_-]{20,80})["\']?', re.I), 0.75),
 
         # ── Masked PAN Detection (indicates live card DB) ──
         ("Masked PAN (Asterisk)", "card", "masked_pan_asterisk",
@@ -762,6 +916,40 @@ class SecretExtractor:
          re.compile(r'(?:UPSTASH)[._-]?(?:REDIS[._-]?)?(?:REST[._-]?)?TOKEN["\s:=]+["\']?([A-Za-z0-9_=-]{20,})', re.I), 0.85),
         ("Convex Deploy Key", "cloud", "convex_deploy",
          re.compile(r'prod:[a-z0-9]{8}:[a-z0-9]{32,}'), 0.80),
+
+        # =============== INFO-DISCLOSURE PATTERNS (v8.5 Fix 16) ===============
+
+        # Database connection strings leaked in HTML/JS/comments
+        ("Database Connection String", "info_disclosure", "db_connection_string",
+         re.compile(r'(?:mongodb(?:\+srv)?|postgres(?:ql)?|mysql|redis|mssql)://[^\s"\'>]{10,200}'), 0.90),
+
+        # Internal/private IP addresses leaked in HTML or comments
+        ("Internal IP Address", "info_disclosure", "internal_ip",
+         re.compile(
+             r'(?:(?:^|[\s"\':=,;(])'
+             r'(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}'
+             r'|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}'
+             r'|192\.168\.\d{1,3}\.\d{1,3})'
+             r'(?::\d{2,5})?'
+             r'(?=[\s"\':,;)/>]|$))'
+         ), 0.70),
+
+        # Internal email addresses (common corporate domains)
+        ("Internal Email Address", "info_disclosure", "internal_email",
+         re.compile(
+             r'[a-zA-Z0-9._%+-]+@(?:internal|corp|local|intranet|private|dev|staging)\.[a-zA-Z]{2,}',
+             re.I,
+         ), 0.65),
+
+        # Debug/stack trace information leaked in responses
+        ("Stack Trace / Debug Info", "info_disclosure", "debug_trace",
+         re.compile(
+             r'(?:Traceback \(most recent call last\)'
+             r'|File "/.{5,80}", line \d+'
+             r'|at (?:com|org|net|io)\.[a-zA-Z0-9_.]{10,80}\(.+?:\d+\)'
+             r'|(?:[A-Z]:\\|/(?:usr|opt|var|home|srv|etc)/).{5,120}\.(?:py|rb|php|java|js|go|rs))',
+             re.I,
+         ), 0.75),
     ]
     
     # False positive filters (skip matches containing these)
@@ -797,6 +985,20 @@ class SecretExtractor:
         "Broken_", "Object_", "Level_",
     ]
     
+    # v8.5: Public-by-design secret types — suppress per-finding, not per-page.
+    _PUBLIC_BY_DESIGN = frozenset({
+        "wp_nonce", "wc_ajax_url", "gcp_key", "google_analytics",
+        "sentry_dsn", "firebase_api_key", "firebase_config",
+        "supabase_anon_key", "supabase_url", "recaptcha_site_key",
+        "google_maps_key", "google_tag_manager", "facebook_pixel",
+        "hotjar_id", "intercom_app_id", "segment_write_key",
+        "mixpanel_token", "amplitude_api_key", "fullstory_org",
+        "algolia_app_id", "algolia_search_key", "pusher_key",
+        "cloudinary_cloud_name", "mapbox_public_token",
+        "stripe_publishable_key", "pk_live", "pk_test",
+        "plausible_domain", "crisp_website_id",
+    })
+
     # Domains that produce high false-positive card/secret matches
     # (market data, social media, documentation, crypto sites, etc.)
     DOMAIN_BLOCKLIST = frozenset({
@@ -1164,29 +1366,15 @@ class SecretExtractor:
                     context=context,
                     confidence=confidence,
                 )
-                secrets.append(secret)
-                # v8.4: Suppress public-by-design keys entirely — don't even append
-                _PUBLIC_BY_DESIGN = {
-                    "wp_nonce", "wc_ajax_url", "gcp_key", "google_analytics",
-                    "sentry_dsn", "firebase_api_key", "firebase_config",
-                    "supabase_anon_key", "supabase_url", "recaptcha_site_key",
-                    "google_maps_key", "google_tag_manager", "facebook_pixel",
-                    "hotjar_id", "intercom_app_id", "segment_write_key",
-                    "mixpanel_token", "amplitude_api_key", "fullstory_org",
-                    "algolia_app_id", "algolia_search_key", "pusher_key",
-                    "cloudinary_cloud_name", "mapbox_public_token",
-                    "stripe_publishable_key", "pk_live", "pk_test",
-                    "plausible_domain", "crisp_website_id",
-                }
-                if secret_type in _PUBLIC_BY_DESIGN:
-                    secrets.pop()  # Remove the one we just appended
-                    logger.debug(f"[v8.4] Suppressed public-by-design: {name} from {url[:60]}")
+                # v8.4/v8.5: Suppress public-by-design keys — check the specific
+                # finding's type BEFORE appending, so other secrets on the same
+                # page are never affected.
+                if secret_type in self._PUBLIC_BY_DESIGN:
+                    logger.debug(f"[v8.5] Suppressed public-by-design: {name} from {url[:60]}")
                     continue
-                # Only log high-value findings at INFO; demote low-value noise to DEBUG
-                if secret_type in _PUBLIC_BY_DESIGN:
-                    logger.debug(f"Found {name}: {value[:30]} from {url[:60]}")
-                else:
-                    logger.info(f"Found {name}: {value[:50]} from {url[:80]}")
+
+                secrets.append(secret)
+                logger.info(f"Found {name}: {value[:50]} from {url[:80]}")
         
         # v7.0: Entropy-based detection for unknown secret types
         known_values = {s.value for s in secrets}

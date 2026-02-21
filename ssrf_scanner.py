@@ -20,6 +20,7 @@ import asyncio
 import aiohttp
 import time
 import random
+from difflib import SequenceMatcher
 from typing import Dict, List, Optional, Tuple
 from dataclasses import dataclass, field
 from urllib.parse import urlparse, parse_qs, urlencode, urlunparse, quote
@@ -170,11 +171,11 @@ CLOUD_METADATA = {
 # v7.2: Kubernetes-specific SSRF payloads (kubelet, etcd, SA token)
 K8S_SSRF_PAYLOADS = [
     ("https://localhost:10250/pods", "kubelet_api",
-     [re.compile(r'kind.*PodList', re.I), re.compile(r'metadata', re.I)]),
+     [re.compile(r'"kind"\s*:\s*"PodList"', re.I)]),
     ("http://localhost:2379/v2/keys/", "etcd_api",
-     [re.compile(r'node.*(?:key|dir)', re.I), re.compile(r'action', re.I)]),
+     [re.compile(r'"action"\s*:\s*"(?:get|set)"', re.I)]),
     ("http://localhost:2379/version", "etcd_version",
-     [re.compile(r'etcdserver', re.I), re.compile(r'etcdcluster', re.I)]),
+     [re.compile(r'"etcdserver"', re.I)]),
     # Service account token file read
     ("file:///var/run/secrets/kubernetes.io/serviceaccount/token", "k8s_sa_token",
      [re.compile(r'eyJ[A-Za-z0-9_-]+\.eyJ', re.I)]),
@@ -376,6 +377,16 @@ class SSRFScanner:
         session: aiohttp.ClientSession,
     ) -> Optional[SSRFResult]:
         """Test if server fetches internal IP."""
+        # Fetch baseline response to compare against (reduce false positives)
+        baseline_body = ""
+        try:
+            async with session.get(url, ssl=False,
+                                  timeout=aiohttp.ClientTimeout(total=self.timeout),
+                                  allow_redirects=False) as baseline_resp:
+                baseline_body = await baseline_resp.text(errors='replace')
+        except Exception:
+            pass
+
         for ip_variant in LOCALHOST_VARIANTS[:8]:
             payload = f"http://{ip_variant}/"
             try:
@@ -386,18 +397,32 @@ class SSRFScanner:
                     body = await resp.text(errors='replace')
 
                 # Indicators that internal content was fetched
-                # FIX: removed '404 Not Found' and 'Connection refused' (extreme FP)
+                # NOTE: Removed '127.0.0.1' and 'localhost.*Server' because
+                # they self-match against the payload URL (http://127.0.0.1/)
+                # causing false positives on any page that reflects partial input.
                 internal_indicators = [
                     r'<title>.*(?:Apache|nginx|IIS|Welcome)',
                     r'It works!',
-                    r'<html>.*<head>.*<body>',
-                    r'127\.0\.0\.1',
-                    r'localhost.*Server',
                     r'phpinfo\(\)',
+                    r'Server:\s*(?:Apache|nginx|lighttpd)',
+                    r'Directory listing for /',
                 ]
 
                 # Check response differs from normal (not just reflected)
                 if payload not in body:
+                    # Also skip if any part of the payload IP is reflected
+                    # (partial reflection like just '127.0.0.1' from payload URL)
+                    _ip_part = ip_variant  # e.g. '127.0.0.1', '0x7f000001'
+                    if _ip_part in body and _ip_part not in baseline_body:
+                        continue
+                    # Skip if response is same as baseline (normal page returned)
+                    if baseline_body and body.strip() == baseline_body.strip():
+                        continue
+                    # Also skip if response is very similar to baseline (>90% overlap)
+                    if baseline_body and len(body) > 200:
+                        similarity = SequenceMatcher(None, baseline_body[:2000], body[:2000]).ratio()
+                        if similarity > 0.90:
+                            continue
                     for indicator in internal_indicators:
                         if re.search(indicator, body, re.I | re.S):
                             # FIX: require meaningful body (>200 bytes, not just error)
@@ -429,6 +454,16 @@ class SSRFScanner:
         """Test cloud metadata endpoint access."""
         results = []
 
+        # Fetch baseline to avoid FP from normal page content
+        baseline_body = ""
+        try:
+            async with session.get(url, ssl=False,
+                                  timeout=aiohttp.ClientTimeout(total=self.timeout),
+                                  allow_redirects=False) as baseline_resp:
+                baseline_body = await baseline_resp.text(errors='replace')
+        except Exception:
+            pass
+
         # Test each cloud provider
         for provider, config in CLOUD_METADATA.items():
             meta_url = config["url"]
@@ -447,8 +482,14 @@ class SSRFScanner:
                                       allow_redirects=False) as resp:
                     body = await resp.text(errors='replace')
 
+                # Skip if very similar to baseline
+                if baseline_body and len(body) > 200:
+                    similarity = SequenceMatcher(None, baseline_body[:2000], body[:2000]).ratio()
+                    if similarity > 0.85:
+                        continue
+
                 for indicator in config["indicators"]:
-                    if indicator.search(body):
+                    if indicator.search(body) and not indicator.search(baseline_body):
                         return [SSRFResult(
                             url=url,
                             parameter=param,
@@ -477,8 +518,14 @@ class SSRFScanner:
                                       timeout=aiohttp.ClientTimeout(total=self.timeout)) as resp:
                     body = await resp.text(errors='replace')
 
+                # Skip if very similar to baseline
+                if baseline_body and len(body) > 200:
+                    similarity = SequenceMatcher(None, baseline_body[:2000], body[:2000]).ratio()
+                    if similarity > 0.85:
+                        continue
+
                 for indicator in CLOUD_METADATA["aws"]["indicators"]:
-                    if indicator.search(body):
+                    if indicator.search(body) and not indicator.search(baseline_body):
                         results.append(SSRFResult(
                             url=url,
                             parameter=param,
@@ -505,6 +552,16 @@ class SSRFScanner:
     ) -> List[SSRFResult]:
         """Test Docker / ECS / Kubernetes container metadata endpoints."""
         results = []
+        # Fetch baseline to avoid FP from normal page content
+        baseline_body = ""
+        try:
+            async with session.get(url, ssl=False,
+                                  timeout=aiohttp.ClientTimeout(total=self.timeout),
+                                  allow_redirects=False) as baseline_resp:
+                baseline_body = await baseline_resp.text(errors='replace')
+        except Exception:
+            pass
+
         for payload, meta_type, indicators in CONTAINER_METADATA:
             try:
                 test_url = self._inject_param(url, param, params, payload)
@@ -513,8 +570,14 @@ class SSRFScanner:
                                       allow_redirects=False) as resp:
                     body = await resp.text(errors='replace')
 
+                # Skip if very similar to baseline
+                if baseline_body and len(body) > 200:
+                    similarity = SequenceMatcher(None, baseline_body[:2000], body[:2000]).ratio()
+                    if similarity > 0.85:
+                        continue
+
                 for ind in indicators:
-                    if ind.search(body):
+                    if ind.search(body) and not ind.search(baseline_body):
                         results.append(SSRFResult(
                             url=url,
                             parameter=param,
@@ -538,6 +601,16 @@ class SSRFScanner:
     ) -> List[SSRFResult]:
         """v7.2: Test Kubernetes-specific SSRF (kubelet, etcd, SA token files)."""
         results = []
+        # Fetch baseline once to avoid FP from normal page content
+        baseline_body = ""
+        try:
+            async with session.get(url, ssl=False,
+                                  timeout=aiohttp.ClientTimeout(total=self.timeout),
+                                  allow_redirects=False) as baseline_resp:
+                baseline_body = await baseline_resp.text(errors='replace')
+        except Exception:
+            pass
+
         for payload, meta_type, indicators in K8S_SSRF_PAYLOADS:
             try:
                 test_url = self._inject_param(url, param, params, payload)
@@ -546,8 +619,15 @@ class SSRFScanner:
                                       allow_redirects=False) as resp:
                     body = await resp.text(errors='replace')
 
+                # Skip if response is very similar to baseline (normal HTML)
+                if baseline_body and len(body) > 200:
+                    similarity = SequenceMatcher(None, baseline_body[:2000], body[:2000]).ratio()
+                    if similarity > 0.85:
+                        continue
+
                 for ind in indicators:
-                    if ind.search(body):
+                    # Only count if indicator matches probe but NOT baseline
+                    if ind.search(body) and not ind.search(baseline_body):
                         results.append(SSRFResult(
                             url=url,
                             parameter=param,
@@ -571,6 +651,16 @@ class SSRFScanner:
     ) -> List[SSRFResult]:
         """v7.2: Test Elasticsearch SSRF."""
         results = []
+        # Fetch baseline to avoid FP from normal page content
+        baseline_body = ""
+        try:
+            async with session.get(url, ssl=False,
+                                  timeout=aiohttp.ClientTimeout(total=self.timeout),
+                                  allow_redirects=False) as baseline_resp:
+                baseline_body = await baseline_resp.text(errors='replace')
+        except Exception:
+            pass
+
         for payload, meta_type, indicators in ELASTICSEARCH_SSRF_PAYLOADS:
             try:
                 test_url = self._inject_param(url, param, params, payload)
@@ -579,8 +669,14 @@ class SSRFScanner:
                                       allow_redirects=False) as resp:
                     body = await resp.text(errors='replace')
 
+                # Skip if very similar to baseline
+                if baseline_body and len(body) > 200:
+                    similarity = SequenceMatcher(None, baseline_body[:2000], body[:2000]).ratio()
+                    if similarity > 0.85:
+                        continue
+
                 for ind in indicators:
-                    if ind.search(body):
+                    if ind.search(body) and not ind.search(baseline_body):
                         results.append(SSRFResult(
                             url=url,
                             parameter=param,

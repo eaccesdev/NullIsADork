@@ -53,6 +53,27 @@ GATEWAY_PATTERNS = [
     ("2checkout", r"(?:2checkout[.]com|TCO[.]loadPubKey)", None),
     ("paystack", r"(?:paystack[.]com|PaystackPop)", r"pk_(?:live|test)_[a-f0-9]{40}"),
     ("flutterwave", r"(?:flutterwave[.]com|FlutterwaveCheckout)", r"FLWPUBK-[a-f0-9]{32}-X"),
+    # v9.7: BNPL (Buy Now Pay Later)
+    ("afterpay", r"(?:afterpay[.]com|static[.]afterpay[.]com|afterpay-js|Afterpay[.]initialize)", None),
+    ("clearpay", r"(?:clearpay[.]co[.]uk|static[.]clearpay[.]co[.]uk)", None),
+    ("affirm", r"(?:cdn1[.]affirm[.]com|affirm[.]js|affirm[.]checkout)", None),
+    ("sezzle", r"(?:widget[.]sezzle[.]com|checkout[.]sezzle[.]com|sezzle-widget)", None),
+    ("zip", r"(?:zip[.]co|quadpay[.]com|zip-widget|quadpay-widget)", None),
+    ("splitit", r"(?:flex-fields[.]splitit[.]com|splitit[.]FlexFields)", None),
+    ("tabby", r"(?:checkout[.]tabby[.]ai|tabby-promo|tabby[.]checkout)", None),
+    ("tamara", r"(?:cdn[.]tamara[.]co|tamara-widget)", None),
+    # v9.7: Digital wallets
+    ("apple_pay", r"(?:apple-pay-button|ApplePaySession|apple[.]com/apple-pay|canMakePaymentsWithActiveCard)", None),
+    ("google_pay", r"(?:pay[.]google[.]com|google[.]payments|GooglePayButton|isReadyToPay)", None),
+    ("amazon_pay", r"(?:static-na[.]payments-amazon[.]com|amazon[.]Pay[.]renderButton|OffAmazonPayments)", None),
+    ("samsung_pay", r"(?:img[.]mpay[.]samsung[.]com|SamsungPay)", None),
+    ("shop_pay", r"(?:shop-pay|shopify[.]com.*shop.?pay|ShopifyPayments)", None),
+    # v9.7: Additional gateways
+    ("nmi", r"(?:secure[.]networkmerchants[.]com|CollectJS|nmi[.]com)", None),
+    ("usaepay", r"(?:usaepay[.]com|sandbox[.]usaepay[.]com)", None),
+    ("moneris", r"(?:esqa[.]moneris[.]com|www3[.]moneris[.]com)", None),
+    ("chargebee", r"(?:js[.]chargebee[.]com|Chargebee[.]init)", None),
+    ("gocardless", r"(?:pay[.]gocardless[.]com|gocardless-dropin-custom-element)", None),
 ]
 
 CHECKOUT_INDICATORS = [
@@ -61,7 +82,7 @@ CHECKOUT_INDICATORS = [
     r"(?:exp(?:iry|iration).?(?:date|month|year))",
     r"(?:cardholder|card.?holder)",
     r"(?:billing.?address|shipping.?address)",
-    r"(?:payment.?method|pay.?now|checkout|place.?order)",
+    r"(?:payment.?method|pay.?now|checkout.?(?:form|page|button|submit|step|complete|flow|success|review|confirm|process|cart)|place.?order)",
 ]
 
 # v5.0: Patterns for extracting sensitive data from JS blocks

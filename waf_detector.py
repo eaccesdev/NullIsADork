@@ -370,7 +370,7 @@ class WAFDetector:
                 "x-distil-cs": re.compile(r".+"),
             },
             "body": [
-                re.compile(r"distil", re.I),
+                re.compile(r"distil(?:_identify|Networks|\.js|_r_captcha)", re.I),
             ],
             "cookies": [re.compile(r"D_[A-Z]", re.I)],
             "risk": "extreme",
@@ -671,9 +671,13 @@ class WAFDetector:
             detected = []
             confidence_scores: Dict[str, float] = {}
             
+            # Minimum confidence threshold to avoid false positives from weak
+            # single-signal matches (e.g. a body-only regex hit scores 0.2).
+            MIN_CONFIDENCE = 0.3
+
             for waf_name, sigs in self.WAF_SIGNATURES.items():
                 score = self._match_signatures_scored(headers, body, cookies_str, sigs)
-                if score > 0:
+                if score >= MIN_CONFIDENCE:
                     detected.append(waf_name)
                     confidence_scores[waf_name] = min(score, 1.0)
                     risk = sigs.get("risk", "medium")

@@ -309,7 +309,13 @@ def normalize_url(url: str, base_domain: str) -> Optional[str]:
     url = url.strip()
 
     # Skip non-link schemes
-    if url.startswith(("mailto:", "tel:", "javascript:", "data:", "#", "ftp:")):
+    # Preserve SPA hash routes like #/dashboard — only skip plain anchors
+    if url.startswith("#"):
+        if url.startswith("#/"):
+            pass  # SPA route — keep it
+        else:
+            return None  # plain anchor like #section-name
+    if url.startswith(("mailto:", "tel:", "javascript:", "data:", "ftp:")):
         return None
 
     parsed = urlparse(url)
@@ -330,15 +336,18 @@ def normalize_url(url: str, base_domain: str) -> Optional[str]:
         if path.lower().endswith(ext):
             return None
 
-    # Rebuild clean URL (strip fragment, normalize)
+    # Rebuild clean URL (normalize, preserve SPA hash fragments)
     clean_path = path.rstrip("/") or "/"
+    # Keep fragment if it looks like a SPA route (starts with /)
+    fragment = parsed.fragment
+    keep_fragment = fragment.startswith("/") if fragment else False
     clean = urlunparse((
         parsed.scheme.lower() or "https",
         parsed.netloc.lower(),
         clean_path,
         parsed.params,
         parsed.query,
-        "",  # no fragment
+        fragment if keep_fragment else "",
     ))
     return clean
 
@@ -349,7 +358,7 @@ def normalize_url(url: str, base_domain: str) -> Optional[str]:
 
 # Regex-based link extraction (faster than BeautifulSoup for large pages)
 RE_HREF = re.compile(
-    r'''(?:href|src|action)\s*=\s*["']([^"'#][^"']{0,500})["']''',
+    r'''(?:href|src|action)\s*=\s*["']([^"']{1,501})["']''',
     re.IGNORECASE,
 )
 RE_META_REFRESH = re.compile(
@@ -384,6 +393,60 @@ RE_TITLE = re.compile(
     r"<title[^>]*>(.*?)</title>",
     re.IGNORECASE | re.DOTALL,
 )
+
+# Inline <script> block content (no src attribute)
+RE_INLINE_SCRIPT = re.compile(
+    r"<script(?![^>]*\bsrc\s*=)[^>]*>(.*?)</script>",
+    re.IGNORECASE | re.DOTALL,
+)
+
+# Patterns for extracting endpoints from JS code
+RE_JS_FETCH = re.compile(
+    r'''(?:fetch|axios(?:\.get|\.post|\.put|\.delete|\.patch)?|\$\.(?:get|post|ajax)|XMLHttpRequest[^;]*\.open)\s*\(\s*["'`]([^"'`]{4,300})["'`]''',
+    re.IGNORECASE,
+)
+RE_JS_API_STRING = re.compile(
+    r'''["'`]((?:https?://[^"'`\s]{4,200})|(?:/(?:api|v[0-9]+|graphql|rest|wp-json)[^"'`\s]{0,200}))["'`]''',
+    re.IGNORECASE,
+)
+
+
+def extract_inline_js_endpoints(html: str, page_url: str, base_domain: str) -> Set[str]:
+    """
+    Extract URLs and API endpoints from inline <script> blocks.
+
+    Looks for:
+    - fetch(), axios, $.get/$.post, XMLHttpRequest.open calls
+    - String literals containing /api/, /v1/, /v2/, /graphql, etc.
+
+    Returns a set of normalized same-domain URLs.
+    """
+    endpoints: Set[str] = set()
+
+    for script_match in RE_INLINE_SCRIPT.finditer(html):
+        js_code = script_match.group(1)
+        if not js_code or len(js_code.strip()) < 5:
+            continue
+
+        # Extract from fetch/axios/XHR calls
+        for m in RE_JS_FETCH.finditer(js_code):
+            raw = m.group(1).strip()
+            if raw:
+                full = urljoin(page_url, raw)
+                norm = normalize_url(full, base_domain)
+                if norm:
+                    endpoints.add(norm)
+
+        # Extract API-pattern string literals
+        for m in RE_JS_API_STRING.finditer(js_code):
+            raw = m.group(1).strip()
+            if raw:
+                full = urljoin(page_url, raw)
+                norm = normalize_url(full, base_domain)
+                if norm:
+                    endpoints.add(norm)
+
+    return endpoints
 
 
 def extract_links(html: str, page_url: str, base_domain: str) -> Tuple[
@@ -453,6 +516,10 @@ def extract_links(html: str, page_url: str, base_domain: str) -> Tuple[
         base = base_domain.lower().split(":")[0]
         if host == base:
             scripts.add(full)
+
+    # -- Inline JS endpoint extraction --
+    inline_endpoints = extract_inline_js_endpoints(html, page_url, base_domain)
+    links.update(inline_endpoints)
 
     return links, forms, scripts
 

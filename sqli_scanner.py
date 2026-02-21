@@ -109,7 +109,6 @@ class SQLiScanner:
             re.compile(r"MariaDB server version", re.I),
             re.compile(r"You have an error in your SQL syntax", re.I),
             re.compile(r"com\.mysql\.jdbc", re.I),
-            re.compile(r"Unclosed quotation mark", re.I),
         ],
         "mssql": [
             re.compile(r"Driver.*? SQL Server", re.I),
@@ -123,6 +122,12 @@ class SQLiScanner:
             re.compile(r"Unclosed quotation mark after.*?character string", re.I),
             re.compile(r"Procedure or function .+ expects parameter", re.I),
             re.compile(r"Conversion failed when converting", re.I),
+            re.compile(r"Unclosed quotation mark", re.I),
+            re.compile(r"\b80040e14\b", re.I),
+            re.compile(r"SqlClient\.SqlException", re.I),
+            re.compile(r"System\.Data\.SqlClient", re.I),
+            re.compile(r"Incorrect syntax near", re.I),
+            re.compile(r"Microsoft OLE DB Provider", re.I),
         ],
         "postgresql": [
             re.compile(r"PostgreSQL.*?ERROR", re.I),
@@ -2870,9 +2875,11 @@ class SQLiScanner:
                 '/support/', '/careers/', '/jobs/', '/team/', '/staff/',
                 '/partners/', '/features/', '/resources/', '/events/',
                 '/webinar/', '/podcast/', '/newsletter/', '/subscribe/',
-                '/signup', '/register', '/login', '/auth/', '/oauth/',
             )
-            if not _has_params and any(pat in _path_lower for pat in _content_path_patterns):
+            # Login/auth/register paths should NOT be skipped — they have POST forms
+            _login_paths = ('/signup', '/register', '/login', '/auth/', '/oauth/')
+            _is_login_path = any(pat in _path_lower for pat in _login_paths)
+            if not _has_params and not _is_login_path and any(pat in _path_lower for pat in _content_path_patterns):
                 logger.debug(f"[SQLi] Skip content path URL (no params): {url[:80]}")
                 return results
             
@@ -2980,9 +2987,14 @@ class SQLiScanner:
                     results.sort(key=lambda r: _type_priority.get(r.injection_type, 9))
             
             # If URL param injection already confirmed, skip slower injection points
-            # — the dumper needs those seconds more than we need cookie/header SQLi
+            # — but still do POST discovery since POST forms may have different injection surfaces
             if results:
-                logger.info(f"SQLi confirmed via URL params — skipping cookie/header/POST/JSON injection for {url[:60]}")
+                logger.info(f"SQLi confirmed via URL params — skipping cookie/header injection for {url[:60]}")
+                # Still do POST/JSON discovery even when GET params are vulnerable
+                forms = await self.discover_post_params(url, session)
+                for form in forms:
+                    post_results = await self.test_post_injection(form, session, waf_name)
+                    results.extend(post_results)
                 return results
             
             # ═══ 2. Cookie Injection ═══
