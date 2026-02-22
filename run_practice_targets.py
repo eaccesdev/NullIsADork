@@ -787,19 +787,72 @@ async def full_practice_scan(target: dict, config: DorkerConfig, scan_idx: int, 
 
         # ═══════ PHASE 8: Port Scan (if enabled) ═══════
         if config.port_scan_enabled:
-            print(f"  Phase 8: Port Scan...")
+            print(f"  Phase 8: Port Scan + Exploit...")
             try:
                 port_scanner = PortScanner(config=config)
                 port_result = await asyncio.wait_for(
                     port_scanner.scan_and_report(url),
-                    timeout=60,
+                    timeout=120,
                 )
                 if port_result and port_result.open_ports:
                     report["findings"]["ports"] = [
-                        {"port": p.port, "service": p.service, "banner": p.banner}
+                        {"port": p.port, "service": p.service, "banner": p.banner,
+                         "risk": p.risk, "version": p.version}
                         for p in port_result.open_ports
                     ]
                     print(f"  ✅ Ports: {len(port_result.open_ports)} open")
+
+                    # v9.9: Capture exploit results
+                    exploit_report = getattr(port_result, '_exploit_report', None)
+                    if exploit_report and exploit_report.results:
+                        report["findings"]["port_exploits"] = []
+                        for er in exploit_report.results:
+                            report["findings"]["port_exploits"].append({
+                                "service": er.service, "port": er.port,
+                                "creds": er.creds_used,
+                                "cards": len(er.cards_found),
+                                "keys": len(er.gateway_keys),
+                                "rows": er.rows_dumped,
+                                "creds_found": [c for c in er.credentials_found],
+                                "vulns": [v for v in er.vulnerabilities],
+                            })
+                        pe_cards = exploit_report.total_cards
+                        pe_keys = exploit_report.total_keys
+                        pe_creds = exploit_report.total_creds
+                        pe_vulns = exploit_report.total_vulns
+                        print(f"  ✅ Port Exploit: {len(exploit_report.results)} services | "
+                              f"{pe_cards} cards, {pe_keys} keys, {pe_creds} creds, {pe_vulns} vulns")
+
+                        # v9.9: Alt-HTTP WAF-bypass re-scan
+                        if exploit_report.alt_http_urls:
+                            print(f"  Phase 8b: Alt-HTTP WAF-bypass ({len(exploit_report.alt_http_urls)} URLs)...")
+                            alt_sqli_count = 0
+                            for alt_url in exploit_report.alt_http_urls[:3]:
+                                try:
+                                    alt_crawler = RecursiveCrawler(config=config)
+                                    alt_crawl = await asyncio.wait_for(
+                                        alt_crawler.crawl(alt_url, session), timeout=30
+                                    )
+                                    if alt_crawl:
+                                        for page in alt_crawl.pages:
+                                            if '=' in page.url and page.url not in discovered_param_urls:
+                                                discovered_param_urls.add(page.url)
+                                                try:
+                                                    sqli_results_alt = await sqli_scanner.scan(page.url, session)
+                                                    if sqli_results_alt:
+                                                        for sr in sqli_results_alt:
+                                                            report["findings"]["sqli"].append({
+                                                                "url": sr.url, "param": sr.parameter,
+                                                                "technique": sr.technique,
+                                                                "source": "alt-http",
+                                                            })
+                                                            alt_sqli_count += 1
+                                                except Exception:
+                                                    pass
+                                except Exception:
+                                    pass
+                            if alt_sqli_count:
+                                print(f"  ✅ Alt-HTTP: {alt_sqli_count} new SQLi found")
                 else:
                     print(f"  ℹ️  No open ports")
             except Exception as e:
@@ -810,6 +863,11 @@ async def full_practice_scan(target: dict, config: DorkerConfig, scan_idx: int, 
     # ═══════ BUILD SUMMARY ═══════
     js_secret_count = len((report["findings"].get("js_analysis") or {}).get("secrets", []))
     all_secrets_count = len(report["findings"]["secrets"]) + js_secret_count
+    port_exploits = report["findings"].get("port_exploits", [])
+    port_exploit_creds = sum(len(pe.get("creds", [])) for pe in port_exploits)
+    port_exploit_vulns = sum(len(pe.get("vulns", [])) for pe in port_exploits)
+    port_exploit_cards = sum(pe.get("cards", 0) for pe in port_exploits)
+    port_exploit_keys = sum(pe.get("keys", 0) for pe in port_exploits)
     total_findings = (
         all_secrets_count
         + len(report["findings"]["sqli"])
@@ -817,6 +875,7 @@ async def full_practice_scan(target: dict, config: DorkerConfig, scan_idx: int, 
         + sum(report["findings"]["vulns"].values())
         + (1 if (report["findings"]["payment"].get("checkout") or {}).get("is_checkout") else 0)
         + len(report["findings"]["ports"])
+        + port_exploit_creds + port_exploit_vulns
     )
 
     report["summary"] = {
@@ -846,6 +905,8 @@ async def full_practice_scan(target: dict, config: DorkerConfig, scan_idx: int, 
     print(f"  Payment/Checkout:  {'✅ YES' if report['summary']['payment_detected'] else '❌ No'}")
     print(f"  Pages Crawled:     {len(crawled_pages)}")
     print(f"  Param URLs:        {len(discovered_param_urls)}")
+    if port_exploits:
+        print(f"  Port Exploits:     {len(port_exploits)} services | {port_exploit_creds} creds | {port_exploit_vulns} vulns | {port_exploit_cards} cards | {port_exploit_keys} keys")
 
     # Check against expectations
     print(f"\n  Expected vs Actual:")
