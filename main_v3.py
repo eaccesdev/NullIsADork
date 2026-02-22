@@ -402,20 +402,22 @@ class MemoryMonitor:
         self._gc_count += 1
         logger.info(f"[MEM] GC #{self._gc_count}: collected {collected} objects, now {self.rss_mb:.0f}MB")
         
-        # If critical, also kill orphan chrome-headless processes to reclaim system RAM
-        if status == "critical":
+        # If critical, also kill orphan browser processes to reclaim system RAM
+        # Also kill at warn level — Playwright node orphans pile up fast
+        if status in ("critical", "warn"):
             self._kill_orphan_browsers()
         
         return True
     
     def _kill_orphan_browsers(self):
-        """Kill chrome-headless child processes to free system memory in emergencies."""
+        """Kill browser child processes (chrome, firefox, camoufox, playwright node) to free system memory."""
         try:
             current = psutil.Process()
             killed = 0
             for child in current.children(recursive=True):
                 try:
-                    if "chrome" in child.name().lower() or "chromium" in child.name().lower():
+                    cname = child.name().lower()
+                    if any(k in cname for k in ("chrome", "chromium", "node", "firefox", "camoufox")):
                         child.kill()
                         killed += 1
                 except (psutil.NoSuchProcess, psutil.AccessDenied):
@@ -5488,7 +5490,7 @@ class MadyDorkerPipeline:
         # 5. AI-powered dork generation
         if self.ai_dorker and getattr(self.config, 'ai_dorks_enabled', True):
             try:
-                categories = ["sqli", "secrets", "gateways", "admin"]
+                categories = ["sqli", "secrets", "gateways", "admin", "cards", "checkout", "ecommerce"]
                 ai_new_dorks: List[str] = []
                 for cat in categories:
                     try:

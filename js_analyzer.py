@@ -133,7 +133,6 @@ JS_SECRET_PATTERNS = [
     (re.compile(r'''["'`]Bearer\s+([a-zA-Z0-9_\-\.]{20,})["'`]'''), "bearer_token"),
     # AWS keys
     (re.compile(r'''["'`](AKIA[A-Z0-9]{16})["'`]'''), "aws_access_key"),
-    (re.compile(r'''["'`]([a-zA-Z0-9/+=]{40})["'`]'''), "possible_aws_secret"),
     # Stripe keys
     (re.compile(r'''["'`](sk_(?:live|test)_[a-zA-Z0-9_-]{24,})["'`]'''), "stripe_secret"),
     (re.compile(r'''["'`](pk_(?:live|test)_[a-zA-Z0-9_-]{24,})["'`]'''), "stripe_publishable"),
@@ -271,8 +270,8 @@ class JSBundleAnalyzer:
     def __init__(
         self,
         timeout: int = 30,
-        max_js_files: int = 60,
-        max_js_size_mb: float = 15.0,
+        max_js_files: int = 30,
+        max_js_size_mb: float = 5.0,
         user_agent: str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     ):
         self.timeout = timeout
@@ -364,9 +363,9 @@ class JSBundleAnalyzer:
                     f"({result.total_js_bytes / 1024:.0f} KB) from {parsed.netloc}"
                 )
 
-            # Step 4: Analyze each JS file
+            # Step 4: Analyze each JS file (offload sync regex to thread pool)
             for js_url, js_code in js_contents:
-                self._analyze_js_code(js_code, js_url, base_url, result)
+                await asyncio.to_thread(self._analyze_js_code, js_code, js_url, base_url, result)
 
             # Deduplicate
             self._deduplicate(result)
@@ -767,8 +766,14 @@ class JSBundleAnalyzer:
             (re.compile(r"new\s+WebSocket\s*\(\s*[\x22\x27]wss?://[^\x22\x27]+(api|admin|internal|private)[^\x22\x27 ]*[\x22\x27]", re.IGNORECASE), "WebSocket to sensitive endpoint", 0.8),
         ]
 
+        MAX_DANGEROUS_PER_FILE = 5
+        dangerous_count = 0
         for pattern, label, confidence in dangerous:
+            if dangerous_count >= MAX_DANGEROUS_PER_FILE:
+                break
             for m in pattern.finditer(js_code):
+                if dangerous_count >= MAX_DANGEROUS_PER_FILE:
+                    break
                 start = max(0, m.start() - 80)
                 end = min(len(js_code), m.end() + 80)
                 context = js_code[start:end].strip()
@@ -786,6 +791,7 @@ class JSBundleAnalyzer:
                     source_file=js_url,
                     confidence=confidence,
                 ))
+                dangerous_count += 1
 
 
     def _extract_hidden_api_keys(self, js_code: str, js_url: str, result: JSAnalysisResult):
@@ -798,9 +804,14 @@ class JSBundleAnalyzer:
             'Bearer ', 'Basic ', 'eyJ',
         )
 
-        # Base64-encoded strings that decode to key-like formats
+        # Base64-encoded strings that decode to key-like formats (cap matches)
+        MAX_B64_CHECKS = 200
         b64_re = re.compile(r'["\x27]([A-Za-z0-9+/=]{20,})["\x27]')
+        b64_checked = 0
         for m in b64_re.finditer(js_code):
+            b64_checked += 1
+            if b64_checked > MAX_B64_CHECKS:
+                break
             raw = m.group(1)
             try:
                 decoded = base64.b64decode(raw, validate=True).decode('utf-8', errors='ignore')
@@ -971,10 +982,16 @@ class JSBundleAnalyzer:
         """Detect DOM XSS by finding source-to-sink proximity in JS code."""
         CONTEXT_WINDOW = 800  # chars around a match to look for counterpart
 
+        MAX_SINK_SOURCE_HITS = 50
+
         source_hits = []
         for pat in self._DOM_XSS_SOURCES:
             for m in pat.finditer(js_code):
                 source_hits.append((pat.pattern, m))
+                if len(source_hits) >= MAX_SINK_SOURCE_HITS:
+                    break
+            if len(source_hits) >= MAX_SINK_SOURCE_HITS:
+                break
 
         if not source_hits:
             return
@@ -983,6 +1000,10 @@ class JSBundleAnalyzer:
         for pat in self._DOM_XSS_SINKS:
             for m in pat.finditer(js_code):
                 sink_hits.append((pat.pattern, m))
+                if len(sink_hits) >= MAX_SINK_SOURCE_HITS:
+                    break
+            if len(sink_hits) >= MAX_SINK_SOURCE_HITS:
+                break
 
         if not sink_hits:
             return
