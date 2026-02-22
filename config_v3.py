@@ -513,9 +513,31 @@ class DorkerConfig:
     lfi_enabled: bool = True
     ssrf_enabled: bool = True
     cors_enabled: bool = False  # v8.4: disabled — low-value noise, wastes time
-    redirect_enabled: bool = False  # v8.4: disabled — low-value noise
+    redirect_enabled: bool = True  # v9.11: re-enabled with confidence gate in pipeline
     crlf_enabled: bool = False  # v8.4: disabled — low-value noise
     prototype_enabled: bool = False  # v8.4: disabled — low-value, wastes time
+
+    # =============== EXTENDED SCANNER ENABLES (v9.11) ===============
+    xxe_enabled: bool = True
+    jwt_enabled: bool = True
+    graphql_enabled: bool = True
+    deser_enabled: bool = True
+    smuggling_enabled: bool = True
+    checkout_enabled: bool = True
+    cmdi_enabled: bool = True           # Command injection scanner
+    upload_scan_enabled: bool = True    # File upload vulnerability scanner
+    idor_enabled: bool = True           # Insecure Direct Object Reference scanner
+    subtakeover_enabled: bool = True    # Subdomain takeover detection
+    cloud_misconfig_enabled: bool = True  # Cloud misconfiguration scanner
+    credential_test_enabled: bool = True  # Auto-test dumped creds against login forms
+
+    # =============== PIPELINE AUTOMATION (v9.11) ===============
+    ratelimit_bypass_auto: bool = True    # Auto-run ratelimit bypass after WAF detection
+    api_fuzzer_auto: bool = True          # Auto-fuzz discovered API endpoints
+    wayback_enabled: bool = True          # Wayback Machine URL mining
+    domain_intel_enabled: bool = True     # Domain intelligence profiling
+    scheduled_scan_enabled: bool = False  # Scheduled/recurring scans (off by default)
+    scheduled_scan_interval: int = 86400  # Recurring scan interval in seconds (default: 24h)
 
     # =============== AUTO DUMPER (v3.18) ===============
     auto_dump_enabled: bool = True  # Unified dump orchestrator

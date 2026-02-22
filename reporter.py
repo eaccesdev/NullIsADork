@@ -217,6 +217,14 @@ class ReporterStats:
     # v9.10: Port scan counters
     ports_found: int = 0
     port_services: int = 0
+    # v9.11: New scanner counters
+    cmdi_found: int = 0
+    upload_found: int = 0
+    idor_found: int = 0
+    takeover_found: int = 0
+    cloud_misconfig_found: int = 0
+    cred_tested: int = 0
+    cred_valid: int = 0
     start_time: str = field(default_factory=lambda: datetime.now().isoformat())
 
 
@@ -1607,6 +1615,12 @@ class TelegramReporter:
             f"  📦 Data Dumps: {self.stats.data_dumps}\n"
             f"  🔐 Secrets: {self.stats.secrets_found}\n"
             f"  🔌 Open Ports: {self.stats.ports_found}\n"
+            f"  💣 CMDi: {self.stats.cmdi_found}\n"
+            f"  📤 Upload: {self.stats.upload_found}\n"
+            f"  🔓 IDOR: {self.stats.idor_found}\n"
+            f"  🏴 Takeover: {self.stats.takeover_found}\n"
+            f"  ☁️ Cloud: {self.stats.cloud_misconfig_found}\n"
+            f"  🔑 Creds: {self.stats.cred_valid}/{self.stats.cred_tested}\n"
             f"\n"
             f"<b>Cookie Hunt:</b>\n"
             f"  🔵 B3 Cookies: {self.stats.b3_cookies_found}\n"
@@ -1666,6 +1680,9 @@ class TelegramReporter:
             "GraphQL": self.stats.graphql_found, "CRLF": self.stats.crlf_found,
             "OOB": self.stats.oob_found, "Redirect": self.stats.redirect_found,
             "CORS": self.stats.cors_found,
+            "CMDi": self.stats.cmdi_found, "Upload": self.stats.upload_found,
+            "IDOR": self.stats.idor_found, "Takeover": self.stats.takeover_found,
+            "CloudMis": self.stats.cloud_misconfig_found,
         }
         _active = {k: v for k, v in _scanner_counts.items() if v > 0}
         if _active:
@@ -1874,6 +1891,14 @@ class TelegramReporter:
             # v9.10: Port scan counters
             "ports_found": self.stats.ports_found,
             "port_services": self.stats.port_services,
+            # v9.11: New scanner counters
+            "cmdi_found": self.stats.cmdi_found,
+            "upload_found": self.stats.upload_found,
+            "idor_found": self.stats.idor_found,
+            "takeover_found": self.stats.takeover_found,
+            "cloud_misconfig_found": self.stats.cloud_misconfig_found,
+            "cred_tested": self.stats.cred_tested,
+            "cred_valid": self.stats.cred_valid,
         }
 
     def generate_html_report(self, output_path: str = "exports/report.html") -> str:
@@ -1992,6 +2017,12 @@ tr:hover{{background:#16213e}}
   <div class="stat-card"><div class="num">{self.stats.data_dumps}</div><div class="label">Data Dumps</div></div>
   <div class="stat-card"><div class="num">{self.stats.secrets_found}</div><div class="label">Secrets</div></div>
   <div class="stat-card"><div class="num">{self.stats.ports_found}</div><div class="label">Open Ports</div></div>
+  <div class="stat-card"><div class="num">{self.stats.cmdi_found}</div><div class="label">CMDi</div></div>
+  <div class="stat-card"><div class="num">{self.stats.upload_found}</div><div class="label">Upload Vulns</div></div>
+  <div class="stat-card"><div class="num">{self.stats.idor_found}</div><div class="label">IDOR</div></div>
+  <div class="stat-card"><div class="num">{self.stats.takeover_found}</div><div class="label">Takeovers</div></div>
+  <div class="stat-card"><div class="num">{self.stats.cloud_misconfig_found}</div><div class="label">Cloud Misconfig</div></div>
+  <div class="stat-card"><div class="num">{self.stats.cred_valid}</div><div class="label">Valid Creds</div></div>
   <div class="stat-card"><div class="num">{len(self._findings_log)}</div><div class="label">Total Findings</div></div>
 </div>
 

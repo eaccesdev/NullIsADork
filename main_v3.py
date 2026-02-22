@@ -316,6 +316,42 @@ try:
 except ImportError:
     HAS_API_FUZZER = False
 
+try:
+    from cmdi_scanner import CommandInjectionScanner
+    HAS_CMDI = True
+except ImportError:
+    HAS_CMDI = False
+
+try:
+    from upload_scanner import FileUploadScanner
+    HAS_UPLOAD_SCAN = True
+except ImportError:
+    HAS_UPLOAD_SCAN = False
+
+try:
+    from idor_scanner import IDORScanner
+    HAS_IDOR = True
+except ImportError:
+    HAS_IDOR = False
+
+try:
+    from takeover_scanner import SubdomainTakeoverScanner
+    HAS_TAKEOVER = True
+except ImportError:
+    HAS_TAKEOVER = False
+
+try:
+    from cloud_misconfig import CloudMisconfigScanner
+    HAS_CLOUD_MISCONFIG = True
+except ImportError:
+    HAS_CLOUD_MISCONFIG = False
+
+try:
+    from credential_tester import CredentialTester
+    HAS_CRED_TESTER = True
+except ImportError:
+    HAS_CRED_TESTER = False
+
 
 # ═══════════════ MEMORY BOUNDS (v5.0) ═══════════════
 import psutil
@@ -1048,6 +1084,23 @@ class MadyDorkerPipeline:
             )
             logger.info("🔍 API fuzzer enabled (endpoint discovery + auth bypass + IDOR + param fuzz)")
 
+        # ───── v9.11 New Scanners ─────
+        self.cmdi_scanner = CommandInjectionScanner(config=self.config) if HAS_CMDI and getattr(self.config, 'cmdi_enabled', True) else None
+        self.upload_scanner = FileUploadScanner(config=self.config) if HAS_UPLOAD_SCAN and getattr(self.config, 'upload_scan_enabled', True) else None
+        self.idor_scanner = IDORScanner(config=self.config) if HAS_IDOR and getattr(self.config, 'idor_enabled', True) else None
+        self.takeover_scanner = SubdomainTakeoverScanner(config=self.config) if HAS_TAKEOVER and getattr(self.config, 'subtakeover_enabled', True) else None
+        self.cloud_misconfig_scanner = CloudMisconfigScanner(config=self.config) if HAS_CLOUD_MISCONFIG and getattr(self.config, 'cloud_misconfig_enabled', True) else None
+        self.cred_tester = CredentialTester(config=self.config) if HAS_CRED_TESTER and getattr(self.config, 'credential_test_enabled', True) else None
+
+        _v911_scanners = [self.cmdi_scanner, self.upload_scanner, self.idor_scanner,
+                          self.takeover_scanner, self.cloud_misconfig_scanner, self.cred_tester]
+        _v911_count = sum(1 for s in _v911_scanners if s)
+        if _v911_count:
+            logger.info(f"🛡️ v9.11 scanners enabled: {_v911_count}/6 (cmdi/upload/idor/takeover/cloud/cred)")
+
+        # Scheduled scan state (v9.11)
+        self._scheduled_tasks: Dict[str, asyncio.Task] = {}
+
         # Memory monitor (v5.0)
         self.memory_monitor = MemoryMonitor(
             max_rss_mb=getattr(self.config, 'max_memory_mb', 768)
@@ -1059,12 +1112,14 @@ class MadyDorkerPipeline:
             self.redirect_scanner, self.crlf_scanner,
             self.xxe_scanner, self.jwt_scanner, self.graphql_scanner,
             self.deser_scanner, self.prototype_scanner, self.smuggling_scanner,
+            self.cmdi_scanner, self.upload_scanner, self.idor_scanner,
         ]
         _ext_count = sum(1 for s in _all_scanners if s)
-        _v5_extras = sum(1 for s in [self.checkout_analyzer, self.wayback_miner, self.domain_intel] if s)
+        _v5_extras = sum(1 for s in [self.checkout_analyzer, self.wayback_miner, self.domain_intel,
+                                     self.takeover_scanner, self.cloud_misconfig_scanner, self.cred_tester] if s)
         if _ext_count:
             logger.info(
-                f"🎯 Vuln scanners enabled: {_ext_count}/14 | Extras: {_v5_extras}/3 (checkout/wayback/intel)"
+                f"🎯 Vuln scanners enabled: {_ext_count}/17 | Extras: {_v5_extras}/6 (checkout/wayback/intel/takeover/cloud/cred)"
             )
 
         # Auto Dumper — unified dump orchestrator (v3.18)
@@ -2274,6 +2329,34 @@ class MadyDorkerPipeline:
                                         )
 
                             if should_skip:
+                                # v9.11: Auto-wire ratelimit bypass before giving up
+                                if self.ratelimit_bypass and getattr(self.config, 'ratelimit_bypass_auto', True):
+                                    try:
+                                        logger.info(f"[WAF] Attempting ratelimit bypass for {url[:60]}...")
+                                        bypass_result = await asyncio.wait_for(
+                                            self.ratelimit_bypass.bypass(url, session=session),
+                                            timeout=30.0,
+                                        )
+                                        if bypass_result and getattr(bypass_result, 'success', False):
+                                            logger.info(f"[WAF] Ratelimit bypass succeeded for {url[:60]} via {getattr(bypass_result, 'method', 'unknown')}")
+                                            should_skip = False  # Override — bypass worked
+                                            if self.reporter:
+                                                try:
+                                                    await self._report_dedup(
+                                                        url, "waf_bypass", waf_name or "unknown",
+                                                        f"🚀 <b>WAF Bypass Succeeded</b>\n"
+                                                        f"<b>Target:</b> <code>{url[:100]}</code>\n"
+                                                        f"<b>WAF:</b> {waf_name or 'unknown'}\n"
+                                                        f"<b>Method:</b> {getattr(bypass_result, 'method', 'unknown')}",
+                                                    )
+                                                except Exception:
+                                                    pass
+                                    except asyncio.TimeoutError:
+                                        logger.debug(f"[WAF] Ratelimit bypass timed out for {url[:60]}")
+                                    except Exception as e:
+                                        logger.debug(f"[WAF] Ratelimit bypass error: {e}")
+
+                            if should_skip:
                                 logger.info(
                                     f"Skipping {url} — {waf_info.risk_level} protection ({waf_info.waf or waf_info.bot_protection})"
                                 )
@@ -2488,11 +2571,50 @@ class MadyDorkerPipeline:
                         except Exception as e:
                             logger.debug(f"Nuclei scan failed: {e}")
 
+                    async def _stage_takeover_scan():
+                        """Step 1d (v9.11): Subdomain takeover detection."""
+                        if not self.takeover_scanner:
+                            return
+                        if _has_query_params:
+                            return  # Domain-level only
+                        try:
+                            takeover_results = await asyncio.wait_for(
+                                self.takeover_scanner.scan_domain(domain),
+                                timeout=30.0,
+                            )
+                            if takeover_results:
+                                if hasattr(self, 'reporter') and self.reporter:
+                                    self.reporter.stats.takeover_found += len(takeover_results)
+                                result["subdomain_takeover"] = [
+                                    {"subdomain": r.subdomain, "service": r.service,
+                                     "cname": r.cname_target, "confidence": r.confidence,
+                                     "severity": r.severity}
+                                    for r in takeover_results
+                                ]
+                                for tr in takeover_results:
+                                    _conf_bar = '█' * int(tr.confidence * 5) + '░' * (5 - int(tr.confidence * 5))
+                                    await self._report_dedup(
+                                        url, "takeover", f"{tr.subdomain}:{tr.service}",
+                                        f"━━━━━━━━━━━━━━━━━━━━\n"
+                                        f"🏴 <b>Subdomain Takeover</b>\n\n"
+                                        f"<b>Subdomain:</b> <code>{tr.subdomain}</code>\n"
+                                        f"<b>Service:</b>   {tr.service}\n"
+                                        f"<b>CNAME:</b>     <code>{tr.cname_target}</code>\n"
+                                        f"<b>Type:</b>      {tr.takeover_type}\n\n"
+                                        f"{_conf_bar} {tr.confidence:.0%} confidence\n"
+                                        f"━━━━━━━━━━━━━━━━━━━━",
+                                    )
+                        except asyncio.TimeoutError:
+                            logger.debug(f"Takeover scan timed out for {domain}")
+                        except Exception as e:
+                            logger.debug(f"Takeover scan error: {e}")
+
                     # Fire all recon stages in parallel
                     await asyncio.gather(
                         _stage_port_scan(),
                         _stage_subdomain_enum(),
                         _stage_nuclei_scan(),
+                        _stage_takeover_scan(),
                         return_exceptions=True,
                     )
 
@@ -4909,7 +5031,129 @@ class MadyDorkerPipeline:
                         except Exception as e:
                             logger.debug(f"Checkout analysis error: {e}")
 
-                    # Launch all 15 scanners in parallel (v7.0 perf optimization)
+                    # ───── v9.11 New Scanner Functions ─────
+
+                    async def _scan_cmdi():
+                        if not self.cmdi_scanner:
+                            return
+                        if _is_static_ext or not _has_query_params:
+                            return  # CMDi needs injectable params
+                        try:
+                            cmdi_results = await self.cmdi_scanner.scan(url, session)
+                            if cmdi_results:
+                                if hasattr(self, 'reporter') and self.reporter:
+                                    self.reporter.stats.cmdi_found += len(cmdi_results)
+                                result["cmdi"] = [
+                                    {"param": r.parameter, "technique": r.technique,
+                                     "os": r.os_detected, "confidence": r.confidence,
+                                     "severity": r.severity}
+                                    for r in cmdi_results
+                                ]
+                                for cr in cmdi_results:
+                                    _conf_bar = '█' * int(cr.confidence * 5) + '░' * (5 - int(cr.confidence * 5))
+                                    await self._report_dedup(
+                                        url, "cmdi", f"{cr.parameter}:{cr.technique}",
+                                        f"━━━━━━━━━━━━━━━━━━━━\n"
+                                        f"💣 <b>Command Injection</b>\n\n"
+                                        f"<b>Target:</b>    <code>{url[:100]}</code>\n"
+                                        f"<b>Param:</b>     <code>{cr.parameter}</code>\n"
+                                        f"<b>Technique:</b> {cr.technique}\n"
+                                        f"<b>OS:</b>        {cr.os_detected}\n\n"
+                                        f"{_conf_bar} {cr.confidence:.0%} confidence\n"
+                                        f"━━━━━━━━━━━━━━━━━━━━",
+                                    )
+                        except Exception as e:
+                            logger.debug(f"CMDi scan error: {e}")
+
+                    async def _scan_upload():
+                        if not self.upload_scanner:
+                            return
+                        if _is_static_ext:
+                            return
+                        try:
+                            upload_results = await self.upload_scanner.scan(url, session)
+                            if upload_results:
+                                if hasattr(self, 'reporter') and self.reporter:
+                                    self.reporter.stats.upload_found += len(upload_results)
+                                result["upload"] = [
+                                    {"endpoint": r.upload_url, "technique": r.technique,
+                                     "file_type": r.file_type, "severity": r.severity}
+                                    for r in upload_results
+                                ]
+                                for ur in upload_results:
+                                    await self._report_dedup(
+                                        url, "upload", f"{ur.upload_url}:{ur.technique}",
+                                        f"━━━━━━━━━━━━━━━━━━━━\n"
+                                        f"📤 <b>File Upload Vulnerability</b>\n\n"
+                                        f"<b>Target:</b>    <code>{url[:100]}</code>\n"
+                                        f"<b>Endpoint:</b>  <code>{ur.upload_url[:100]}</code>\n"
+                                        f"<b>Technique:</b> {ur.technique}\n"
+                                        f"<b>Type:</b>      {ur.file_type}\n"
+                                        f"━━━━━━━━━━━━━━━━━━━━",
+                                    )
+                        except Exception as e:
+                            logger.debug(f"Upload scan error: {e}")
+
+                    async def _scan_idor():
+                        if not self.idor_scanner:
+                            return
+                        if _is_static_ext or not _has_query_params:
+                            return  # IDOR needs params or path IDs
+                        try:
+                            idor_results = await self.idor_scanner.scan(url, session)
+                            if idor_results:
+                                if hasattr(self, 'reporter') and self.reporter:
+                                    self.reporter.stats.idor_found += len(idor_results)
+                                result["idor"] = [
+                                    {"param": r.parameter, "original_id": r.original_value,
+                                     "test_id": r.tested_value, "data_type": r.data_type,
+                                     "confidence": r.confidence, "severity": r.severity}
+                                    for r in idor_results
+                                ]
+                                for ir in idor_results:
+                                    _conf_bar = '█' * int(ir.confidence * 5) + '░' * (5 - int(ir.confidence * 5))
+                                    await self._report_dedup(
+                                        url, "idor", f"{ir.parameter}:{ir.original_value}",
+                                        f"━━━━━━━━━━━━━━━━━━━━\n"
+                                        f"🔓 <b>IDOR — Insecure Direct Object Ref</b>\n\n"
+                                        f"<b>Target:</b>  <code>{url[:100]}</code>\n"
+                                        f"<b>Param:</b>   <code>{ir.parameter}</code>\n"
+                                        f"<b>ID:</b>      {ir.original_value} → {ir.tested_value}\n"
+                                        f"<b>Data:</b>    {ir.data_type}\n\n"
+                                        f"{_conf_bar} {ir.confidence:.0%} confidence\n"
+                                        f"━━━━━━━━━━━━━━━━━━━━",
+                                    )
+                        except Exception as e:
+                            logger.debug(f"IDOR scan error: {e}")
+
+                    async def _scan_cloud_misconfig():
+                        if not self.cloud_misconfig_scanner:
+                            return
+                        try:
+                            cloud_results = await self.cloud_misconfig_scanner.scan(url, session)
+                            if cloud_results:
+                                if hasattr(self, 'reporter') and self.reporter:
+                                    self.reporter.stats.cloud_misconfig_found += len(cloud_results)
+                                result["cloud_misconfig"] = [
+                                    {"service": r.service, "issue": r.issue,
+                                     "evidence": r.evidence[:200], "severity": r.severity}
+                                    for r in cloud_results
+                                ]
+                                for clr in cloud_results:
+                                    await self._report_dedup(
+                                        url, "cloud", f"{clr.service}:{clr.issue}",
+                                        f"━━━━━━━━━━━━━━━━━━━━\n"
+                                        f"☁️ <b>Cloud Misconfiguration</b>\n\n"
+                                        f"<b>Target:</b>  <code>{url[:100]}</code>\n"
+                                        f"<b>Service:</b> {clr.service}\n"
+                                        f"<b>Issue:</b>   {clr.issue}\n"
+                                        f"<b>Detail:</b>  {clr.evidence[:150]}\n"
+                                        f"━━━━━━━━━━━━━━━━━━━━",
+                                    )
+                        except Exception as e:
+                            logger.debug(f"Cloud misconfig scan error: {e}")
+
+                    # Launch all 21 scanners in parallel (v9.11)
                     # v10f: Hard timeout on the gather block to prevent runaway scanners
                     _gather_timeout = getattr(self.config, 'scanner_gather_timeout', 60.0)
                     try:
@@ -4919,6 +5163,7 @@ class MadyDorkerPipeline:
                                 _scan_ssrf(), _scan_cors(), _scan_redirect(), _scan_crlf(),
                                 _scan_xxe(), _scan_jwt(), _scan_graphql(), _scan_deser(),
                                 _scan_prototype(), _scan_smuggling(), _scan_checkout(),
+                                _scan_cmdi(), _scan_upload(), _scan_idor(), _scan_cloud_misconfig(),
                                 return_exceptions=True,
                             ),
                             timeout=_gather_timeout,
@@ -5027,6 +5272,68 @@ class MadyDorkerPipeline:
                         if _chain_actions:
                             result["chain_actions"] = _chain_actions
                             logger.info(f"[Chain] {_chain_actions} escalation actions for {url[:60]}")
+
+                        # 26e (v9.11): Auto API fuzzing on API-like URLs
+                        if self.api_fuzzer and getattr(self.config, 'api_fuzzer_auto', True):
+                            _is_api_url = any(p in url.lower() for p in ['/api/', '/v1/', '/v2/', '/v3/', '/graphql', '/rest/', '/json'])
+                            if _is_api_url:
+                                try:
+                                    api_report = await asyncio.wait_for(
+                                        self.api_fuzzer.full_fuzz(url),
+                                        timeout=45.0,
+                                    )
+                                    if api_report and getattr(api_report, 'findings', []):
+                                        result["api_fuzz"] = {
+                                            "endpoints": len(getattr(api_report, 'endpoints', [])),
+                                            "findings": len(api_report.findings),
+                                        }
+                                        _chain_actions += 1
+                                        await self._report_dedup(
+                                            url, "api_fuzz", "auto",
+                                            f"🔍 <b>API Fuzzer Findings</b>\n"
+                                            f"<b>Target:</b> <code>{url[:100]}</code>\n"
+                                            f"<b>Endpoints:</b> {len(getattr(api_report, 'endpoints', []))}\n"
+                                            f"<b>Findings:</b> {len(api_report.findings)}",
+                                        )
+                                except asyncio.TimeoutError:
+                                    logger.debug(f"[Chain] API fuzz timed out for {url[:60]}")
+                                except Exception as e:
+                                    logger.debug(f"[Chain] API fuzz error: {e}")
+
+                        # 26f (v9.11): Auto credential testing against login forms
+                        if self.cred_tester and _dump_creds and getattr(self.config, 'credential_test_enabled', True):
+                            try:
+                                cred_results = await asyncio.wait_for(
+                                    self.cred_tester.test_credentials(url, _dump_creds, session),
+                                    timeout=60.0,
+                                )
+                                if cred_results:
+                                    _valid = [r for r in cred_results if r.success]
+                                    if hasattr(self, 'reporter') and self.reporter:
+                                        self.reporter.stats.cred_tested += len(cred_results)
+                                        self.reporter.stats.cred_valid += len(_valid)
+                                    result["cred_test"] = {
+                                        "tested": len(cred_results),
+                                        "valid": len(_valid),
+                                    }
+                                    for vr in _valid:
+                                        _chain_actions += 1
+                                        await self._report_dedup(
+                                            url, "cred_valid", vr.username,
+                                            f"━━━━━━━━━━━━━━━━━━━━\n"
+                                            f"🔑 <b>Valid Credential Found!</b>\n\n"
+                                            f"<b>Target:</b>  <code>{url[:100]}</code>\n"
+                                            f"<b>Login:</b>   <code>{vr.login_url[:100]}</code>\n"
+                                            f"<b>User:</b>    <code>{vr.username}</code>\n"
+                                            f"<b>Auth:</b>    {vr.auth_type}\n"
+                                            f"<b>Evidence:</b> {vr.evidence[:100]}\n"
+                                            f"━━━━━━━━━━━━━━━━━━━━",
+                                        )
+                            except asyncio.TimeoutError:
+                                logger.debug(f"[Chain] Cred test timed out for {url[:60]}")
+                            except Exception as e:
+                                logger.debug(f"[Chain] Cred test error: {e}")
+
                     except Exception as e:
                         logger.debug(f"[Chain] Exploit chaining error: {e}")
 
@@ -5051,9 +5358,15 @@ class MadyDorkerPipeline:
                             "deser",
                             "prototype",
                             "smuggling",
+                            "cmdi",
+                            "upload",
+                            "idor",
+                            "cloud_misconfig",
                         )
                     )
                     findings_count += 1 if result.get("checkout") else 0
+                    findings_count += result.get("cred_test", {}).get("valid", 0)
+                    findings_count += result.get("api_fuzz", {}).get("findings", 0)
                     self.db.add_scan_record(url, "auto", findings_count)
 
                     # Reset circuit breaker on success
@@ -5324,6 +5637,8 @@ class MadyDorkerPipeline:
                     ("xss", "XSS"), ("ssti", "SSTI"), ("nosql", "NoSQL"),
                     ("lfi", "LFI"), ("ssrf", "SSRF"), ("cors", "CORS"),
                     ("redirects", "Redirect"), ("crlf", "CRLF"),
+                    ("cmdi", "CMDi"), ("upload", "Upload"), ("idor", "IDOR"),
+                    ("cloud_misconfig", "CloudMis"),
                 ]:
                     if result.get(vkey):
                         findings.append(f"{len(result[vkey])} {vlabel}")
@@ -5336,6 +5651,12 @@ class MadyDorkerPipeline:
                         findings.append(f"🔌 {len(_port_list)} ports ({_port_nums}) ⚠️{len(_high_risk)} high-risk")
                     else:
                         findings.append(f"🔌 {len(_port_list)} ports ({_port_nums})")
+                # v9.11: Subdomain takeover + credential test findings
+                if result.get("subdomain_takeover"):
+                    findings.append(f"🏴 {len(result['subdomain_takeover'])} takeovers")
+                _cred = result.get("cred_test", {})
+                if _cred.get("valid"):
+                    findings.append(f"🔑 {_cred['valid']} valid creds")
 
             if findings:
                 findings_counter.append(1)
@@ -6031,6 +6352,14 @@ class MadyDorkerPipeline:
                                 all_batch_urls.extend(new_urls[:_take])
                                 _wb_added += _take
                                 logger.info(f"[WAYBACK] Added {_take} historical URLs from {domain}")
+                    # v9.11: Report wayback mining summary to Telegram
+                    if _wb_added > 0:
+                        try:
+                            await self._send_progress(
+                                f"📜 <b>Wayback Mining:</b> +{_wb_added} historical URLs supplemented"
+                            )
+                        except Exception:
+                            pass
                 except Exception as e:
                     logger.debug(f"Wayback mining error: {e}")
 
@@ -6051,6 +6380,20 @@ class MadyDorkerPipeline:
                                     f"[INTEL] {_d}: risk={profile.risk_score:.2f} "
                                     f"tech={profile.technologies[:3]} cms={profile.cms}"
                                 )
+                                # v9.11: Report high-risk domain intel to Telegram
+                                try:
+                                    _tech_str = ", ".join(profile.technologies[:5]) if profile.technologies else "unknown"
+                                    _cms_str = profile.cms or "unknown"
+                                    await self._report_dedup(
+                                        f"https://{_d}/", "domain_intel", _d,
+                                        f"🕵️ <b>Domain Intelligence</b>\n\n"
+                                        f"<b>Domain:</b>   <code>{_d}</code>\n"
+                                        f"<b>Risk:</b>     {'🔴' if profile.risk_score > 0.8 else '🟡'} {profile.risk_score:.0%}\n"
+                                        f"<b>Tech:</b>     {_tech_str}\n"
+                                        f"<b>CMS:</b>      {_cms_str}",
+                                    )
+                                except Exception:
+                                    pass
                     self._profiled_domains = _profiled_domains
                 except Exception as e:
                     logger.debug(f"Domain intel error: {e}")
@@ -10198,6 +10541,143 @@ async def cmd_export(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 
+async def cmd_report(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /report — generate and send an HTML report with all findings."""
+    if not await require_owner(update):
+        return
+    p = get_pipeline()
+
+    await update.message.reply_text("📊 Generating HTML report...")
+
+    try:
+        if p.reporter:
+            # Generate HTML report
+            import os as _os
+            _os.makedirs("exports", exist_ok=True)
+            report_path = await p.reporter.generate_html_report_async("exports/report.html")
+            if report_path and _os.path.exists(report_path):
+                stats = p.get_stats()
+                with open(report_path, "rb") as f:
+                    await update.message.reply_document(
+                        document=f,
+                        filename="madydorker_report.html",
+                        caption=(
+                            f"📊 MadyDorker HTML Report\n"
+                            f"URLs: {stats.get('urls_scanned', 0)} | "
+                            f"SQLi: {stats.get('sqli_vulns', 0)} | "
+                            f"Secrets: {stats.get('secrets_found', 0)} | "
+                            f"XSS: {stats.get('xss_found', 0)} | "
+                            f"CMDi: {stats.get('cmdi_found', 0)} | "
+                            f"IDOR: {stats.get('idor_found', 0)}"
+                        ),
+                    )
+            else:
+                await update.message.reply_text("❌ Report generation failed — no output file.")
+        else:
+            await update.message.reply_text("❌ Reporter not initialized.")
+    except Exception as e:
+        await update.message.reply_text(
+            f"❌ Report error: {str(e)[:200]}",
+            parse_mode="HTML",
+        )
+
+
+async def cmd_schedule(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /schedule — manage scheduled/recurring scans.
+    
+    /schedule start [interval_hours] — Start recurring scans
+    /schedule stop — Stop recurring scans
+    /schedule status — Show schedule status
+    """
+    if not await require_owner(update):
+        return
+    p = get_pipeline()
+
+    if not context.args:
+        await update.message.reply_text(
+            "⏰ <b>Scheduled Scans</b>\n\n"
+            "Usage:\n"
+            "  /schedule start [hours] — Start recurring scans (default: 24h)\n"
+            "  /schedule stop — Stop scheduled scans\n"
+            "  /schedule status — Show schedule info",
+            parse_mode="HTML",
+        )
+        return
+
+    subcmd = context.args[0].lower()
+
+    if subcmd == "start":
+        interval_hours = 24
+        if len(context.args) > 1:
+            try:
+                interval_hours = float(context.args[1])
+                if interval_hours < 0.5:
+                    interval_hours = 0.5
+            except ValueError:
+                pass
+
+        interval_secs = int(interval_hours * 3600)
+
+        # Cancel existing schedule if any
+        if "recurring" in p._scheduled_tasks:
+            p._scheduled_tasks["recurring"].cancel()
+
+        async def _recurring_scan():
+            while True:
+                await asyncio.sleep(interval_secs)
+                try:
+                    logger.info(f"[Schedule] Starting recurring scan (interval: {interval_hours}h)")
+                    if p.reporter:
+                        try:
+                            await p.reporter.send_message(
+                                f"⏰ <b>Scheduled scan starting</b> (every {interval_hours}h)"
+                            )
+                        except Exception:
+                            pass
+                    # Run a cycle by starting the pipeline
+                    await p.run_single_cycle()
+                except asyncio.CancelledError:
+                    break
+                except Exception as e:
+                    logger.error(f"[Schedule] Recurring scan error: {e}")
+
+        task = asyncio.create_task(_recurring_scan())
+        p._scheduled_tasks["recurring"] = task
+
+        await update.message.reply_text(
+            f"⏰ <b>Scheduled Scan Active</b>\n\n"
+            f"Interval: every {interval_hours}h ({interval_secs}s)\n"
+            f"Next run: ~{interval_hours}h from now\n\n"
+            f"Use /schedule stop to cancel.",
+            parse_mode="HTML",
+        )
+
+    elif subcmd == "stop":
+        if "recurring" in p._scheduled_tasks:
+            p._scheduled_tasks["recurring"].cancel()
+            del p._scheduled_tasks["recurring"]
+            await update.message.reply_text("⏰ Scheduled scans stopped.")
+        else:
+            await update.message.reply_text("⏰ No scheduled scans running.")
+
+    elif subcmd == "status":
+        active = []
+        for name, task in p._scheduled_tasks.items():
+            if not task.done():
+                active.append(name)
+        if active:
+            await update.message.reply_text(
+                f"⏰ <b>Schedule Status</b>\n\n"
+                f"Active tasks: {', '.join(active)}\n"
+                f"Running: ✅",
+                parse_mode="HTML",
+            )
+        else:
+            await update.message.reply_text("⏰ No scheduled tasks running.")
+    else:
+        await update.message.reply_text("❌ Unknown subcommand. Use: start, stop, status")
+
+
 async def cmd_firecrawl(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Show Firecrawl status and usage."""
     if not await require_owner(update): return
@@ -11752,6 +12232,10 @@ def main(config: DorkerConfig = None):
     # v7.0 New module commands
     app.add_handler(CommandHandler("ratelimit", cmd_ratelimit, filters=chat_filter))
     app.add_handler(CommandHandler("apifuzz", cmd_apifuzz, filters=chat_filter))
+
+    # v9.11 New commands
+    app.add_handler(CommandHandler("report", cmd_report, filters=chat_filter))
+    app.add_handler(CommandHandler("schedule", cmd_schedule, filters=chat_filter))
 
     # v8.4.2: WebApp panel command
     app.add_handler(CommandHandler("panel", cmd_panel, filters=chat_filter))
