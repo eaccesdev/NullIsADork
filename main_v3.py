@@ -2331,6 +2331,10 @@ class MadyDorkerPipeline:
                                     }
                                     for p in port_result.open_ports
                                 ]
+                                # v9.10: Track port stats in reporter
+                                self.reporter.stats.ports_found += len(port_result.open_ports)
+                                _unique_services = {p.service for p in port_result.open_ports if p.service}
+                                self.reporter.stats.port_services += len(_unique_services)
                                 pe = getattr(port_result, "_exploit_report", None)
                                 if pe:
                                     for er in pe.results:
@@ -5323,6 +5327,15 @@ class MadyDorkerPipeline:
                 ]:
                     if result.get(vkey):
                         findings.append(f"{len(result[vkey])} {vlabel}")
+                # v9.10: Port scan results trigger report cards
+                if result.get("ports"):
+                    _port_list = result["ports"]
+                    _high_risk = [p for p in _port_list if p.get("risk") in ("high", "critical")]
+                    _port_nums = ", ".join(str(p["port"]) for p in _port_list[:5])
+                    if _high_risk:
+                        findings.append(f"🔌 {len(_port_list)} ports ({_port_nums}) ⚠️{len(_high_risk)} high-risk")
+                    else:
+                        findings.append(f"🔌 {len(_port_list)} ports ({_port_nums})")
 
             if findings:
                 findings_counter.append(1)
@@ -7471,6 +7484,7 @@ async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"│  🔑 Gateway keys: <b>{stats['gateways_found']}</b>\n"
         f"│  🔐 Secrets: <b>{stats['secrets_found']}</b>\n"
         f"│  💳 Card data: <b>{stats['cards_found']}</b>\n"
+        f"│  🔌 Open ports: <b>{stats.get('ports_found', 0)}</b> ({stats.get('port_services', 0)} services)\n"
         "│\n"
         "├─── <b>COOKIES</b> ─────────────┤\n"
         f"│  🍪 Total: <b>{stats.get('cookies_total', 0)}</b>\n"

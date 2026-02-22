@@ -214,6 +214,9 @@ class ReporterStats:
     oob_found: int = 0
     redirect_found: int = 0
     cors_found: int = 0
+    # v9.10: Port scan counters
+    ports_found: int = 0
+    port_services: int = 0
     start_time: str = field(default_factory=lambda: datetime.now().isoformat())
 
 
@@ -467,10 +470,9 @@ class TelegramReporter:
         return None
 
     async def _send_long_message(self, text: str, parse_mode: str = "HTML"):
-        """Send a long message, splitting into chunks if needed."""
+        """Send a long message, splitting into chunks if needed. Returns first Message."""
         if len(text) <= 4096:
-            await self._send_message(text, parse_mode)
-            return
+            return await self._send_message(text, parse_mode)
         
         # Split on newlines respecting the 4096 limit
         chunks = []
@@ -484,10 +486,14 @@ class TelegramReporter:
         if current:
             chunks.append(current)
         
+        first_msg = None
         for i, chunk in enumerate(chunks):
             if len(chunks) > 1:
                 chunk = f"[{i+1}/{len(chunks)}]\n{chunk}"
-            await self._send_message(chunk, parse_mode)
+            msg = await self._send_message(chunk, parse_mode)
+            if first_msg is None:
+                first_msg = msg
+        return first_msg
 
     # ==================== DOCUMENT SENDING ====================
 
@@ -1600,6 +1606,7 @@ class TelegramReporter:
             f"  🔓 SQLi Vulns: {self.stats.sqli_vulns_found}\n"
             f"  📦 Data Dumps: {self.stats.data_dumps}\n"
             f"  🔐 Secrets: {self.stats.secrets_found}\n"
+            f"  🔌 Open Ports: {self.stats.ports_found}\n"
             f"\n"
             f"<b>Cookie Hunt:</b>\n"
             f"  🔵 B3 Cookies: {self.stats.b3_cookies_found}\n"
@@ -1646,6 +1653,7 @@ class TelegramReporter:
             f"  \U0001f510 Secrets: {self.stats.secrets_found}\n"
             f"  \U0001f511 Gateways: {self.stats.gateways_found}\n"
             f"  \U0001f4e6 Dumps: {self.stats.data_dumps}\n"
+            f"  \U0001f50c Ports: {self.stats.ports_found} ({self.stats.port_services} services)\n"
         )
         
         # v7.8: Per-scanner vulnerability breakdown
@@ -1863,6 +1871,9 @@ class TelegramReporter:
             "oob_found": self.stats.oob_found,
             "redirect_found": self.stats.redirect_found,
             "cors_found": self.stats.cors_found,
+            # v9.10: Port scan counters
+            "ports_found": self.stats.ports_found,
+            "port_services": self.stats.port_services,
         }
 
     def generate_html_report(self, output_path: str = "exports/report.html") -> str:
@@ -1980,6 +1991,7 @@ tr:hover{{background:#16213e}}
   <div class="stat-card"><div class="num">{self.stats.card_data_found}</div><div class="label">Card Data</div></div>
   <div class="stat-card"><div class="num">{self.stats.data_dumps}</div><div class="label">Data Dumps</div></div>
   <div class="stat-card"><div class="num">{self.stats.secrets_found}</div><div class="label">Secrets</div></div>
+  <div class="stat-card"><div class="num">{self.stats.ports_found}</div><div class="label">Open Ports</div></div>
   <div class="stat-card"><div class="num">{len(self._findings_log)}</div><div class="label">Total Findings</div></div>
 </div>
 
