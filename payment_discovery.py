@@ -299,6 +299,152 @@ PAYMENT_GATEWAYS = [
         ],
         ct_subdomains=["checkout", "shop"],
     ),
+    # =============== v9.7: BNPL GATEWAYS ===============
+    PaymentGateway(
+        name="Afterpay",
+        js_domains=["static.afterpay.com", "js.afterpay.com"],
+        api_domains=["api.afterpay.com", "api.us.afterpay.com"],
+        html_signatures=[
+            r'static\.afterpay\.com',
+            r'afterpay-js',
+            r'afterpay\.com/afterpay\.js',
+            r'Afterpay\.initialize',
+            r'data-afterpay',
+            r'afterpay-placement',
+        ],
+        dork_patterns=[
+            '"afterpay" inurl:checkout "pay in" -github -afterpay.com',
+            '"static.afterpay.com" inurl:checkout',
+            '"afterpay" "merchant" inurl:payment -github',
+            'site:*.com.au "afterpay" inurl:checkout',
+            '"afterpay" "installments" inurl:pay -github',
+        ],
+        ct_subdomains=["checkout", "pay", "payment"],
+    ),
+    PaymentGateway(
+        name="Affirm",
+        js_domains=["cdn1.affirm.com"],
+        api_domains=["api.affirm.com", "sandbox.affirm.com"],
+        html_signatures=[
+            r'cdn1\.affirm\.com',
+            r'affirm\.js',
+            r'affirm\.checkout',
+            r'data-affirm-color',
+            r'affirm-as-low-as',
+        ],
+        dork_patterns=[
+            '"affirm" inurl:checkout "pay over time" -github -affirm.com',
+            '"cdn1.affirm.com" inurl:checkout',
+            '"affirm" "public_api_key" -github -affirm.com',
+            '"affirm" "monthly" inurl:payment -github',
+        ],
+        ct_subdomains=["checkout", "pay"],
+    ),
+    PaymentGateway(
+        name="Sezzle",
+        js_domains=["widget.sezzle.com", "checkout.sezzle.com"],
+        api_domains=["gateway.sezzle.com", "sandbox.gateway.sezzle.com"],
+        html_signatures=[
+            r'widget\.sezzle\.com',
+            r'checkout\.sezzle\.com',
+            r'sezzle-widget',
+            r'data-sezzle',
+            r'sezzle-smart-widget',
+        ],
+        dork_patterns=[
+            '"sezzle" inurl:checkout "split" -github -sezzle.com',
+            '"widget.sezzle.com" inurl:checkout',
+            '"sezzle" "merchant" inurl:payment -github',
+        ],
+        ct_subdomains=["checkout", "pay"],
+    ),
+    PaymentGateway(
+        name="Zip/Quadpay",
+        js_domains=["cdn.zip.co", "cdn.quadpay.com"],
+        api_domains=["api.zip.co", "api.quadpay.com"],
+        html_signatures=[
+            r'zip\.co',
+            r'quadpay\.com',
+            r'zip-widget',
+            r'quadpay-widget',
+            r'data-zip-merchant',
+        ],
+        dork_patterns=[
+            '"zip" "quadpay" inurl:checkout -github -zip.co',
+            '"cdn.zip.co" inurl:checkout',
+            '"zip" "installment" inurl:payment -github',
+        ],
+        ct_subdomains=["checkout", "pay"],
+    ),
+    # =============== v9.7: ADDITIONAL PAYMENT GATEWAYS ===============
+    PaymentGateway(
+        name="NMI",
+        js_domains=["secure.networkmerchants.com"],
+        api_domains=["secure.networkmerchants.com"],
+        html_signatures=[
+            r'secure\.networkmerchants\.com',
+            r'CollectJS',
+            r'collect\.js',
+            r'nmi\.com',
+        ],
+        dork_patterns=[
+            '"networkmerchants.com" inurl:checkout -github',
+            '"CollectJS" inurl:payment -github -docs',
+            '"nmi" "security_key" inurl:checkout -github',
+        ],
+        ct_subdomains=["checkout", "pay", "payment"],
+    ),
+    PaymentGateway(
+        name="USAePay",
+        js_domains=["sandbox.usaepay.com", "www.usaepay.com"],
+        api_domains=["sandbox.usaepay.com", "secure.usaepay.com"],
+        html_signatures=[
+            r'usaepay\.com',
+            r'USAePay',
+            r'usaepay.*source_key',
+        ],
+        dork_patterns=[
+            '"usaepay" inurl:checkout -github -docs',
+            '"usaepay" "source_key" -github -docs',
+            '"USAePay" inurl:payment -github',
+        ],
+        ct_subdomains=["checkout", "pay"],
+    ),
+    PaymentGateway(
+        name="Moneris",
+        js_domains=["esqa.moneris.com", "www3.moneris.com"],
+        api_domains=["esqa.moneris.com", "www3.moneris.com"],
+        html_signatures=[
+            r'moneris\.com',
+            r'Moneris',
+            r'hpp_id',
+            r'monerisCheckout',
+        ],
+        dork_patterns=[
+            '"moneris" inurl:checkout -github -docs -moneris.com',
+            '"moneris" "store_id" -github -docs',
+            '"monerisCheckout" inurl:payment -github',
+        ],
+        ct_subdomains=["checkout", "pay", "payment"],
+    ),
+    PaymentGateway(
+        name="Cybersource",
+        js_domains=["flex.cybersource.com", "testflex.cybersource.com"],
+        api_domains=["api.cybersource.com", "apitest.cybersource.com"],
+        html_signatures=[
+            r'cybersource\.com',
+            r'Microform',
+            r'flex-microform',
+            r'cybersource.*Flex',
+        ],
+        dork_patterns=[
+            '"cybersource" inurl:checkout "Microform" -github -docs',
+            '"flex.cybersource.com" inurl:payment -github',
+            '"cybersource" "merchant_id" -github -docs',
+            '"Microform" "flex" inurl:checkout -github',
+        ],
+        ct_subdomains=["checkout", "pay", "payment", "secure"],
+    ),
 ]
 
 
@@ -809,7 +955,7 @@ class PaymentDiscovery:
             self.stats["dork_queries"] += 1
             try:
                 urls = await asyncio.wait_for(
-                    asyncio.to_thread(self.searcher.search, dork, max_results=max_per_gateway),
+                    self.searcher.search(dork, num_results=max_per_gateway),
                     timeout=30,
                 )
                 url_count = len(urls) if urls else 0
@@ -994,7 +1140,7 @@ class PaymentDiscovery:
         async def _run_tech_dork(dork: str, gw_name: str):
             try:
                 urls = await asyncio.wait_for(
-                    asyncio.to_thread(self.searcher.search, dork, max_results=30),
+                    self.searcher.search(dork, num_results=30),
                     timeout=30,
                 )
                 if urls:
@@ -1470,7 +1616,7 @@ class PaymentDiscovery:
                 self.stats["dork_queries"] += 1
                 try:
                     results = await asyncio.wait_for(
-                        asyncio.to_thread(self.searcher.search, dork, max_results=30),
+                        self.searcher.search(dork, num_results=30),
                         timeout=30,
                     )
                     urls = results if isinstance(results, list) else []
