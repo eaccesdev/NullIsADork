@@ -167,6 +167,180 @@ Focus on:
 - Jenkins/GitLab/CI-CD dashboards
 {context}""",
 
+    "cards": """Generate {n} Google dorks to find exposed credit card data, cardholder information, and stored payment details.
+Focus on:
+- Database dumps or text files containing credit card numbers (4xxx, 5xxx, 6xxx, 3xxx patterns)
+- Exposed CSV/SQL/XLS files with "card_number", "cc_number", "pan", "cardnum" columns
+- PCI audit failures showing stored cardholder data (CHD)
+- Backup files (.sql, .bak, .csv) from order/payment/billing tables
+- Debug/log files revealing card details in cleartext
+- Exposed phpMyAdmin or database interfaces showing payment/orders tables
+- Sites leaking card details in error pages, stack traces, or debug output
+- Pastebins or public file shares with card data patterns
+- Misconfigured servers exposing /orders/, /payments/, /billing/ directories
+- CRM or admin panels showing customer payment records
+{context}""",
+
+    "checkout": """Generate {n} Google dorks to find vulnerable checkout, cart, and payment form pages with injectable parameters.
+Focus on:
+- checkout.php, payment.php, billing.php, order.php with ?id= or ?order_id= parameters
+- Cart pages with quantity, item_id, product_id, coupon_code parameters
+- Payment form pages accepting card details over HTTP (not HTTPS)
+- Order confirmation pages exposing order details (?order=, ?receipt=, ?invoice=)
+- Checkout pages that reflect user input (search, promo codes, gift cards)
+- Donation pages with amount/donor parameters
+- Subscription/recurring billing pages with injectable plan_id params
+- Pages with "billing address", "shipping address", "card details" and URL parameters
+- Thank-you / receipt pages leaking order data (?txn=, ?transaction_id=, ?confirm=)
+- Pages with "payment failed" or "transaction error" reflecting input
+{context}""",
+
+    "ecommerce": """Generate {n} Google dorks to find small, vulnerable, self-hosted e-commerce stores.
+Focus on:
+- Outdated osCommerce, Zen Cart, CubeCart, X-Cart, AbanteCart stores
+- Old Magento 1.x, OpenCart 2.x, PrestaShop 1.6 installations
+- Custom PHP stores with product.php?id=, item.php?id=, shop.php?id=
+- Stores showing SQL errors (mysql_fetch, syntax error, ODBC) on product pages
+- stores exposing /admin/, /administrator/, /store_admin/ panels
+- WooCommerce stores with outdated plugins and exposed wp-content/debug.log
+- Stores in developing markets (site:*.pk, *.bd, *.ng, *.ke, *.gh, *.lk, *.tz)
+- B2B wholesale/distributor stores with minimal security
+- Low-traffic stores on shared hosting (cPanel, DirectAdmin default pages visible)
+- Stores running on HTTP without SSL on checkout pages
+{context}""",
+
+    "store_finder": """Generate {n} Google dorks to discover REAL online stores with weakly secured payment processing.
+The goal is finding actual e-commerce stores we can test for SQLi, not documentation or tutorials.
+Focus on SPECIFIC injectable patterns:
+
+HIGH PRIORITY — Stores with injectable product URL parameters:
+- inurl:"product.php?id=" "add to cart" "price" — classic PHP stores
+- inurl:"item.php?id=" "buy now" "checkout" — custom cart systems
+- inurl:"shop.php?cat=" "add to cart" — category injection
+- inurl:"details.php?pid=" "price" "$" — product detail pages
+- inurl:"view_product.php?id=" "quantity" — vulnerable product views
+- inurl:"catalog.php?category_id=" "products" — catalog browsing
+- inurl:"order.php?product=" "checkout" "total" — order flow injection
+- "product_info.php?products_id=" "add to cart" — osCommerce pattern
+- "index.php?route=product/product&product_id=" — OpenCart pattern
+- inurl:"goods.php?id=" "buy" "cart" — international store pattern
+
+CRITICAL — Stores already showing SQL errors (proven injectable):
+- "mysql_fetch" "add to cart" "price" — MySQL error on product pages
+- "SQL syntax" "product" "cart" inurl:".php?id=" — syntax error + store
+- "Unclosed quotation mark" "checkout" "price" — MSSQL error on store
+- "ODBC" "product" "add to cart" — ODBC driver error on store
+- "Warning:" "mysql" "product" "price" — PHP warning + store context
+
+REGIONAL STORES — Developing markets (weak security infrastructure):
+- site:.bd inurl:".php?id=" "add to cart" — Bangladesh
+- site:.pk inurl:".php?id=" "add to cart" — Pakistan
+- site:.ng inurl:".php?id=" "add to cart" — Nigeria
+- site:.ke inurl:".php?id=" "add to cart" — Kenya
+- site:.vn inurl:".php?id=" "add to cart" — Vietnam
+- site:.ph inurl:".php?id=" "add to cart" — Philippines
+- site:.id inurl:".php?id=" "add to cart" — Indonesia
+- site:.lk inurl:".php?id=" "add to cart" — Sri Lanka
+- site:.com.br inurl:".php?id=" "comprar" — Brazil
+- site:.com.mx inurl:".php?id=" "agregar" — Mexico
+
+NICHE VERTICALS — High-value merchant categories on weak platforms:
+- "jewelry" OR "watches" inurl:".php?id=" "add to cart" "price" — high ticket
+- "electronics" inurl:".php?id=" "add to cart" "$" — electronics stores
+- "supplements" OR "vitamins" inurl:".php?id=" "add to cart" — health stores
+- "auto parts" OR "car parts" inurl:".php?id=" "add to cart" — auto parts
+- "pharmacy" inurl:".php?id=" "order" "cart" — pharmacy stores
+
+EXPOSED PAYMENT KEYS ON STORES:
+- intext:"pk_live_" "add to cart" "price" -github -stripe.com -docs
+- intext:"pk_live_" "product" "checkout" -github -docs
+- "braintree" "authorization" "add to cart" -github -docs
+- "paypal.com/sdk/js" "client-id" "add to cart" -github
+
+ABANDONED / OUTDATED CART SOFTWARE:
+- "powered by osCommerce" "add to cart" — abandoned CMS
+- "powered by Zen Cart" "add to cart" — osCommerce fork
+- "powered by CubeCart" "add to cart" — known SQLi history
+- "powered by X-Cart" "add to cart" — frequent misconfiguration
+- "powered by AbanteCart" "add to cart" — tiny userbase, no security
+- "powered by LiteCart" "add to cart" — lightweight, weak security
+- "powered by TomatoCart" — abandoned fork
+- "Loaded Commerce" inurl:"?products_id=" — abandoned cart
+{context}""",
+
+    "store_inject": """Generate {n} Google dorks specifically to find e-commerce store pages with INJECTABLE SQL parameters.
+Every dork MUST target product/item/category pages with ?id= or similar numeric parameters.
+These are stores where we can test SQL injection on product lookup queries.
+
+REQUIRED PATTERNS — Each dork must combine:
+1. An injectable URL parameter (id=, pid=, product_id=, cat_id=, item_id=, category=)
+2. A store/commerce indicator (add to cart, buy now, price, checkout, $, €, £)
+3. Exclusions for noise (-github -stackoverflow -docs -tutorial)
+
+EXAMPLES of what to generate:
+- inurl:".php?id=" "add to cart" "price" -github -docs -tutorial
+- inurl:"product.php?id=" "buy now" "$" -github -stackoverflow
+- inurl:"item.php?id=" "add to cart" "checkout" -github
+- inurl:"category.php?id=" "products" "price" -github
+- inurl:".asp?id=" "add to cart" "price" -github
+- inurl:"product_info.php?products_id=" "shopping cart" -github
+- inurl:".php?cat=" "products" "add to cart" "price" -github
+- inurl:".php?product_id=" "quantity" "checkout" -github
+- inurl:".php?item=" "buy" "price" "$" -github
+- inurl:"index.php?route=product/product&product_id=" "cart" -github
+
+Also generate variations with:
+- Error-disclosing stores: "mysql" "error" inurl:".php?id=" "product"
+- Shared hosting stores: inurl:"/~" inurl:".php?id=" "add to cart"
+- Non-English stores: inurl:".php?id=" "comprar" OR "acheter" OR "kaufen" OR "купить"
+- Specific currencies: inurl:".php?id=" "add to cart" "₹" OR "₱" OR "₦" OR "R$"
+- HTTP-only stores: inurl:"http://" inurl:".php?id=" "add to cart" "payment"
+{context}""",
+
+    "fullz": """Generate {n} Google dorks to find exposed full identity records (fullz), personal data dumps, and combo lists.
+Focus on:
+- Text/CSV/SQL files containing SSN, DOB, name, address, phone, email combinations
+- Exposed databases with 'fullz', 'full_info', 'identity', 'personal_data' tables
+- Pastebin, justpaste.it, rentry.co posts with SSN or DOB patterns
+- Leaked KYC documents (passport scans, driver license, utility bills)
+- CRM exports with customer PII (name, address, phone, email, card last4)
+- Medical records or insurance data with patient PII
+- Tax documents (W-2, 1099, tax returns) exposed online
+- Background check results or credit report data leaked
+- Dark web mirror data indexed by search engines ("ssn" "dob" "address" "card")
+- HR/payroll system exports with employee SSN, salary, bank details
+{context}""",
+
+    "financial_data": """Generate {n} Google dorks to find exposed bank account data, wire transfer details, and financial records.
+Focus on:
+- IBAN numbers exposed in documents, invoices, or configuration files
+- SWIFT/BIC codes paired with account numbers
+- ACH routing numbers with account numbers in configs or logs
+- Bank statements, transaction logs, or wire transfer confirmations exposed
+- Invoices with bank details (sort codes, BSB, routing numbers)
+- Payroll files with direct deposit information (account + routing)
+- Exposed accounting software (QuickBooks, Xero, FreshBooks) data
+- Merchant settlement reports or payout files
+- Cryptocurrency exchange API keys and withdrawal addresses
+- Insurance claim data with payment details
+- Exposed ERP systems (SAP, Oracle, NetSuite) with financial modules
+{context}""",
+
+    "bnpl_crypto": """Generate {n} Google dorks to find BNPL (Buy Now Pay Later) and cryptocurrency payment vulnerabilities.
+Focus on:
+- Afterpay/Clearpay merchant integrations with exposed keys
+- Affirm checkout integration leaking API credentials
+- Klarna payment widgets with exposed merchant IDs
+- Sezzle, Zip (Quadpay), Splitit, Tabby merchant configs
+- Cryptocurrency payment gateways (BTCPay, CoinGate, NOWPayments) with exposed APIs
+- Crypto wallet private keys or seed phrases in code/configs
+- Bitcoin/Ethereum payment processor webhooks without authentication
+- BNPL checkout pages with injectable parameters
+- Stores offering BNPL with weak checkout security
+- Crypto exchange integrations leaking API key/secret pairs
+- NFT marketplace payment flows with exposed wallet connections
+{context}""",
+
     "general": """Generate {n} diverse Google dorks for web application security testing.
 Mix of:
 - SQL injection targets

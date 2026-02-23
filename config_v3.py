@@ -52,7 +52,8 @@ class DorkerConfig:
         os.path.join(os.path.dirname(__file__), "params", "natural_language_dorks.txt"),
         os.path.join(os.path.dirname(__file__), "params", "gateway_priority_dorks.txt"),
         os.path.join(os.path.dirname(__file__), "params", "ecommerce_priority_dorks.txt"),
-    ])  # v9.4: Natural language dorks FIRST (work on all engines), then operator dorks
+        os.path.join(os.path.dirname(__file__), "params", "store_inject_dorks.txt"),
+    ])  # v9.4: Natural language dorks FIRST, then operator dorks, then store injection dorks
     max_dorks: int = 5000  # v9.4: Quality over quantity — focused dork pool
     max_per_pattern: int = 50  # v9.4: Tighter pattern expansion
     dork_shuffle: bool = True

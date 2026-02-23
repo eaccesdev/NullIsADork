@@ -222,7 +222,7 @@ class HTMLReporter:
             # Load findings table
             try:
                 rows = conn.execute(
-                    "SELECT * FROM findings ORDER BY discovered_at DESC LIMIT 5000"
+                    "SELECT * FROM finding_dedup ORDER BY found_at DESC LIMIT 5000"
                 ).fetchall()
                 for row in rows:
                     reporter.findings.append(Finding(
@@ -242,7 +242,7 @@ class HTMLReporter:
             # Load secrets
             try:
                 secrets = conn.execute(
-                    "SELECT * FROM secrets ORDER BY discovered_at DESC LIMIT 2000"
+                    "SELECT * FROM found_secrets ORDER BY found_at DESC LIMIT 2000"
                 ).fetchall()
                 for s in secrets:
                     stype = s["secret_type"] if "secret_type" in s.keys() else "secret"

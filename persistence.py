@@ -397,6 +397,27 @@ class DorkerDB:
             -- v7.2 R2: Deduplicate card_data on card_number
             CREATE UNIQUE INDEX IF NOT EXISTS idx_card_number_unique
                 ON card_data(card_number) WHERE card_number IS NOT NULL AND card_number != '';
+
+            -- v9.6 D1: Dump metadata for webapp viewer
+            CREATE TABLE IF NOT EXISTS dump_meta (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                url TEXT NOT NULL,
+                domain TEXT NOT NULL,
+                source TEXT DEFAULT 'auto_dump',
+                total_rows INTEGER DEFAULT 0,
+                tables_dumped TEXT DEFAULT '',
+                num_cards INTEGER DEFAULT 0,
+                num_creds INTEGER DEFAULT 0,
+                num_keys INTEGER DEFAULT 0,
+                num_secrets INTEGER DEFAULT 0,
+                num_hashes INTEGER DEFAULT 0,
+                num_emails INTEGER DEFAULT 0,
+                num_combos INTEGER DEFAULT 0,
+                files_json TEXT DEFAULT '{}',
+                created_at REAL NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_dump_meta_domain ON dump_meta(domain);
+            CREATE INDEX IF NOT EXISTS idx_dump_meta_created ON dump_meta(created_at);
         """)
             conn.commit()
         logger.info(f"Database initialized at {self.db_path}")
@@ -406,6 +427,134 @@ class DorkerDB:
             if self._conn:
                 self._conn.close()
                 self._conn = None
+
+    # ═══════════════ DUMP METADATA ═══════════════
+
+    def save_dump_meta(self, url: str, domain: str, source: str,
+                       total_rows: int, tables_dumped: list,
+                       num_cards: int, num_creds: int, num_keys: int,
+                       num_secrets: int, num_hashes: int, num_emails: int,
+                       num_combos: int, files: dict):
+        """Save metadata about a completed dump for webapp display.
+        
+        Automatically enforces the dump cap (MAX_DUMP_META=400) after insert.
+        """
+        import json as _json
+        now = time.time()
+        with self._lock:
+            conn = self._get_conn()
+            conn.execute(
+                """INSERT INTO dump_meta
+                   (url, domain, source, total_rows, tables_dumped,
+                    num_cards, num_creds, num_keys, num_secrets,
+                    num_hashes, num_emails, num_combos, files_json, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (url, domain, source, total_rows,
+                 ','.join(tables_dumped) if tables_dumped else '',
+                 num_cards, num_creds, num_keys, num_secrets,
+                 num_hashes, num_emails, num_combos,
+                 _json.dumps(files), now)
+            )
+            conn.commit()
+        # Enforce the 400-entry cap after each insert
+        self.enforce_dump_cap()
+
+    def get_dump_metas(self, limit: int = 100, offset: int = 0) -> list:
+        """Return dump metadata rows ordered by most recent."""
+        import json as _json
+        with self._lock:
+            conn = self._get_conn()
+            rows = conn.execute(
+                """SELECT id, url, domain, source, total_rows, tables_dumped,
+                          num_cards, num_creds, num_keys, num_secrets,
+                          num_hashes, num_emails, num_combos, files_json, created_at
+                   FROM dump_meta ORDER BY created_at DESC LIMIT ? OFFSET ?""",
+                (limit, offset)
+            ).fetchall()
+        result = []
+        for r in rows:
+            try:
+                files = _json.loads(r[13]) if r[13] else {}
+            except Exception:
+                files = {}
+            result.append({
+                'id': r[0], 'url': r[1], 'domain': r[2], 'source': r[3],
+                'total_rows': r[4],
+                'tables_dumped': r[5].split(',') if r[5] else [],
+                'num_cards': r[6], 'num_creds': r[7], 'num_keys': r[8],
+                'num_secrets': r[9], 'num_hashes': r[10], 'num_emails': r[11],
+                'num_combos': r[12], 'files': files, 'created_at': r[14],
+            })
+        return result
+
+    def get_dump_meta_count(self) -> int:
+        """Return total number of dump meta entries."""
+        with self._lock:
+            conn = self._get_conn()
+            return conn.execute("SELECT COUNT(*) FROM dump_meta").fetchone()[0]
+
+    # ── Dump Cap & Pruning ──
+
+    MAX_DUMP_META: int = 400  # Maximum dump entries to retain
+
+    def enforce_dump_cap(self, max_entries: int = None) -> int:
+        """Enforce a cap on dump_meta entries, deleting oldest beyond the limit.
+
+        Args:
+            max_entries: Max entries to keep (default: MAX_DUMP_META = 400).
+
+        Returns:
+            Number of entries deleted.
+        """
+        cap = max_entries or self.MAX_DUMP_META
+        with self._lock:
+            conn = self._get_conn()
+            total = conn.execute("SELECT COUNT(*) FROM dump_meta").fetchone()[0]
+            if total <= cap:
+                return 0
+            excess = total - cap
+            # Delete the oldest entries (lowest created_at)
+            conn.execute(
+                """DELETE FROM dump_meta WHERE id IN (
+                       SELECT id FROM dump_meta ORDER BY created_at ASC LIMIT ?
+                   )""",
+                (excess,),
+            )
+            conn.commit()
+            logger.info(f"Dump cap enforced: deleted {excess} oldest dump_meta entries (cap={cap})")
+            return excess
+
+    def clear_dump_pool(self) -> int:
+        """Delete ALL dump_meta entries (clear the dump pool).
+
+        Returns:
+            Number of entries deleted.
+        """
+        with self._lock:
+            conn = self._get_conn()
+            count = conn.execute("SELECT COUNT(*) FROM dump_meta").fetchone()[0]
+            conn.execute("DELETE FROM dump_meta")
+            conn.commit()
+            logger.info(f"Dump pool cleared: {count} entries deleted")
+            return count
+
+    def prune_dump_meta(self, max_age_hours: int = 168) -> int:
+        """Prune dump_meta entries older than max_age_hours (default 7 days).
+
+        Returns:
+            Number of entries pruned.
+        """
+        cutoff = time.time() - (max_age_hours * 3600)
+        with self._lock:
+            conn = self._get_conn()
+            before = conn.execute("SELECT COUNT(*) FROM dump_meta").fetchone()[0]
+            conn.execute("DELETE FROM dump_meta WHERE created_at < ?", (cutoff,))
+            conn.commit()
+            after = conn.execute("SELECT COUNT(*) FROM dump_meta").fetchone()[0]
+            removed = before - after
+            if removed:
+                logger.info(f"Pruned {removed} stale dump_meta entries (>{max_age_hours}h old), {after} remaining")
+            return removed
 
     # ═══════════════ USER REGISTRATION ═══════════════
 

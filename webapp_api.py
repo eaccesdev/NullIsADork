@@ -121,6 +121,7 @@ class MadyWebApp:
         r.add_get("/api/engines", self._api_engines)
         r.add_get("/api/payments", self._api_payments)
         r.add_get("/api/dumps", self._api_dumps)
+        r.add_get("/api/dump_metas", self._api_dump_metas)
         r.add_get("/api/dumps/{name}", self._api_dump_download)
         r.add_get("/api/dumps/{name}/preview", self._api_dump_preview)
         r.add_get("/api/logs", self._api_logs)
@@ -132,6 +133,7 @@ class MadyWebApp:
         r.add_post("/api/control/start", self._ctrl_start)
         r.add_post("/api/control/stop", self._ctrl_stop)
         r.add_post("/api/control/skip", self._ctrl_skip)
+        r.add_post("/api/control/clear_dumps", self._ctrl_clear_dumps)
 
         # Scanner + Key Checker (v9.2)
         r.add_post("/api/scan", self._api_scan)
@@ -241,6 +243,10 @@ class MadyWebApp:
             "total_urls_processed": p.db.get_processed_url_count(),
             "total_domains_seen": p.db.get_seen_domain_count(),
         }
+        try:
+            db_counts["total_dumps"] = p.db.get_dump_meta_count()
+        except Exception:
+            db_counts["total_dumps"] = 0
 
         return web.json_response({
             "stats": stats,
@@ -458,6 +464,19 @@ class MadyWebApp:
                     })
         return web.json_response({"dumps": files})
 
+    async def _api_dump_metas(self, request: web.Request):
+        """List dump metadata from DB (richer info than file listing)."""
+        limit = min(int(request.query.get('limit', 100)), 200)
+        offset = int(request.query.get('offset', 0))
+        try:
+            metas = self.db.get_dump_metas(limit=limit, offset=offset)
+            total = self.db.get_dump_meta_count()
+        except Exception:
+            # Table might not exist yet on older DB — fall back gracefully
+            metas = []
+            total = 0
+        return web.json_response({"dump_metas": metas, "total": total})
+
     async def _api_dump_download(self, request: web.Request):
         """Download a dump file."""
         name = request.match_info["name"]
@@ -549,6 +568,42 @@ class MadyWebApp:
         p = self.pipeline
         p.skip_cycle = True
         return web.json_response({"status": "skip_requested"})
+
+    async def _ctrl_clear_dumps(self, request: web.Request):
+        """Clear the dump pool and optionally delete dump files from disk (owner-only).
+
+        POST /api/control/clear_dumps
+        Body (optional): {"delete_files": false}
+        """
+        if (denied := self._require_owner(request)):
+            return denied
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        delete_files = body.get("delete_files", False)
+
+        # Clear DB metadata
+        deleted_meta = self.db.clear_dump_pool()
+
+        # Optionally delete dump files from disk
+        deleted_files = 0
+        if delete_files:
+            dumps_dir = Path(__file__).parent / "dumps"
+            if dumps_dir.is_dir():
+                for f in dumps_dir.iterdir():
+                    if f.is_file():
+                        try:
+                            f.unlink()
+                            deleted_files += 1
+                        except Exception:
+                            pass
+
+        return web.json_response({
+            "status": "cleared",
+            "meta_entries_deleted": deleted_meta,
+            "files_deleted": deleted_files,
+        })
 
     # ──────────────── API: Scanner (v9.2) ────────────────
 

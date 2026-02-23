@@ -1,0 +1,386 @@
+# ══════════════════════════════════════════════════════════════════════════════
+# MadyDorker v7.2 — STORE INJECTION PRIORITY DORKS
+#
+# PURPOSE: Find REAL online stores with injectable SQL parameters.
+# These dorks specifically target product/cart/checkout pages that accept
+# numeric IDs or string parameters in the URL — the #1 injection surface.
+#
+# STRATEGY: Each dork combines:
+#   1. Injectable URL pattern (id=, pid=, product_id=, cat_id=)
+#   2. Store/commerce indicator (add to cart, buy, price, checkout)
+#   3. Noise exclusions (-github -stackoverflow -docs)
+# ══════════════════════════════════════════════════════════════════════════════
+
+# ══════════════════════════════════════════════════════════════
+# §1  GENERIC PHP STORE INJECTION POINTS
+# ══════════════════════════════════════════════════════════════
+
+# Product pages with numeric ID (most common injection point)
+inurl:"product.php?id=" "add to cart" "price" -github -docs -tutorial
+inurl:"product.php?id=" "buy now" "$" -github -stackoverflow
+inurl:"product.php?id=" "checkout" "quantity" -github -tutorial
+inurl:"product.php?pid=" "add to cart" -github -docs
+inurl:"product.php?product_id=" "buy" "price" -github
+inurl:"products.php?id=" "add to cart" "price" -github -docs
+inurl:"products.php?cat=" "view" "price" "$" -github
+inurl:"product_detail.php?id=" "add to cart" -github
+inurl:"product_details.php?id=" "add to cart" "price" -github
+inurl:"productdetail.php?id=" "buy now" -github
+inurl:"view_product.php?id=" "add to cart" "quantity" -github
+inurl:"viewproduct.php?id=" "buy" "price" -github
+
+# Item pages
+inurl:"item.php?id=" "add to cart" "price" -github -docs
+inurl:"item.php?id=" "buy now" "checkout" -github
+inurl:"item.php?item_id=" "add to cart" "$" -github
+inurl:"items.php?id=" "price" "cart" -github
+inurl:"item_detail.php?id=" "add to cart" -github
+
+# Category/catalog pages (often injectable too)
+inurl:"category.php?id=" "products" "price" -github -docs
+inurl:"category.php?cat_id=" "add to cart" -github
+inurl:"catalog.php?id=" "products" "price" -github
+inurl:"catalog.php?category_id=" "add to cart" -github
+inurl:"cat.php?id=" "products" "buy" -github
+inurl:"browse.php?cat=" "products" "price" -github
+inurl:"shop.php?cat=" "add to cart" "price" -github
+inurl:"shop.php?id=" "add to cart" -github -docs
+
+# Detail/view pages
+inurl:"details.php?id=" "add to cart" "price" -github
+inurl:"details.php?pid=" "buy now" "$" -github
+inurl:"detail.php?id=" "add to cart" -github -docs
+inurl:"view.php?id=" "add to cart" "price" -github
+inurl:"show.php?id=" "add to cart" "price" -github
+inurl:"display.php?id=" "buy" "cart" -github
+inurl:"info.php?id=" "add to cart" "price" -github
+
+# Order/cart/checkout pages (secondary injection points)
+inurl:"order.php?id=" "checkout" "total" -github
+inurl:"order.php?product_id=" "buy" "payment" -github
+inurl:"cart.php?id=" "checkout" "quantity" -github
+inurl:"checkout.php?id=" "payment" "card" -github
+inurl:"buy.php?id=" "checkout" "price" -github
+inurl:"purchase.php?id=" "payment" "total" -github
+
+# Search pages (string injection)
+inurl:"search.php?q=" "products" "add to cart" -github
+inurl:"search.php?keyword=" "results" "price" -github
+inurl:"search.php?search=" "products" "buy" -github
+
+# ══════════════════════════════════════════════════════════════
+# §2  ASP/ASPX STORE INJECTION POINTS
+# ══════════════════════════════════════════════════════════════
+
+inurl:".asp?id=" "add to cart" "price" -github -docs
+inurl:".asp?productid=" "buy now" "checkout" -github
+inurl:".asp?itemid=" "add to cart" "$" -github
+inurl:".aspx?id=" "add to cart" "price" -github
+inurl:".aspx?productid=" "buy" "checkout" -github
+inurl:".aspx?item=" "add to cart" "price" -github
+inurl:"ProductDetail.aspx?id=" "add to cart" -github
+inurl:"ViewProduct.aspx?id=" "price" "buy" -github
+inurl:"Shop.aspx?cat=" "products" "price" -github
+
+# ══════════════════════════════════════════════════════════════
+# §3  CMS-SPECIFIC INJECTABLE STORE PAGES
+# ══════════════════════════════════════════════════════════════
+
+# osCommerce (product_info.php is the money shot)
+inurl:"product_info.php?products_id=" "add to cart" "price" -github
+inurl:"product_info.php?products_id=" "shopping cart" -github
+inurl:"product_info.php?cPath=" "add to cart" -github
+
+# OpenCart (route= pattern)
+inurl:"index.php?route=product/product&product_id=" "add to cart" -github
+inurl:"route=product/product&product_id=" "price" "cart" -github
+inurl:"route=product/category&path=" "add to cart" "price" -github
+inurl:"route=checkout" "OpenCart" "payment" -github
+
+# Zen Cart
+inurl:"main_page=product_info" "add to cart" "price" -github
+inurl:"main_page=product_info&products_id=" "buy" -github
+
+# CubeCart
+inurl:"index.php?_a=viewProd&productId=" "add to cart" -github
+inurl:"productId=" "CubeCart" "buy" -github
+
+# PrestaShop
+inurl:"id_product=" "add to cart" "PrestaShop" -github
+inurl:"controller=product&id_product=" "buy" -github
+inurl:"id_category=" "products" "PrestaShop" -github
+
+# Magento
+inurl:"catalogsearch/result/?q=" "Magento" "add to cart" -github
+inurl:"catalog/product/view/id/" "add to cart" -github
+
+# CS-Cart
+inurl:"dispatch=products.view&product_id=" "add to cart" -github
+inurl:"dispatch=categories.view&category_id=" "products" -github
+
+# VirtueMart (Joomla)
+inurl:"com_virtuemart" "product_id" "add to cart" -github
+inurl:"virtuemart&page=shop.product_details&product_id=" -github
+
+# nopCommerce
+inurl:"productdetails" "nopCommerce" "add to cart" -github
+inurl:"product/" "nopCommerce" "add to cart" "price" -github
+
+# ══════════════════════════════════════════════════════════════
+# §4  STORES WITH SQL ERRORS (ALREADY PROVEN INJECTABLE)
+# ══════════════════════════════════════════════════════════════
+
+# MySQL errors on store pages
+"You have an error in your SQL syntax" "add to cart" "price" -github -tutorial -docs
+"mysql_fetch_array" "add to cart" -github -w3schools -tutorial
+"mysql_fetch_assoc" "product" "price" -github -tutorial
+"mysql_num_rows" "add to cart" -github -tutorial
+"Warning: mysql" "product" "add to cart" -github -tutorial
+"mysql_connect" "product" "price" -github -w3schools
+"supplied argument is not a valid MySQL" "price" "$" -github
+
+# MSSQL errors on store pages
+"Unclosed quotation mark" "price" "cart" -github -docs
+"Microsoft OLE DB Provider" "buy" "cart" -github
+"ODBC SQL Server Driver" "product" "price" -github
+"Microsoft SQL Native Client" "product" "add to cart" -github
+
+# PostgreSQL errors on stores
+"Warning: pg_" "add to cart" "price" -github
+"ERROR: syntax error at or near" "product" "cart" -github
+
+# Oracle errors on stores
+"ORA-" "error" "product" "add to cart" -github
+
+# Generic DB errors
+"Fatal error" "mysql" "add to cart" -github -tutorial -stackoverflow
+"DB Error" "product" "price" "cart" -github
+"Database error" "add to cart" "price" -github -tutorial
+"SQL error" "product" "checkout" -github -docs
+
+# Combined: error + injectable URL
+inurl:".php?id=" "mysql_fetch" "add to cart" -github -tutorial
+inurl:".php?id=" "SQL syntax" "price" "$" -github -tutorial
+inurl:".php?id=" "Unclosed quotation mark" "cart" -github
+inurl:".php?id=" "ODBC" "product" "price" -github
+inurl:".asp?id=" "ODBC" "price" "buy" -github
+
+# ══════════════════════════════════════════════════════════════
+# §5  REGIONAL STORE INJECTION (LOW SECURITY MARKETS)
+# ══════════════════════════════════════════════════════════════
+
+# South/Southeast Asia
+site:.in inurl:".php?id=" "add to cart" "₹" "price" -github
+site:.pk inurl:".php?id=" "add to cart" "Rs" "price" -github
+site:.bd inurl:".php?id=" "add to cart" "৳" -github
+site:.lk inurl:".php?id=" "add to cart" "Rs" -github
+site:.np inurl:".php?id=" "add to cart" "NPR" -github
+site:.ph inurl:".php?id=" "add to cart" "₱" "price" -github
+site:.vn inurl:".php?id=" "mua" "giá" -github
+site:.id inurl:".php?id=" "beli" "harga" -github
+site:.my inurl:".php?id=" "add to cart" "RM" -github
+site:.th inurl:".php?id=" "ซื้อ" -github
+site:.mm inurl:".php?id=" "add to cart" "price" -github
+site:.kh inurl:".php?id=" "add to cart" -github
+
+# Africa
+site:.ng inurl:".php?id=" "add to cart" "₦" -github
+site:.ke inurl:".php?id=" "add to cart" "KSh" -github
+site:.gh inurl:".php?id=" "add to cart" "GH₵" -github
+site:.za inurl:".php?id=" "add to cart" "R " -github
+site:.tz inurl:".php?id=" "add to cart" "TSh" -github
+site:.ug inurl:".php?id=" "add to cart" "USh" -github
+site:.et inurl:".php?id=" "add to cart" "ETB" -github
+site:.cm inurl:".php?id=" "add to cart" "FCFA" -github
+site:.sn inurl:".php?id=" "add to cart" "CFA" -github
+site:.ci inurl:".php?id=" "add to cart" -github
+
+# Latin America
+site:.com.br inurl:".php?id=" "comprar" "R$" -github
+site:.com.mx inurl:".php?id=" "comprar" "MXN" -github
+site:.com.ar inurl:".php?id=" "comprar" "ARS" -github
+site:.com.co inurl:".php?id=" "comprar" "COP" -github
+site:.com.pe inurl:".php?id=" "comprar" "PEN" -github
+site:.com.ec inurl:".php?id=" "comprar" -github
+site:.cl inurl:".php?id=" "comprar" "CLP" -github
+
+# Middle East
+site:.sa inurl:".php?id=" "add to cart" "SAR" -github
+site:.ae inurl:".php?id=" "add to cart" "AED" -github
+site:.eg inurl:".php?id=" "add to cart" "EGP" -github
+site:.iq inurl:".php?id=" "add to cart" -github
+site:.jo inurl:".php?id=" "add to cart" "JOD" -github
+
+# Eastern Europe
+site:.ru inurl:".php?id=" "купить" "₽" -github
+site:.ua inurl:".php?id=" "купити" "₴" -github
+site:.by inurl:".php?id=" "купить" -github
+site:.kz inurl:".php?id=" "buy" "cart" -github
+site:.uz inurl:".php?id=" "add to cart" -github
+site:.ge inurl:".php?id=" "add to cart" -github
+site:.am inurl:".php?id=" "add to cart" -github
+site:.az inurl:".php?id=" "add to cart" -github
+
+# Central America / Caribbean
+site:.hn inurl:".php?id=" "comprar" "carrito" -github
+site:.ni inurl:".php?id=" "comprar" -github
+site:.gt inurl:".php?id=" "comprar" -github
+site:.pa inurl:".php?id=" "comprar" -github
+site:.do inurl:".php?id=" "comprar" -github
+site:.ht inurl:".php?id=" "add to cart" -github
+
+# ══════════════════════════════════════════════════════════════
+# §6  HIGH-VALUE VERTICAL STORES (BIG TICKETS)
+# ══════════════════════════════════════════════════════════════
+
+# Jewelry / Luxury (high card values)
+inurl:".php?id=" "add to cart" "jewelry" "price" "$" -github -etsy -amazon
+inurl:".php?id=" "add to cart" "watches" "price" -github -ebay
+inurl:".php?id=" "add to cart" "diamonds" "price" -github
+inurl:".php?id=" "add to cart" "gold" "karat" "price" -github
+inurl:".php?id=" "add to cart" "silver" "price" "$" -github
+
+# Electronics
+inurl:".php?id=" "add to cart" "electronics" "$" -github -amazon -bestbuy
+inurl:".php?id=" "add to cart" "computer" "price" -github -newegg
+inurl:".php?id=" "add to cart" "phone" "price" "$" -github -apple
+inurl:".php?id=" "add to cart" "laptop" "price" -github -dell -hp
+inurl:".php?id=" "add to cart" "tablet" "price" -github
+
+# Auto Parts
+inurl:".php?id=" "add to cart" "auto parts" "price" -github -autozone
+inurl:".php?id=" "add to cart" "car parts" "$" -github -amazon
+inurl:".php?id=" "add to cart" "motorcycle" "parts" -github
+inurl:".php?id=" "add to cart" "brake" OR "engine" "price" -github
+
+# Supplements / Health
+inurl:".php?id=" "add to cart" "supplements" "price" -github -amazon
+inurl:".php?id=" "add to cart" "vitamins" "$" -github
+inurl:".php?id=" "add to cart" "protein" "price" -github
+inurl:".php?id=" "add to cart" "cbd" "price" -github
+
+# Vape / Smoke
+inurl:".php?id=" "add to cart" "vape" "price" -github
+inurl:".php?id=" "add to cart" "e-liquid" "$" -github
+inurl:".php?id=" "add to cart" "smoke shop" -github
+
+# Fashion / Clothing
+inurl:".php?id=" "add to cart" "clothing" "size" "price" -github -zara -hm
+inurl:".php?id=" "add to cart" "shoes" "size" "$" -github -nike
+inurl:".php?id=" "add to cart" "handbag" OR "purse" "price" -github
+
+# ══════════════════════════════════════════════════════════════
+# §7  STORES WITH EXPOSED PAYMENT KEYS + INJECTABLE PARAMS
+# ══════════════════════════════════════════════════════════════
+
+# Stripe key + injectable URL (the ultimate combo)
+intext:"pk_live_" inurl:".php?id=" "add to cart" -github -stripe.com -docs
+intext:"pk_live_" inurl:".php?id=" "buy now" "price" -github -stripe.com
+intext:"pk_live_" inurl:"product" "add to cart" -github -stripe.com -docs
+intext:"pk_live_" "checkout" inurl:".php?product_id=" -github -stripe.com
+
+# Braintree + injectable
+intext:"braintree" inurl:".php?id=" "add to cart" -github -docs
+"data-braintree" inurl:".php?id=" "buy now" -github
+
+# PayPal + injectable
+"paypal" inurl:".php?id=" "add to cart" "price" -github -paypal.com
+"paypal.com/sdk/js" inurl:".php?id=" "checkout" -github
+
+# Square + injectable
+intext:"sq0" inurl:".php?id=" "add to cart" -github
+
+# ══════════════════════════════════════════════════════════════
+# §8  SHARED HOSTING / WEAK INFRASTRUCTURE STORES
+# ══════════════════════════════════════════════════════════════
+
+# User directories on shared hosting
+inurl:"/~" inurl:".php?id=" "add to cart" "price" -github
+inurl:"/~" "shop" inurl:".php?id=" "checkout" -github
+
+# cPanel / DirectAdmin defaults visible
+inurl:"cPanel" inurl:".php?id=" "add to cart" -github
+"DirectAdmin" inurl:".php?id=" "add to cart" -github
+
+# HTTP-only stores (no SSL on checkout)
+inurl:"http://" inurl:".php?id=" "add to cart" "payment" "card" -github
+inurl:"http://" inurl:"checkout" "add to cart" "credit card" -github -docs
+
+# Default/test stores left online
+"test store" inurl:".php?id=" "add to cart" -github
+"demo shop" inurl:".php?id=" "add to cart" -github
+"sample store" inurl:".php?id=" "buy" -github
+
+# ══════════════════════════════════════════════════════════════
+# §9  FOOD DELIVERY / RESTAURANT ORDERING
+# ══════════════════════════════════════════════════════════════
+
+inurl:"menu.php?id=" "order now" "delivery" "price" -github
+inurl:"food.php?id=" "add to cart" "order" -github
+inurl:"meal.php?id=" "order" "checkout" -github
+"restaurant" "order online" inurl:".php?id=" "price" -github -ubereats -doordash
+"food ordering" inurl:".php?id=" "checkout" "payment" -github
+"delivery" "order" inurl:".php?id=" "add to cart" -github
+"pizza" inurl:".php?id=" "order" "checkout" -github
+"catering" inurl:".php?id=" "order" "payment" -github
+
+# ══════════════════════════════════════════════════════════════
+# §10  BOOKING / TICKET / EVENT STORES
+# ══════════════════════════════════════════════════════════════
+
+inurl:"event.php?id=" "buy tickets" "price" "payment" -github
+inurl:"ticket.php?id=" "buy" "checkout" "$" -github
+inurl:"booking.php?id=" "reserve" "payment" "card" -github
+inurl:"reservation.php?id=" "book now" "price" -github
+inurl:"class.php?id=" "enroll" "payment" "price" -github
+inurl:"course.php?id=" "register" "price" "$" -github
+inurl:"tour.php?id=" "book now" "price" "payment" -github
+inurl:"hotel.php?id=" "book" "price" "checkout" -github
+
+# ══════════════════════════════════════════════════════════════
+# §11  WHOLESALE / B2B STORES (BULK ORDERS, WEAK SECURITY)
+# ══════════════════════════════════════════════════════════════
+
+inurl:".php?id=" "wholesale" "add to cart" "price" -github -alibaba
+inurl:".php?id=" "bulk order" "quantity" "price" -github
+inurl:".php?id=" "distributor" "add to cart" -github
+inurl:".php?id=" "trade" "order" "payment" -github
+"wholesale" "minimum order" inurl:".php?id=" "price" -github
+"B2B" inurl:".php?id=" "add to cart" "price" -github
+
+# ══════════════════════════════════════════════════════════════
+# §12  DROPSHIPPING STORES (COPY-PASTE CODE, ZERO SECURITY)
+# ══════════════════════════════════════════════════════════════
+
+inurl:".php?id=" "dropshipping" "add to cart" -github
+inurl:".php?id=" "dropship" "buy now" "price" -github
+"aliexpress" inurl:".php?id=" "add to cart" "price" -github
+"oberlo" inurl:".php?id=" "add to cart" -github
+"print on demand" inurl:".php?id=" "add to cart" -github
+
+# ══════════════════════════════════════════════════════════════
+# §13  EXPOSED ADMIN + STORE INJECTION
+# ══════════════════════════════════════════════════════════════
+
+inurl:"/admin/" inurl:".php?id=" "product" "price" -github
+inurl:"/administrator/" inurl:".php?id=" "product" -github
+inurl:"/store_admin/" "products" "orders" -github
+inurl:"/admin/products.php?id=" "edit" "price" -github
+inurl:"/admin/orders.php?id=" "payment" "status" -github
+
+# ══════════════════════════════════════════════════════════════
+# §14  EXPOSED DB BACKUPS / CONFIG FILES FROM STORES
+# ══════════════════════════════════════════════════════════════
+
+intitle:"index of" "orders.sql" "payment" -github
+intitle:"index of" "customers.sql" "card" -github
+intitle:"index of" "shop.sql" "products" -github
+intitle:"index of" ext:sql "INSERT INTO" "orders" "card" -github
+intitle:"index of" ext:sql "INSERT INTO" "customers" "credit" -github
+filetype:sql "INSERT INTO" "orders" "card_number" "cvv" -github
+filetype:sql "INSERT INTO" "transactions" "card_type" "amount" -github
+filetype:sql "INSERT INTO" "billing" "card" "exp" -github
+filetype:csv "card_number" "expiry" "cvv" "name" -github
+filetype:env "STRIPE_SECRET_KEY" -github
+filetype:env "DB_PASSWORD" "shop" -github
+filetype:bak "DB_PASSWORD" "products" -github

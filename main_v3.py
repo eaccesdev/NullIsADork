@@ -1090,7 +1090,11 @@ class MadyDorkerPipeline:
         self.idor_scanner = IDORScanner(config=self.config) if HAS_IDOR and getattr(self.config, 'idor_enabled', True) else None
         self.takeover_scanner = SubdomainTakeoverScanner(config=self.config) if HAS_TAKEOVER and getattr(self.config, 'subtakeover_enabled', True) else None
         self.cloud_misconfig_scanner = CloudMisconfigScanner(config=self.config) if HAS_CLOUD_MISCONFIG and getattr(self.config, 'cloud_misconfig_enabled', True) else None
-        self.cred_tester = CredentialTester(config=self.config) if HAS_CRED_TESTER and getattr(self.config, 'credential_test_enabled', True) else None
+        # NOTE: credential_tester is already initialized at line ~870 with full reporter+db.
+        # Reuse self.credential_tester instead of creating a duplicate lightweight instance.
+        self.cred_tester = self.credential_tester if self.credential_tester else (
+            CredentialTester(config=self.config) if HAS_CRED_TESTER and getattr(self.config, 'credential_test_enabled', True) else None
+        )
 
         _v911_scanners = [self.cmdi_scanner, self.upload_scanner, self.idor_scanner,
                           self.takeover_scanner, self.cloud_misconfig_scanner, self.cred_tester]
@@ -5824,7 +5828,7 @@ class MadyDorkerPipeline:
         # 5. AI-powered dork generation
         if self.ai_dorker and getattr(self.config, 'ai_dorks_enabled', True):
             try:
-                categories = ["sqli", "secrets", "gateways", "admin", "cards", "checkout", "ecommerce"]
+                categories = ["sqli", "secrets", "gateways", "admin", "cards", "checkout", "ecommerce", "store_finder", "store_inject"]
                 ai_new_dorks: List[str] = []
                 for cat in categories:
                     try:
