@@ -6,11 +6,23 @@ Usage: python3 scripts/post_valid_keys.py --batch 5 --delay 1.5 --dry-run
 import argparse
 import asyncio
 import logging
+import os
+import sys
 from math import ceil
+
+# Ensure repo root is importable when invoked from venv
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from persistence import DorkerDB
 from reporter import TelegramReporter
-from config import config
+try:
+    from config import config
+except Exception:
+    # Some deployments use config_v3.py
+    try:
+        from config_v3 import config
+    except Exception:
+        raise
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("post_valid_keys")
