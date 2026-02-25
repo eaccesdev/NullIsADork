@@ -18,9 +18,16 @@ from reporter import TelegramReporter
 try:
     from config import config
 except Exception:
-    # Some deployments use config_v3.py
+    # Some deployments use config_v3.py which defines `DorkerConfig` dataclass
     try:
-        from config_v3 import config
+        import config_v3 as _cfg_mod
+        if hasattr(_cfg_mod, "config"):
+            config = _cfg_mod.config
+        elif hasattr(_cfg_mod, "DorkerConfig"):
+            # Instantiate with defaults so scripts can read values
+            config = _cfg_mod.DorkerConfig()
+        else:
+            raise ImportError("config_v3 found but no `config` or `DorkerConfig` available")
     except Exception:
         raise
 
