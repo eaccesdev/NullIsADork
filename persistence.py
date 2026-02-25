@@ -219,6 +219,12 @@ class DorkerDB:
                 found_at REAL,
                 UNIQUE(key_type, key_hash)
             );
+
+            -- Track which validated keys have been posted to Telegram/reporting
+            CREATE TABLE IF NOT EXISTS posted_keys (
+                key_hash TEXT PRIMARY KEY,
+                posted_at REAL NOT NULL
+            );
             
             CREATE TABLE IF NOT EXISTS processed_urls (
                 url_hash TEXT PRIMARY KEY,
@@ -1913,6 +1919,28 @@ class DorkerDB:
                 conn.commit()
             except Exception as e:
                 logger.debug(f"DB insert key validation error: {e}")
+
+    def is_key_posted(self, key_hash: str) -> bool:
+        """Return True if the key_hash exists in posted_keys."""
+        with self._lock:
+            conn = self._get_conn()
+            row = conn.execute("SELECT 1 FROM posted_keys WHERE key_hash = ?", (key_hash,)).fetchone()
+            return row is not None
+
+    def add_posted_key(self, key_hash: str) -> bool:
+        """Record that a key_hash has been posted. Returns True if inserted."""
+        with self._lock:
+            conn = self._get_conn()
+            try:
+                conn.execute(
+                    "INSERT OR IGNORE INTO posted_keys (key_hash, posted_at) VALUES (?, ?)",
+                    (key_hash, time.time()),
+                )
+                conn.commit()
+                return True
+            except Exception as e:
+                logger.debug(f"DB insert posted_key error: {e}")
+                return False
 
     def get_live_keys(self, limit: int = 100) -> List[Dict]:
         with self._lock:
