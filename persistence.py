@@ -1152,6 +1152,14 @@ class DorkerDB:
             ).fetchall()
             return [dict(r) for r in rows]
 
+    def delete_secret_by_id(self, secret_id: int) -> bool:
+        """Delete a found_secrets row by id. Returns True if deleted."""
+        with self._lock:
+            conn = self._get_conn()
+            cur = conn.execute("DELETE FROM found_secrets WHERE id = ?", (secret_id,))
+            conn.commit()
+            return cur.rowcount > 0
+
     def get_secret_count(self) -> int:
         with self._lock:
             conn = self._get_conn()
