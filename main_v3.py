@@ -7447,7 +7447,7 @@ from pipeline.reporting import (
     cmd_setgroup,
     reg_callback,
     # Global state
-    scan_tasks, pipeline_task,
+    scan_tasks,
     _user_cmd_timestamps, _RATE_LIMIT_SECONDS,
 )
 
