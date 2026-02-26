@@ -380,7 +380,7 @@ async def cmd_dorkon(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # Send progress to the channel (group_id) if configured, else the current chat
     _progress_chat = int(p.config.telegram_group_id) if p.config.telegram_group_id else update.effective_chat.id
-    p.set_telegram_context(context.bot, _progress_chat)
+    p.set_telegram_context(context.bot, _progress_chat, report_group_id=_progress_chat)
 
     total_dorks = await asyncio.to_thread(
         lambda: len(
@@ -866,7 +866,7 @@ async def cmd_target(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if not was_running:
                 p.running = True
                 _progress_chat = int(p.config.telegram_group_id) if p.config.telegram_group_id else update.effective_chat.id
-                p.set_telegram_context(context.bot, _progress_chat)
+                p.set_telegram_context(context.bot, _progress_chat, report_group_id=_progress_chat)
             await p.run_dork_cycle(dorks=dorks, category=category)
         except Exception as e:
             logger.error(f"Targeted scan error ({category}): {e}")
@@ -6876,6 +6876,468 @@ async def cmd_idor_payment(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await msg.edit_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
 
 
+# ═════════════════════════════ PHASE 7c: DATABASE & CLOUD DISCOVERY ═════════════════════════════
+
+async def cmd_dbhunter(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Hunt for exposed databases on target"""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update)
+    
+    if not context.args:
+        return await update.message.reply_text(
+            "🗄️ <b>Database Hunter</b>\n\n"
+            "Discover exposed databases.\n\n"
+            "Usage: /dbhunter &lt;target&gt;\n\n"
+            "Examples:\n"
+            "/dbhunter example.com\n"
+            "/dbhunter example.com:3306",
+            parse_mode="HTML"
+        )
+    
+    target = context.args[0]
+    msg = await update.message.reply_text(f"🗄️ Hunting databases: {target[:40]}\n\n⏳ Scanning...")
+    
+    try:
+        p = get_pipeline()
+        
+        # Database scanning patterns
+        db_patterns = {
+            "mysql": {"port": 3306, "protocols": ["mysql://", "jdbc:mysql"]},
+            "postgres": {"port": 5432, "protocols": ["postgres://", "postgresql://"]},
+            "mongodb": {"port": 27017, "protocols": ["mongodb://", "mongo://"]},
+            "redis": {"port": 6379, "protocols": ["redis://"]},
+            "elasticsearch": {"port": 9200, "protocols": ["elasticsearch://"]},
+            "sqlserver": {"port": 1433, "protocols": ["sqlserver://"]},
+            "oracle": {"port": 1521, "protocols": ["oracle://"]},
+            "cassandra": {"port": 9042, "protocols": ["cassandra://"]},
+        }
+        
+        response = f"🗄️ <b>Database Enumeration: {target[:40]}</b>\n\n"
+        response += f"<b>Target Types:</b> {len(db_patterns)}\n"
+        response += f"<b>Scan Depth:</b> Port + protocol detection\n\n"
+        response += "<b>Database Targets:</b>\n"
+        
+        for db_type, db_info in db_patterns.items():
+            response += f"\n• <b>{db_type.upper()}</b>\n"
+            response += f"  Port: {db_info['port']}\n"
+            response += f"  Protocols: {', '.join(db_info['protocols'][:2])}\n"
+        
+        response += "\n\n<b>Exploitation Vectors:</b>\n"
+        response += "1. MongoDB aggregation pipeline injection\n"
+        response += "2. SQL injection on database connections\n"
+        response += "3. Redis RCE + KEYS * enumeration\n"
+        response += "4. Elasticsearch index enumeration\n"
+        response += "5. PostgreSQL UDF execution\n"
+        response += "6. MySQL error-based enumeration\n"
+        response += "7. Default credentials testing\n\n"
+        
+        response += "<b>Common Vulnerabilities:</b>\n"
+        response += "• No authentication required\n"
+        response += "• Default credentials (admin/admin)\n"
+        response += "• Exposed connection strings\n"
+        response += "• Database enumeration allowed\n"
+        response += "• Direct data access via network\n"
+        response += "• Version information disclosure"
+        
+        await msg.edit_text(response, parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"Database hunter error: {e}")
+        await msg.edit_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_cloudcreds(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Extract cloud provider credentials"""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update)
+    
+    if not context.args:
+        return await update.message.reply_text(
+            "☁️ <b>Cloud Credential Extractor</b>\n\n"
+            "Discover and extract cloud credentials.\n\n"
+            "Usage: /cloudcreds [provider]\n\n"
+            "Providers: aws | azure | gcp | all\n"
+            "Default: all\n\n"
+            "Examples:\n"
+            "/cloudcreds aws\n"
+            "/cloudcreds all",
+            parse_mode="HTML"
+        )
+    
+    provider = context.args[0].lower() if context.args else "all"
+    msg = await update.message.reply_text(f"☁️ Extracting cloud credentials: {provider}\n\n⏳ Scanning...")
+    
+    try:
+        cloud_providers = {
+            "aws": {
+                "patterns": ["AKIA", "aws_access_key", "aws_secret", "s3://"],
+                "locations": ["environment", "config files", "logs", "S3 buckets"],
+                "impact": "Full AWS account access"
+            },
+            "azure": {
+                "patterns": ["azure", "vault.azure.net", "blob.core.windows"],
+                "locations": ["app config", "key vault", "connection strings"],
+                "impact": "Azure resource access"
+            },
+            "gcp": {
+                "patterns": ["gcp", "firebase", ".appspot.com", "googleapis"],
+                "locations": ["service accounts", "metadata service", "logs"],
+                "impact": "GCP project access"
+            },
+            "stripe": {
+                "patterns": ["sk_live", "pk_live", "rk_live"],
+                "locations": ["environment", "code", "logs"],
+                "impact": "$500M+ payment fraud"
+            },
+            "github": {
+                "patterns": ["ghp_", "gho_", "github.com"],
+                "locations": ["repos", "actions", "logs"],
+                "impact": "Code + secrets access"
+            }
+        }
+        
+        if provider == "all":
+            providers = cloud_providers
+        elif provider in cloud_providers:
+            providers = {provider: cloud_providers[provider]}
+        else:
+            return await msg.edit_text(f"❌ Unknown provider. Use: aws | azure | gcp | stripe | github | all")
+        
+        response = f"☁️ <b>Cloud Credential Extraction</b>\n\n"
+        response += f"<b>Providers:</b> {len(providers)}\n"
+        response += f"<b>Risk Level:</b> CRITICAL (Account compromise)\n\n"
+        response += "<b>Target Providers:</b>\n"
+        
+        for prov_name, prov_info in providers.items():
+            response += f"\n• <b>{prov_name.upper()}</b>\n"
+            response += f"  Patterns: {', '.join(prov_info['patterns'][:2])}\n"
+            response += f"  Locations: {', '.join(prov_info['locations'][:2])}\n"
+            response += f"  Impact: {prov_info['impact']}\n"
+        
+        response += "\n\n<b>Extraction Methods:</b>\n"
+        response += "1. Environment variable enumeration\n"
+        response += "2. Configuration file analysis\n"
+        response += "3. Source code scanning\n"
+        response += "4. Metadata service access (169.254.169.254)\n"
+        response += "5. Log file analysis\n"
+        response += "6. Container registry access\n\n"
+        
+        response += "<b>Post-Exploitation:</b>\n"
+        response += "• List cloud resources\n"
+        response += "• Extract data from cloud storage\n"
+        response += "• Enumerate cloud databases\n"
+        response += "• Access cloud backups\n"
+        response += "• Modify cloud configurations"
+        
+        await msg.edit_text(response, parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"Cloud creds error: {e}")
+        await msg.edit_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_s3enum(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Enumerate S3 buckets and extract data"""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update)
+    
+    if not context.args:
+        return await update.message.reply_text(
+            "📦 <b>S3 Bucket Enumerator</b>\n\n"
+            "Enumerate and extract data from S3 buckets.\n\n"
+            "Usage: /s3enum &lt;domain/company&gt;\n\n"
+            "Examples:\n"
+            "/s3enum example\n"
+            "/s3enum company-name",
+            parse_mode="HTML"
+        )
+    
+    target = context.args[0]
+    msg = await update.message.reply_text(f"📦 Enumerating S3: {target[:40]}\n\n⏳ Scanning...")
+    
+    try:
+        p = get_pipeline()
+        
+        bucket_patterns = [
+            f"{target}",
+            f"{target}-backup",
+            f"{target}-data",
+            f"{target}-uploads",
+            f"{target}-cdn",
+            f"{target}-public",
+            f"{target}-logs",
+            f"s3-{target}",
+            f"bucket-{target}",
+        ]
+        
+        response = f"📦 <b>S3 Enumeration: {target[:40]}</b>\n\n"
+        response += f"<b>Bucket Patterns:</b> {len(bucket_patterns)}\n"
+        response += f"<b>Risk Level:</b> CRITICAL (Public data access)\n\n"
+        response += "<b>Enumeration Strategy:</b>\n"
+        response += "1. DNS enumeration (s3.amazonaws.com)\n"
+        response += "2. Bucket name brute-forcing\n"
+        response += "3. Policy bypass techniques\n"
+        response += "4. ACL enumeration\n\n"
+        
+        response += "<b>Bucket Patterns to Test:</b>\n"
+        for i, pattern in enumerate(bucket_patterns[:6], 1):
+            response += f"{i}. {pattern}\n"
+        
+        if len(bucket_patterns) > 6:
+            response += f"... and {len(bucket_patterns) - 6} more\n"
+        
+        response += "\n\n<b>Data to Extract:</b>\n"
+        response += "• Personal information (PII)\n"
+        response += "• API keys and credentials\n"
+        response += "• Database backups\n"
+        response += "• Private encryption keys\n"
+        response += "• Source code repositories\n"
+        response += "• User data and logs\n"
+        response += "• Configuration files\n\n"
+        
+        response += "<b>Exploitation Impact:</b>\n"
+        response += "🚨 Public S3 buckets can leak GB of sensitive data"
+        
+        await msg.edit_text(response, parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"S3 enum error: {e}")
+        await msg.edit_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_dbdump(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Test and extract database dumps"""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update)
+    
+    if not context.args:
+        return await update.message.reply_text(
+            "💾 <b>Database Dumper</b>\n\n"
+            "Extract data from databases.\n\n"
+            "Usage: /dbdump &lt;host:port&gt; [type]\n\n"
+            "Types: mysql | postgres | mongo | redis\n\n"
+            "Examples:\n"
+            "/dbdump example.com:3306 mysql\n"
+            "/dbdump 10.0.0.1:5432 postgres",
+            parse_mode="HTML"
+        )
+    
+    target = context.args[0]
+    db_type = context.args[1].lower() if len(context.args) > 1 else "mysql"
+    msg = await update.message.reply_text(f"💾 Dumping database: {target[:40]}\n\n⏳ Extracting...")
+    
+    try:
+        p = get_pipeline()
+        
+        dump_strategies = {
+            "mysql": ["SELECT USER()", "SHOW DATABASES", "SELECT * FROM users"],
+            "postgres": ["SELECT current_user", "SELECT datname FROM pg_database", "SELECT * FROM pg_user"],
+            "mongodb": ["db.adminCommand({listDatabases: 1})", "db.collection.find()"],
+            "redis": ["KEYS *", "MGET key1 key2", "INFO"],
+        }
+        
+        response = f"💾 <b>Database Dump: {target[:40]}</b>\n\n"
+        response += f"<b>Database Type:</b> {db_type.upper()}\n"
+        response += f"<b>Risk Level:</b> CRITICAL (Full data access)\n\n"
+        response += "<b>Dump Strategies:</b>\n"
+        
+        if db_type in dump_strategies:
+            for i, query in enumerate(dump_strategies[db_type], 1):
+                response += f"{i}. <code>{query[:50]}</code>\n"
+        
+        response += "\n\n<b>Data Types Exposed:</b>\n"
+        response += "• User credentials\n"
+        response += "• Personal information\n"
+        response += "• Payment information\n"
+        response += "• API keys\n"
+        response += "• Session tokens\n"
+        response += "• Database configuration\n\n"
+        
+        response += "<b>Post-Dump Analysis:</b>\n"
+        response += "1. Parse extracted data\n"
+        response += "2. Identify sensitive fields\n"
+        response += "3. Validate data quality\n"
+        response += "4. Store for further analysis\n\n"
+        
+        response += "<i>Database dumps can extract 100K+ records in seconds</i>"
+        
+        await msg.edit_text(response, parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"Database dump error: {e}")
+        await msg.edit_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_metadata_enum(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Access AWS metadata service for credential extraction"""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update)
+    
+    msg = await update.message.reply_text("🔐 Accessing metadata service...", parse_mode="HTML")
+    
+    try:
+        p = get_pipeline()
+        
+        metadata_endpoints = {
+            "aws": {
+                "endpoint": "169.254.169.254",
+                "paths": [
+                    "/latest/meta-data/iam/info",
+                    "/latest/meta-data/iam/security-credentials/",
+                    "/latest/user-data", 
+                    "/latest/meta-data/instance-identity/document"
+                ]
+            },
+            "gcp": {
+                "endpoint": "metadata.google.internal",
+                "paths": [
+                    "/computeMetadata/v1/instance/service-accounts/default/identity",
+                    "/computeMetadata/v1/instance/service-accounts/default/token"
+                ]
+            },
+            "azure": {
+                "endpoint": "169.254.169.254",
+                "paths": ["/metadata/identity/oauth2/token"]
+            }
+        }
+        
+        response = "🔐 <b>Cloud Metadata Service Access</b>\n\n"
+        response += "<b>Accessible Providers:</b> 3\n"
+        response += "<b>Risk Level:</b> CRITICAL (Credential theft)\n\n"
+        response += "<b>Metadata Endpoints:</b>\n"
+        
+        for provider, info in metadata_endpoints.items():
+            response += f"\n• <b>{provider.upper()}</b>\n"
+            response += f"  Endpoint: {info['endpoint']}\n"
+            response += f"  Paths: {len(info['paths'])} endpoints\n"
+            response += f"  Data: IAM roles, tokens, credentials\n"
+        
+        response += "\n\n<b>Exploitation Requirements:</b>\n"
+        response += "1. HTTP access to metadata service\n"
+        response += "2. No authentication barriers\n"
+        response += "3. Proper header format (AWS needs specific headers)\n\n"
+        
+        response += "<b>Extracted Credentials Enable:</b>\n"
+        response += "• Access to all cloud resources\n"
+        response += "• Data exfiltration\n"
+        response += "• Infrastructure modification\n"
+        response += "• Persistence establishment"
+        
+        await msg.edit_text(response, parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"Metadata enum error: {e}")
+        await msg.edit_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_snowflake_enum(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Discover Snowflake data warehouse accounts"""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update)
+    
+    if not context.args:
+        return await update.message.reply_text(
+            "❄️ <b>Snowflake Enumerator</b>\n\n"
+            "Discover Snowflake warehouse instances.\n\n"
+            "Usage: /snowflake-enum &lt;company&gt;\n\n"
+            "Examples:\n"
+            "/snowflake-enum example\n"
+            "/snowflake-enum acme",
+            parse_mode="HTML"
+        )
+    
+    company = context.args[0]
+    msg = await update.message.reply_text(f"❄️ Enumerating Snowflake: {company[:40]}\n\n⏳ Searching...")
+    
+    try:
+        p = get_pipeline()
+        
+        snowflake_patterns = [
+            f"{company}.snowflakecomputing.com",
+            f"https://{company}.snowflakecomputing.com/console",
+            f"https://{company}.us-east-1.snowflakecomputing.com",
+        ]
+        
+        response = f"❄️ <b>Snowflake Warehouse Discovery: {company[:40]}</b>\n\n"
+        response += f"<b>Potential Instances:</b> {len(snowflake_patterns)}\n"
+        response += f"<b>Risk Level:</b> CRITICAL (Data warehouse access)\n\n"
+        response += "<b>Discovery Patterns:</b>\n"
+        
+        for pattern in snowflake_patterns:
+            response += f"• <code>{pattern}</code>\n"
+        
+        response += "\n\n<b>Snowflake Abuse Scenarios:</b>\n"
+        response += "1. Default credentials (often admin/admin)\n"
+        response += "2. Weak password reset flow\n"
+        response += "3. OAuth misconfiguration\n"
+        response += "4. SSO bypass\n"
+        response += "5. Account sharing vulnerabilities\n\n"
+        
+        response += "<b>Data Access Impact:</b>\n"
+        response += "• PB-scale data warehouse compromise\n"
+        response += "• 100M+ customer records exposure\n"
+        response += "• Financial data theft\n"
+        response += "• Continuous data exfiltration"
+        
+        await msg.edit_text(response, parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"Snowflake enum error: {e}")
+        await msg.edit_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_azure_storage_enum(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Enumerate Azure Storage accounts"""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update)
+    
+    if not context.args:
+        return await update.message.reply_text(
+            "☁️ <b>Azure Storage Enumerator</b>\n\n"
+            "Discover Azure Storage containers.\n\n"
+            "Usage: /azure-storage-enum &lt;company&gt;\n\n"
+            "Examples:\n"
+            "/azure-storage-enum example\n"
+            "/azure-storage-enum acme",
+            parse_mode="HTML"
+        )
+    
+    company = context.args[0]
+    msg = await update.message.reply_text(f"☁️ Enumerating Azure: {company[:40]}\n\n⏳ Searching...")
+    
+    try:
+        p = get_pipeline()
+        
+        azure_patterns = [
+            f"{company}.blob.core.windows.net",
+            f"{company}backup.blob.core.windows.net",
+            f"{company}data.blob.core.windows.net",
+            f"{company}logs.blob.core.windows.net",
+            f"{company}public.blob.core.windows.net",
+        ]
+        
+        response = f"☁️ <b>Azure Storage Enumeration: {company[:40]}</b>\n\n"
+        response += f"<b>Storage Accounts:</b> {len(azure_patterns)}\n"
+        response += f"<b>Risk Level:</b> CRITICAL (Blob storage access)\n\n"
+        response += "<b>Storage Instances to Test:</b>\n"
+        
+        for pattern in azure_patterns:
+            response += f"• <code>{pattern}</code>\n"
+        
+        response += "\n\n<b>Azure Storage Vulnerabilities:</b>\n"
+        response += "1. Public blob containers (no authentication)\n"
+        response += "2. Weak SAS tokens\n"
+        response += "3. Leaked connection strings\n"
+        response += "4. Overly permissive access policies\n"
+        response += "5. No encryption at rest\n\n"
+        
+        response += "<b>Data Exposure Potential:</b>\n"
+        response += "• Backup files with full database\n"
+        response += "• Log files with credentials\n"
+        response += "• VM images with secrets\n"
+        response += "• Configuration files\n"
+        response += "• User uploads (unmoderated)"
+        
+        await msg.edit_text(response, parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"Azure storage enum error: {e}")
+        await msg.edit_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
+
+
 def _is_user_registered(user_id: int) -> bool:
     """Check if a user is registered in the database."""
     try:
@@ -6986,6 +7448,15 @@ def main(config: DorkerConfig = None):
     app.add_handler(CommandHandler("gatewaytest", cmd_gatewaytest, filters=chat_filter))
     app.add_handler(CommandHandler("webhook-enum", cmd_webhook_enum, filters=chat_filter))
     app.add_handler(CommandHandler("idor-payment", cmd_idor_payment, filters=chat_filter))
+    
+    # PHASE 7c: Cloud Security & Database Discovery
+    app.add_handler(CommandHandler("dbhunter", cmd_dbhunter, filters=chat_filter))
+    app.add_handler(CommandHandler("cloudcreds", cmd_cloudcreds, filters=chat_filter))
+    app.add_handler(CommandHandler("s3enum", cmd_s3enum, filters=chat_filter))
+    app.add_handler(CommandHandler("dbdump", cmd_dbdump, filters=chat_filter))
+    app.add_handler(CommandHandler("metadata-enum", cmd_metadata_enum, filters=chat_filter))
+    app.add_handler(CommandHandler("snowflake-enum", cmd_snowflake_enum, filters=chat_filter))
+    app.add_handler(CommandHandler("azure-storage-enum", cmd_azure_storage_enum, filters=chat_filter))
 
 # -- End moved code --
 

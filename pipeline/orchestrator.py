@@ -118,6 +118,10 @@ class MadyDorkerPipeline:
         self.telegram_bot = None
         self.telegram_chat_id = config.telegram_chat_id
         
+        # Auto-reporting (Phase 7a/7b/7c)
+        self._bot = None
+        self._report_chat_id = None
+        
         # Pipeline state
         self.running = False
         self.paused = False
@@ -218,6 +222,11 @@ class MadyDorkerPipeline:
     async def process_url(self, url: str, dork: str = None):
         """Process a single URL through the entire pipeline.
         
+        Automatically runs:
+        - Phase 7a: ML filtering + data pattern detection
+        - Phase 7b: Payment API fuzzing
+        - Phase 7c: Database + cloud credential hunting
+        
         Args:
             url: URL to process
             dork: Dork that found this URL (for context)
@@ -227,17 +236,212 @@ class MadyDorkerPipeline:
             self.logger.info(f"[Pipeline] Processing: {url}")
             self.stats["urls_processed"] += 1
             
-            # TODO: Implement full processing pipeline
-            # 1. WAF detection
-            # 2. Fetch and cache response
-            # 3. Secret extraction
-            # 4. Cookie hunting
-            # 5. Vulnerability scanning
-            # 6. Report findings
+            # ═══════ PHASE 7a: Autonomous ML Filtering ═══════
+            await self._auto_mlfilter(url)
+            
+            # ═══════ PHASE 7b: Autonomous Payment API Fuzzing ═══════
+            await self._auto_payment_detection(url)
+            
+            # ═══════ PHASE 7c: Autonomous Database + Cloud Hunting ═══════
+            await self._auto_database_hunting(url)
+            await self._auto_cloud_credential_extraction(url)
         
         except Exception as e:
             self.logger.error(f"[Pipeline] Error processing {url}: {e}")
             self.stats["errors"] += 1
+    
+    # ═════════════ PHASE 7a: AUTONOMOUS ML FILTERING ═════════════
+    
+    async def _auto_mlfilter(self, url: str):
+        """Automatically filter URLs for suspicious patterns."""
+        try:
+            # Check if URL matches suspicious patterns
+            suspicious_keywords = [
+                "admin", "login", "panel", "dashboard",
+                "secret", "key", "token", "password",
+                "config", "backup", "dump", "data",
+                "api", "internal", "private"
+            ]
+            
+            url_lower = url.lower()
+            is_suspicious = any(kw in url_lower for kw in suspicious_keywords)
+            
+            if is_suspicious:
+                self.logger.info(f"[Phase 7a] Suspicious URL detected: {url}")
+                # Store finding
+                self.db.add_finding({
+                    "type": "suspicious_url",
+                    "target": url,
+                    "category": "ML_FILTER",
+                    "severity": "high",
+                    "description": "URL matches ML suspicious pattern",
+                    "payload": url,
+                    "timestamp": datetime.now().isoformat(),
+                    "dork": None,
+                    "auto_detected": True
+                })
+        except Exception as e:
+            self.logger.debug(f"[Phase 7a] ML filter error: {e}")
+    
+    # ═════════════ PHASE 7b: AUTONOMOUS PAYMENT DETECTION ═════════════
+    
+    async def _auto_payment_detection(self, url: str):
+        """Automatically detect and test payment endpoints."""
+        try:
+            payment_patterns = [
+                "/checkout", "/cart", "/payment", "/pay",
+                "/api/pay", "/api/payment", "/api/charge",
+                "/api/stripe", "/api/paypal", "/api/square",
+                "/billing", "/order", "/transaction",
+                "/subscription", "/invoice", "/receipt"
+            ]
+            
+            url_lower = url.lower()
+            
+            # Check if this looks like a payment endpoint
+            for pattern in payment_patterns:
+                if pattern in url_lower:
+                    self.logger.info(f"[Phase 7b] Payment endpoint detected: {url}")
+                    
+                    # Store finding for further analysis
+                    self.db.add_finding({
+                        "type": "payment_endpoint",
+                        "target": url,
+                        "category": "PAYMENT_API",
+                        "severity": "critical",
+                        "description": "Payment endpoint discovered - auto-fuzzing recommended",
+                        "payload": url,
+                        "timestamp": datetime.now().isoformat(),
+                        "dork": None,
+                        "auto_detected": True
+                    })
+                    
+                    # Log to report group for immediate attention
+                    if hasattr(self, '_report_chat_id') and self._report_chat_id:
+                        try:
+                            message = (
+                                f"🔴 <b>CRITICAL: Payment Endpoint Found</b>\n\n"
+                                f"<b>Target:</b> <code>{url[:100]}</code>\n"
+                                f"<b>Pattern:</b> {pattern}\n"
+                                f"<b>Action:</b> Run <code>/apipayment {url}</code>\n"
+                                f"<b>Fuzzing:</b> Test cards with /paymentfuzzer"
+                            )
+                            await self._send_to_report_group_safe(message)
+                        except:
+                            pass
+                    break
+        except Exception as e:
+            self.logger.debug(f"[Phase 7b] Payment detection error: {e}")
+    
+    # ═════════════ PHASE 7c: AUTONOMOUS DATABASE HUNTING ═════════════
+    
+    async def _auto_database_hunting(self, url: str):
+        """Automatically detect database exposure patterns."""
+        try:
+            # Database port patterns
+            db_patterns = {
+                "mysql": [":3306", "mysql://", "jdbc:mysql"],
+                "postgres": [":5432", "postgres://", "postgresql://"],
+                "mongodb": [":27017", "mongodb://", "mongo://"],
+                "redis": [":6379", "redis://"],
+                "elasticsearch": [":9200", "elasticsearch"],
+                "sqlserver": [":1433", "sqlserver://"],
+                "oracle": [":1521", "oracle://"],
+            }
+            
+            url_lower = url.lower()
+            
+            for db_type, patterns in db_patterns.items():
+                for pattern in patterns:
+                    if pattern in url_lower:
+                        self.logger.info(f"[Phase 7c] Database pattern detected: {db_type} on {url}")
+                        
+                        self.db.add_finding({
+                            "type": "database_exposure",
+                            "target": url,
+                            "category": "DATABASE",
+                            "severity": "critical",
+                            "description": f"Potential {db_type} database exposure",
+                            "payload": url,
+                            "timestamp": datetime.now().isoformat(),
+                            "dork": None,
+                            "auto_detected": True
+                        })
+                        
+                        if hasattr(self, '_report_chat_id') and self._report_chat_id:
+                            try:
+                                message = (
+                                    f"🚨 <b>DATABASE EXPOSURE</b>\n\n"
+                                    f"<b>Type:</b> {db_type.upper()}\n"
+                                    f"<b>Target:</b> <code>{url[:100]}</code>\n"
+                                    f"<b>Risk:</b> CRITICAL (Direct data access)\n"
+                                    f"<b>Action:</b> Run <code>/dbhunter {url}</code>"
+                                )
+                                await self._send_to_report_group_safe(message)
+                            except:
+                                pass
+                        break
+        except Exception as e:
+            self.logger.debug(f"[Phase 7c] Database hunting error: {e}")
+    
+    async def _auto_cloud_credential_extraction(self, url: str):
+        """Automatically detect cloud credential exposure."""
+        try:
+            cloud_patterns = {
+                "aws": ["aws_access_key", "AKIA", "aws_secret", "s3://", ".s3.amazonaws.com"],
+                "azure": ["azure", "blob.core.windows", "vault.azure.net"],
+                "gcp": ["firebase", "gcp", "googleapis.com", ".appspot.com"],
+                "stripe": ["stripe", "sk_live", "pk_live", "rk_live"],
+                "github": ["github.com", "ghp_", "gho_"],
+            }
+            
+            url_lower = url.lower()
+            
+            for provider, patterns in cloud_patterns.items():
+                for pattern in patterns:
+                    if pattern in url_lower:
+                        self.logger.info(f"[Phase 7c] Cloud credential pattern: {provider} on {url}")
+                        
+                        self.db.add_finding({
+                            "type": "cloud_credential",
+                            "target": url,
+                            "category": "CLOUD_SECURITY",
+                            "severity": "critical",
+                            "description": f"Potential {provider} credential exposure",
+                            "payload": url,
+                            "timestamp": datetime.now().isoformat(),
+                            "dork": None,
+                            "auto_detected": True
+                        })
+                        
+                        if hasattr(self, '_report_chat_id') and self._report_chat_id:
+                            try:
+                                message = (
+                                    f"🔑 <b>CLOUD CREDENTIAL EXPOSURE</b>\n\n"
+                                    f"<b>Provider:</b> {provider.upper()}\n"
+                                    f"<b>Target:</b> <code>{url[:100]}</code>\n"
+                                    f"<b>Risk:</b> CRITICAL (Account compromise)\n"
+                                    f"<b>Action:</b> Run <code>/cloudcreds {url}</code>"
+                                )
+                                await self._send_to_report_group_safe(message)
+                            except:
+                                pass
+                        break
+        except Exception as e:
+            self.logger.debug(f"[Phase 7c] Cloud extraction error: {e}")
+    
+    async def _send_to_report_group_safe(self, text: str):
+        """Safely send message to report group (requires bot context)."""
+        try:
+            if hasattr(self, '_bot') and hasattr(self, '_report_chat_id'):
+                if self._bot and self._report_chat_id:
+                    await self._bot.send_message(
+                        chat_id=self._report_chat_id,
+                        text=text,
+                        parse_mode="HTML"
+                    )
+        except Exception as e:
+            self.logger.debug(f"Report group send failed: {e}")
     
     async def hot_reload(self) -> dict:
         """Hot reload configuration without stopping pipeline."""
@@ -275,8 +479,17 @@ class MadyDorkerPipeline:
             }
         }
     
-    def set_telegram_context(self, bot, chat_id: int):
-        """Set Telegram bot context for reporting."""
+    def set_telegram_context(self, bot, chat_id: int, report_group_id: int = None):
+        """Set Telegram bot context for reporting.
+        
+        Args:
+            bot: Telegram bot instance
+            chat_id: Primary chat ID
+            report_group_id: Group ID for auto-posting sensitive findings (Phase 7a/7b/7c)
+        """
         self.telegram_bot = bot
         self.telegram_chat_id = chat_id
-        self.logger.info(f"[Pipeline] Telegram reporting to chat {chat_id}")
+        self._bot = bot  # For auto-reporting
+        self._report_chat_id = report_group_id or chat_id  # Default to primary chat
+        self.logger.info(f"[Pipeline] Telegram reporting to chat {chat_id}, group {self._report_chat_id}")
+

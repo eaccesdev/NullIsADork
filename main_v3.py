@@ -48,7 +48,7 @@ Commands:
     /deepscan <url> — Deep scan a URL (crawl + extract + SQLi)
 """
 
-VERSION = "8.1.0"  # Phase 7b: Advanced API security, payment data discovery
+VERSION = "8.2.0"  # Phase 7c: Autonomous database + cloud hunting with auto-reporting
 
 import os
 import sys
@@ -7459,6 +7459,8 @@ from pipeline.reporting import (
     cmd_mlmodel, cmd_datafilter, cmd_datahunt,
     # Command handlers (Phase 7b: Payment API Security)
     cmd_cardpayload, cmd_apipayment, cmd_paymentfuzzer, cmd_gatewaytest, cmd_webhook_enum, cmd_idor_payment,
+    # Command handlers (Phase 7c: Database & Cloud Discovery)
+    cmd_dbhunter, cmd_cloudcreds, cmd_s3enum, cmd_dbdump, cmd_metadata_enum, cmd_snowflake_enum, cmd_azure_storage_enum,
     reg_callback,
     # Global state
     scan_tasks,
@@ -7947,7 +7949,7 @@ async def cmd_target(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if not was_running:
                 p.running = True
                 _progress_chat = int(p.config.telegram_group_id) if p.config.telegram_group_id else update.effective_chat.id
-                p.set_telegram_context(context.bot, _progress_chat)
+                p.set_telegram_context(context.bot, _progress_chat, report_group_id=_progress_chat)
             await p.run_dork_cycle(dorks=dorks, category=category)
         except Exception as e:
             logger.error(f"Targeted scan error ({category}): {e}")
@@ -11941,7 +11943,7 @@ def main(config: DorkerConfig = None):
             p = get_pipeline(config)
             # Send progress to the channel; fall back to owner DM
             _auto_chat = int(config.telegram_group_id or config.telegram_chat_id)
-            p.set_telegram_context(application.bot, _auto_chat)
+            p.set_telegram_context(application.bot, _auto_chat, report_group_id=_auto_chat)
             logger.info("Auto-starting pipeline (auto_start_pipeline=True)...")
             pipeline_task = asyncio.create_task(p.start())
 
