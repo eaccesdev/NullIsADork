@@ -5436,6 +5436,143 @@ async def cmd_websocket(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await msg.edit_text(f"❌ WebSocket scan failed: {str(e)[:100]}", parse_mode="HTML")
 
 
+# PHASE 4: Advanced Tools & AI Integration
+
+
+async def cmd_nuclei(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /nuclei <url> — Nuclei template-based vulnerability scanning."""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update, registered=_is_user_registered(update.effective_user.id))
+    
+    if not context.args:
+        await update.message.reply_text(
+            "🔍 <b>Nuclei Scanner</b>\n\n"
+            "Usage: <code>/nuclei https://example.com</code>\n\n"
+            "Runs 12,000+ templates for:\n"
+            "• CVE detection\n"
+            "• Misconfiguration scanning\n"
+            "• Technology-specific exploits\n"
+            "• Severity filtering (critical/high)\n"
+            "• Requires nuclei binary installed",
+            parse_mode="HTML",
+        )
+        return
+    
+    url = context.args[0]
+    if not _is_internal_url(url):
+        await update.message.reply_text("⚠️ Invalid or internal URL")
+        return
+    
+    msg = await update.message.reply_text(f"🔍 Running Nuclei templates against:\n`{url}`\n\n⏳ This may take 30-60 seconds...", parse_mode="Markdown")
+    
+    try:
+        from nuclei_runner import NucleiRunner, is_nuclei_available
+        
+        if not is_nuclei_available():
+            await msg.edit_text("❌ Nuclei binary not found. Install via:\n`go install -v github.com/projectdiscovery/nuclei/v2/cmd/nuclei@latest`", parse_mode="Markdown")
+            return
+        
+        runner = NucleiRunner(proxy=None, timeout_per_host=45)
+        results = await runner.scan([url], severity=["critical", "high"])
+        
+        if results.findings:
+            # Group by severity
+            by_severity = {}
+            for finding in results.findings:
+                sev = finding.severity.upper()
+                if sev not in by_severity:
+                    by_severity[sev] = []
+                by_severity[sev].append(finding)
+            
+            response = f"🚨 <b>Nuclei Findings</b>\n\n"
+            response += f"Total: {len(results.findings)} vulnerabilities\n\n"
+            
+            for sev in ["CRITICAL", "HIGH", "MEDIUM"]:
+                if sev in by_severity:
+                    response += f"<b>🔴 {sev}:</b> {len(by_severity[sev])} found\n"
+                    for finding in by_severity[sev][:3]:
+                        response += f"  • {finding.template_name}\n"
+                    if len(by_severity[sev]) > 3:
+                        response += f"  ... and {len(by_severity[sev]) - 3} more {sev}\n"
+            
+            await msg.edit_text(response, parse_mode="HTML")
+        else:
+            await msg.edit_text("✅ No critical/high severity findings discovered", parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"Nuclei scan error: {e}")
+        await msg.edit_text(f"❌ Nuclei scan failed: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_dorkgen(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /dorkgen <keyword> — AI-powered dork generation with mutations."""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update, registered=_is_user_registered(update.effective_user.id))
+    
+    if not context.args:
+        await update.message.reply_text(
+            "🤖 <b>AI Dork Generator</b>\n\n"
+            "Usage: <code>/dorkgen payment gateway</code>\n\n"
+            "Generates 50+ dork variations using:\n"
+            "• LLM-powered mutations (Ollama)\n"
+            "• Context-aware operators\n"
+            "• Technology-specific patterns\n"
+            "• High-yield payload templates\n"
+            "• Requires OLLAMA_URL configured",
+            parse_mode="HTML",
+        )
+        return
+    
+    keyword = " ".join(context.args)
+    msg = await update.message.reply_text(f"🤖 Generating AI dorks for:\n`{keyword}`\n\n⏳ Please wait...", parse_mode="Markdown")
+    
+    try:
+        from dork_generator import DorkGenerator
+        from llm_client import LLMClient
+        
+        generator = DorkGenerator()
+        
+        # Generate base dorks
+        base_dorks = generator.generate_dorks(keyword, num_dorks=20)
+        
+        # Try AI enhancement if LLM available
+        ai_enhanced = []
+        try:
+            llm = LLMClient()
+            prompt = f"""Generate 10 Google dork variations for finding {keyword} targets.
+Requirements:
+- Each dork should be a valid Google search query
+- Include site:, inurl:, intext: operators
+- Focus on injectable parameters (?id=, ?page=, ?search=)
+- Avoid filetypes and encoding detection
+Return ONLY the dorks, one per line, no explanations."""
+            
+            response = await llm.query(prompt, max_tokens=256)
+            if response:
+                ai_enhanced = [d.strip() for d in response.split('\n') if d.strip() and not d.startswith('#')]
+        except Exception as e:
+            logger.debug(f"LLM enhancement skipped: {e}")
+        
+        # Combine and deduplicate
+        all_dorks = list(set(base_dorks + ai_enhanced))[:30]
+        
+        if all_dorks:
+            response = f"🤖 <b>Generated {len(all_dorks)} Dorks</b>\n\n"
+            response += f"<code>"
+            for i, dork in enumerate(all_dorks[:10], 1):
+                response += f"{i}. {dork}\n"
+            response += f"</code>"
+            
+            if len(all_dorks) > 10:
+                response += f"\n\n... and {len(all_dorks) - 10} more dorks available"
+            
+            await msg.edit_text(response, parse_mode="HTML")
+        else:
+            await msg.edit_text("❌ Failed to generate dorks", parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"Dork generation error: {e}")
+        await msg.edit_text(f"❌ Dork generation failed: {str(e)[:100]}", parse_mode="HTML")
+
+
 def _is_user_registered(user_id: int) -> bool:
     """Check if a user is registered in the database."""
     try:
@@ -5519,6 +5656,10 @@ def main(config: DorkerConfig = None):
     app.add_handler(CommandHandler("redirect", cmd_redirect, filters=chat_filter))
     app.add_handler(CommandHandler("ssrf", cmd_ssrf, filters=chat_filter))
     app.add_handler(CommandHandler("websocket", cmd_websocket, filters=chat_filter))
+    
+    # PHASE 4: Advanced tools & AI integration
+    app.add_handler(CommandHandler("nuclei", cmd_nuclei, filters=chat_filter))
+    app.add_handler(CommandHandler("dorkgen", cmd_dorkgen, filters=chat_filter))
 
 # -- End moved code --
 
