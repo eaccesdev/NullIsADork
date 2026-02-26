@@ -7436,7 +7436,7 @@ from pipeline.reporting import (
     _build_main_menu, _build_stats_header, menu_callback,
     # Command handlers (see below from reporting.py for full list)
     cmd_start, cmd_dorkon, cmd_dorkoff, cmd_status, cmd_scan, cmd_deepscan, cmd_recon,
-    cmd_credentials, cmd_inject, cmd_authscan, cmd_mass, cmd_stopscan,
+    cmd_credcheck, cmd_inject, cmd_authscan, cmd_mass, cmd_stopscan,
     cmd_cookies, cmd_cookiehunt, cmd_dorkstats, cmd_sqlistats, cmd_secrets, cmd_dumps,
     cmd_categories, cmd_target, cmd_firecrawl, cmd_captcha, cmd_proxy, cmd_browser,
     cmd_ecom, cmd_crawlstats, cmd_ports, cmd_oob, cmd_unionstats, cmd_keys, cmd_mlfilter,
@@ -7444,7 +7444,7 @@ from pipeline.reporting import (
     cmd_dorkmode, cmd_topdorks, cmd_paydiscover, cmd_paystop, cmd_paystats,
     cmd_register, cmd_activate, cmd_deactivate, cmd_users, cmd_myid,
     cmd_ratelimit, cmd_apifuzz, cmd_report, cmd_schedule, cmd_panel, cmd_export,
-    cmd_setgroup, cmd_credcheck,
+    cmd_setgroup,
     reg_callback,
     # Global state
     scan_tasks, pipeline_task,
