@@ -1,0 +1,50 @@
+# PayPal guest checkout stores (no login required)
+"paypal.com/sdk/js" inurl:checkout -login -signin -register -account -github
+"paypal.com/sdk/js" "guest checkout" -login -github -docs
+"paypal-button" inurl:checkout -login -signin -account -github
+"paypal.Buttons" inurl:checkout -login -register -github
+"paypalobjects" inurl:checkout -login -signin -github -site:paypal.com
+inurl:checkout "paypal" "guest" -login -signin -register -github
+inurl:guest-checkout "paypal" -github -docs
+"paypal" "checkout as guest" -login -github -docs
+"paypal" "continue as guest" inurl:checkout -github
+"paypal" "no account needed" inurl:checkout -github -docs
+"paypal" inurl:quick-checkout -login -github
+inurl:checkout "express checkout" "paypal" -login -signin -github
+"paypal smart button" inurl:checkout -login -github
+"paypal-checkout" "guest" -login -register -github -stackoverflow
+"woocommerce" "paypal" inurl:checkout -login -my-account -github
+"shopify" "paypal" inurl:checkouts -account -login -github
+"magento" "paypal" inurl:checkout -customer/account -github
+"bigcommerce" "paypal" inurl:checkout -login -github
+"opencart" "paypal" inurl:checkout -login -github
+"prestashop" "paypal" inurl:order -login -github
+
+# Adyen guest checkout stores (no login required)
+"checkoutshopper-live.adyen.com" inurl:checkout -login -signin -github
+"checkoutshopper-live.adyen.com" "guest" -login -github -docs
+"adyen" inurl:checkout -login -signin -register -github -docs
+"adyen-checkout" "guest checkout" -login -github
+"adyen" "checkout as guest" -login -github -docs
+"adyen" "continue as guest" inurl:checkout -github
+"adyen" inurl:guest-checkout -github -docs
+"adyen-web" inurl:checkout -login -github
+"adyenEncryption" inurl:checkout -login -github -stackoverflow
+"adyen" "payment" inurl:quick-checkout -login -github
+"woocommerce" "adyen" inurl:checkout -login -github
+"magento" "adyen" inurl:checkout -customer/account -github
+"shopify" "adyen" inurl:checkouts -account -github
+"adyen" inurl:one-page-checkout -login -github
+"adyen" "express checkout" -login -github -docs
+
+# Combined PayPal + Adyen targets
+inurl:checkout "paypal" OR "adyen" "guest" -login -github
+inurl:payment "paypal" OR "adyen" -login -signin -github -docs
+"express checkout" "paypal" OR "adyen" -login -github
+inurl:checkout "no account" "paypal" OR "adyen" -github
+"donate" "paypal" -login -register -github -docs
+"donate" "adyen" -login -register -github -docs
+"buy now" "paypal" inurl:checkout -login -github
+"buy now" "adyen" inurl:checkout -login -github
+inurl:cart "paypal" "proceed to checkout" -login -github
+inurl:cart "adyen" "proceed to checkout" -login -github

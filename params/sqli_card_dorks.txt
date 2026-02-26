@@ -422,3 +422,76 @@ inurl:"clientarea.php?action=" "invoices" "pay" -github -whmcs.com
 inurl:"order.php?step=" "hosting" "domain" "payment" -github
 inurl:"billing.php?id=" "hosting" "due" -github
 inurl:"/sklep/" inurl:"?id=" "dodaj" -github
+
+# ══════════════════════════════════════════════════════════════
+# §31  SUBSCRIPTION / RECURRING BILLING TARGETS (v9.7)
+# ══════════════════════════════════════════════════════════════
+inurl:"subscription.php?id=" "plan" "billing" -github
+inurl:"membership.php?id=" "payment" "card" -github
+inurl:"plan.php?id=" "subscribe" "checkout" -github
+inurl:"/subscribe?plan=" "card" "payment" -github
+inurl:"recurring.php?id=" "billing" -github
+inurl:"renew.php?id=" "payment" "card" -github
+inurl:"/membership/" "upgrade" "payment" inurl:"?id=" -github
+inurl:"/plans/" "checkout" "card" inurl:"?plan_id=" -github
+inurl:"billing.php?subscription_id=" "card" -github
+inurl:"upgrade.php?id=" "payment" "plan" -github
+
+# ══════════════════════════════════════════════════════════════
+# §32  INVOICE / RECEIPT TARGETS (v9.7)
+# ══════════════════════════════════════════════════════════════
+inurl:"invoice.php?id=" "amount" "payment" -github
+inurl:"receipt.php?id=" "card" "transaction" -github
+inurl:"statement.php?id=" "billing" "amount" -github
+inurl:"/invoice/" inurl:"?id=" "total" "paid" -github
+inurl:"/receipt/" inurl:"?order=" "card" "amount" -github
+inurl:"view_invoice.php?id=" "payment" -github
+inurl:"print_receipt.php?id=" "card" "total" -github
+inurl:"download_invoice.php?id=" "payment" -github
+
+# ══════════════════════════════════════════════════════════════
+# §33  MEDICAL / HEALTHCARE BILLING (v9.7)
+# ══════════════════════════════════════════════════════════════
+inurl:"patient.php?id=" "billing" "payment" "card" -github
+inurl:"appointment.php?id=" "payment" "copay" -github
+inurl:"/patient-portal/" inurl:"?id=" "billing" "payment" -github
+inurl:"billing.php?patient_id=" "amount" "card" -github
+inurl:"claim.php?id=" "insurance" "payment" -github
+inurl:"copay.php?id=" "card" "amount" -github
+"patient portal" inurl:".php?id=" "payment" "card" -github
+
+# ══════════════════════════════════════════════════════════════
+# §34  LESS-COMMON CMS STORES (v9.7)
+# ══════════════════════════════════════════════════════════════
+inurl:"index.php?route=checkout" "card_number" "cvv" -github -demo
+inurl:"index.php?controller=order" "payment" "card" -github -demo
+inurl:"product_info.php?products_id=" "add to cart" -github
+inurl:"shop_content.php?coID=" "payment" -github
+inurl:"xcart/" inurl:"?productid=" "checkout" -github
+inurl:"cart.php?target=checkout" "card" "payment" -github
+"AbanteCart" inurl:".php?product_id=" "checkout" -github
+"CubeCart" inurl:".php?_a=product" "checkout" -github
+"Zen Cart" inurl:"main_page=product_info" "checkout" -github
+"nopCommerce" inurl:".aspx?productid=" "checkout" -github
+"VirtueMart" inurl:"product_details" inurl:"?virtuemart_product_id=" -github
+
+# ══════════════════════════════════════════════════════════════
+# §35  BNPL CHECKOUT TARGETS (v9.7)
+# ══════════════════════════════════════════════════════════════
+inurl:checkout "afterpay" "pay in 4" inurl:"?id=" -github
+inurl:checkout "affirm" "monthly" inurl:"?id=" -github
+inurl:checkout "klarna" "pay later" inurl:"?id=" -github
+inurl:checkout "sezzle" "split payment" inurl:"?id=" -github
+inurl:checkout "zip" OR "quadpay" "installment" inurl:"?id=" -github
+site:*.com inurl:checkout "afterpay" inurl:"?order=" -github
+site:*.com.au inurl:checkout "afterpay" inurl:"?id=" -github
+
+# ══════════════════════════════════════════════════════════════
+# §36  FINANCIAL / BANK DATA TARGETS (v9.7)
+# ══════════════════════════════════════════════════════════════
+inurl:".php?id=" "iban" "bank" "transfer" -github
+inurl:".php?id=" "routing" "account" "bank" -github
+inurl:"transfer.php?id=" "bank" "amount" -github
+inurl:"payout.php?id=" "bank_account" "amount" -github
+inurl:"withdrawal.php?id=" "bank" "amount" -github
+inurl:"/api/" "bank_account" "routing" inurl:"?id=" -github

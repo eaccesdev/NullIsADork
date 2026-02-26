@@ -18,6 +18,10 @@ from loguru import logger
 
 class DorkerDB:
     """SQLite persistence for MadyDorker v7.1."""
+    
+    # SECURITY: Whitelist of allowed column names for schema migrations
+    # Prevents SQL injection via dynamic column names
+    ALLOWED_COLUMNS = {"vulns_found", "cards_found", "secrets_found", "creds_found", "last_hit"}
 
     def __init__(self, db_path: str = None):
         if db_path is None:
@@ -1264,10 +1268,16 @@ class DorkerDB:
                 for col, default in [("vulns_found", 0), ("cards_found", 0),
                                      ("secrets_found", 0), ("creds_found", 0),
                                      ("last_hit", 0)]:
+                    # SECURITY FIX: Validate column names against whitelist to prevent SQL injection
+                    if col not in self.ALLOWED_COLUMNS:
+                        logger.error(f"Invalid column name attempted: {col!r} — skipping migration")
+                        continue
+                    
                     try:
                         conn.execute(f"ALTER TABLE dork_scores ADD COLUMN {col} INTEGER DEFAULT {default}")
                     except Exception as _exc:
-                        logger.debug(f"Suppressed Exception: {_exc}")
+                        # Column likely already exists
+                        logger.debug(f"Schema migration skipped (column exists?): {_exc}")
                         pass
                 conn.commit()
             now = time.time()

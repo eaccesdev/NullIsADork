@@ -1,0 +1,93 @@
+[
+  {
+    "target": "https://ginandjuice.shop/",
+    "name": "Custom: ginandjuice.shop",
+    "timestamp": "20260220_200223",
+    "phases": {
+      "phase1_start": "2026-02-20T20:02:23.714117",
+      "phase1_end": "2026-02-20T20:02:25.467285",
+      "phase2_start": "2026-02-20T20:02:25.467303",
+      "phase2_end": "2026-02-20T20:02:36.579822",
+      "phase3_start": "2026-02-20T20:02:36.579843",
+      "phase3_end": "2026-02-20T20:02:37.902290",
+      "phase4_start": "2026-02-20T20:02:37.902308",
+      "phase4_end": "2026-02-20T20:03:11.153718",
+      "phase5_start": "2026-02-20T20:03:11.153737",
+      "phase5_end": "2026-02-20T20:12:41.174772",
+      "phase7_start": "2026-02-20T20:12:41.174923",
+      "phase7_end": "2026-02-20T20:12:43.458887"
+    },
+    "findings": {
+      "waf": {
+        "name": null,
+        "cdn": null,
+        "bot_protection": "Distil Networks",
+        "risk": "extreme",
+        "cms": null
+      },
+      "cookies": {
+        "AWSALB": "leppIGGRHlz8LtSBqvfwUtxNa/rt3oaSYSqioOCSxJJbou9ftmJ8NMXGfGkw2DzHfYVV+cjIgPELF9wl1HYc1qPxWCa5hmPIuoiOxYruv+OsBU8cJ9N8gKsPdiP7",
+        "AWSALBCORS": "leppIGGRHlz8LtSBqvfwUtxNa/rt3oaSYSqioOCSxJJbou9ftmJ8NMXGfGkw2DzHfYVV+cjIgPELF9wl1HYc1qPxWCa5hmPIuoiOxYruv+OsBU8cJ9N8gKsPdiP7",
+        "session": "HRx6SetFDhfjM4QtLrv2sCDSppIArwdi"
+      },
+      "secrets": [],
+      "sqli": [],
+      "dumps": [],
+      "vulns": {
+        "smuggling": 1
+      },
+      "payment": {
+        "ecommerce": {
+          "platform": "",
+          "confidence": 0,
+          "gateways": [],
+          "version": ""
+        },
+        "checkout": {
+          "result": "CheckoutResult(url='https://ginandjuice.shop/', is_checkout=False, gateways=[], api_keys=[], forms=[], iframes=[], checkout_urls=[], hidden_fields=[{'name': 'csrf', 'value': 'y8lv9rgG0QJhpm4SYH2RtldM96jBGIrO', 'type': 'hidden_field'}], js_variables=[], post_endpoints=[], injectable_params=[], confidence=0.1)"
+        },
+        "payment_gateways": []
+      },
+      "ports": [],
+      "js_analysis": {
+        "secrets": [],
+        "endpoints": [],
+        "frameworks": []
+      },
+      "endpoints": {
+        "ajax_endpoints": [],
+        "rest_api": [],
+        "form_actions": [
+          "https://ginandjuice.shop/login"
+        ],
+        "login_pages": [],
+        "search_endpoints": [],
+        "param_urls": [
+          "https://ginandjuice.shop/catalog/product?productId=1",
+          "https://ginandjuice.shop/catalog/product?productId=2",
+          "https://ginandjuice.shop/catalog/product?productId=3",
+          "https://ginandjuice.shop/blog/post?postId=3",
+          "https://ginandjuice.shop/blog/post?postId=4"
+        ],
+        "file_upload": [],
+        "admin_pages": [],
+        "api_calls": [],
+        "interesting_js": [],
+        "swagger_spec_urls": []
+      }
+    },
+    "summary": {
+      "status": "completed",
+      "total_findings": 2,
+      "secrets_found": 0,
+      "sqli_found": 0,
+      "databases_dumped": 0,
+      "vuln_types": {
+        "smuggling": 1
+      },
+      "payment_detected": true,
+      "pages_crawled": 42,
+      "param_urls": 27
+    }
+  }
+]

@@ -342,23 +342,6 @@ class TelegramReporter:
                                 continue
                             if resp.status != 200:
                                 error = await resp.text()
-                                # v7.2: Fallback — retry as plain text if HTML parse fails
-                                if parse_mode and "can't parse entities" in error.lower():
-                                    import re as _re
-                                    _plain = _re.sub(r'<[^>]+>', '', text)
-                                    async with aiohttp.ClientSession() as _sess2:
-                                        async with _sess2.post(
-                                            f"{self.api_url}/sendMessage",
-                                            json={
-                                                "chat_id": self.chat_id,
-                                                "text": _plain[:4096],
-                                                "disable_web_page_preview": disable_preview,
-                                            }
-                                        ) as _resp2:
-                                            if _resp2.status == 200:
-                                                self._last_send = asyncio.get_running_loop().time()
-                                                self.stats.messages_sent += 1
-                                                return True
                                 logger.error(f"Telegram API error: {error}")
                                 return None
                 
@@ -388,41 +371,6 @@ class TelegramReporter:
                     logger.warning(f"Telegram send timed out (attempt {attempt+1}/3): {e}")
                     await asyncio.sleep(2 * (attempt + 1))
                     continue
-                # v7.2: Fallback — if HTML parse fails, retry as plain text
-                err_str = str(e).lower()
-                if parse_mode and ("can't parse entities" in err_str or "unsupported start tag" in err_str):
-                    logger.warning(f"Telegram HTML parse error, retrying as plain text: {e}")
-                    import re as _re
-                    _plain = _re.sub(r'<[^>]+>', '', text)
-                    try:
-                        if HAS_TELEGRAM:
-                            msg = await self.bot.send_message(
-                                chat_id=self.chat_id,
-                                text=_plain[:4096],
-                                disable_web_page_preview=disable_preview,
-                            )
-                        else:
-                            import aiohttp
-                            _payload = {
-                                "chat_id": self.chat_id,
-                                "text": _plain[:4096],
-                                "disable_web_page_preview": disable_preview,
-                            }
-                            async with aiohttp.ClientSession() as _sess:
-                                async with _sess.post(
-                                    f"{self.api_url}/sendMessage", json=_payload
-                                ) as _resp:
-                                    if _resp.status == 200:
-                                        self._last_send = asyncio.get_running_loop().time()
-                                        self.stats.messages_sent += 1
-                                        return True
-                        if msg:
-                            self._last_send = asyncio.get_running_loop().time()
-                            self.stats.messages_sent += 1
-                            return msg
-                    except Exception as _fallback_err:
-                        logger.debug(f"Plain text fallback also failed: {_fallback_err}")
-                    return None
                 logger.error(f"Failed to send Telegram message: {e}")
                 self.stats.errors += 1
                 return None

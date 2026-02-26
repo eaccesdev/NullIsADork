@@ -1,0 +1,263 @@
+[
+  {
+    "target": "http://testasp.vulnweb.com/",
+    "name": "Acunetix ASP Testsite",
+    "timestamp": "20260220_202655",
+    "phases": {
+      "phase1_start": "2026-02-20T20:26:55.101206",
+      "phase1_end": "2026-02-20T20:26:56.115477",
+      "phase2_start": "2026-02-20T20:26:56.115497",
+      "phase2_end": "2026-02-20T20:27:10.572602",
+      "phase3_start": "2026-02-20T20:27:10.572622",
+      "phase3_end": "2026-02-20T20:27:11.369790",
+      "phase4_start": "2026-02-20T20:27:11.369810",
+      "phase4_end": "2026-02-20T20:27:48.311421",
+      "phase5_start": "2026-02-20T20:27:48.311443",
+      "phase5_end": "2026-02-20T20:29:18.317690",
+      "phase7_start": "2026-02-20T20:29:18.317728",
+      "phase7_end": "2026-02-20T20:29:20.343795"
+    },
+    "findings": {
+      "waf": {
+        "name": null,
+        "cdn": null,
+        "bot_protection": null,
+        "risk": "low",
+        "cms": null
+      },
+      "cookies": {
+        "ASPSESSIONIDASSSRCCA": "GDIOHKMDAFCGHLHJLCMFCCBE"
+      },
+      "secrets": [],
+      "sqli": [],
+      "dumps": [],
+      "vulns": {
+        "ssrf": 8
+      },
+      "payment": {
+        "ecommerce": {
+          "platform": "",
+          "confidence": 0,
+          "gateways": [],
+          "version": ""
+        },
+        "checkout": {
+          "result": "CheckoutResult(url='http://testasp.vulnweb.com/', is_checkout=False, gateways=[], api_keys=[], forms=[], iframes=[], checkout_urls=[], hidden_fields=[], js_variables=[], post_endpoints=[], injectable_params=[], confidence=0.0)"
+        },
+        "payment_gateways": []
+      },
+      "ports": [],
+      "js_analysis": {
+        "secrets": [],
+        "endpoints": [],
+        "frameworks": []
+      },
+      "endpoints": {
+        "ajax_endpoints": [],
+        "rest_api": [],
+        "form_actions": [],
+        "login_pages": [
+          "http://testasp.vulnweb.com/Login.asp?RetURL=%2FDefault%2Easp%3F",
+          "http://testasp.vulnweb.com/Login.asp?RetURL=%2FDefault%2Easp%3Fadd%2Dto%2Dcart%3D1"
+        ],
+        "search_endpoints": [],
+        "param_urls": [
+          "http://testasp.vulnweb.com/Templatize.asp?item=html/about.html",
+          "http://testasp.vulnweb.com/Login.asp?RetURL=%2FDefault%2Easp%3F",
+          "http://testasp.vulnweb.com/Register.asp?RetURL=%2FDefault%2Easp%3F",
+          "http://testasp.vulnweb.com/showforum.asp?id=0",
+          "http://testasp.vulnweb.com/showforum.asp?id=1",
+          "http://testasp.vulnweb.com/showforum.asp?id=2",
+          "http://testasp.vulnweb.com/Login.asp?RetURL=%2FDefault%2Easp%3Fadd%2Dto%2Dcart%3D1",
+          "http://testasp.vulnweb.com/Register.asp?RetURL=%2FDefault%2Easp%3Fadd%2Dto%2Dcart%3D1"
+        ],
+        "file_upload": [],
+        "admin_pages": [],
+        "api_calls": [],
+        "interesting_js": [],
+        "swagger_spec_urls": []
+      }
+    },
+    "summary": {
+      "status": "completed",
+      "total_findings": 9,
+      "secrets_found": 0,
+      "sqli_found": 0,
+      "databases_dumped": 0,
+      "vuln_types": {
+        "ssrf": 8
+      },
+      "payment_detected": true,
+      "pages_crawled": 34,
+      "param_urls": 32
+    }
+  },
+  {
+    "target": "http://testaspnet.vulnweb.com/",
+    "name": "Acunetix ASP.NET Testsite",
+    "timestamp": "20260220_202920",
+    "phases": {
+      "phase1_start": "2026-02-20T20:29:20.346080",
+      "phase1_end": "2026-02-20T20:29:21.370652",
+      "phase2_start": "2026-02-20T20:29:21.370673",
+      "phase2_end": "2026-02-20T20:29:35.843972",
+      "phase3_start": "2026-02-20T20:29:35.843996",
+      "phase3_end": "2026-02-20T20:29:39.980230",
+      "phase4_start": "2026-02-20T20:29:39.980261",
+      "phase4_end": "2026-02-20T20:30:17.567514",
+      "phase5_start": "2026-02-20T20:30:17.567535",
+      "phase5_end": "2026-02-20T20:31:47.571538",
+      "phase7_start": "2026-02-20T20:31:47.571569",
+      "phase7_end": "2026-02-20T20:31:50.725539"
+    },
+    "findings": {
+      "waf": {
+        "name": null,
+        "cdn": null,
+        "bot_protection": null,
+        "risk": "low",
+        "cms": null
+      },
+      "cookies": {
+        "ASP.NET_SessionId": "fk4g3ou2jktibw55yq2qq545"
+      },
+      "secrets": [],
+      "sqli": [],
+      "dumps": [],
+      "vulns": {
+        "nosql": 3
+      },
+      "payment": {
+        "ecommerce": {
+          "platform": "",
+          "confidence": 0,
+          "gateways": [],
+          "version": ""
+        },
+        "checkout": {
+          "result": "CheckoutResult(url='http://testaspnet.vulnweb.com/', is_checkout=False, gateways=[], api_keys=[], forms=[], iframes=[], checkout_urls=[], hidden_fields=[], js_variables=[], post_endpoints=[], injectable_params=[], confidence=0.0)"
+        },
+        "payment_gateways": []
+      },
+      "ports": [],
+      "js_analysis": {
+        "secrets": [],
+        "endpoints": [],
+        "frameworks": []
+      },
+      "endpoints": {
+        "ajax_endpoints": [],
+        "rest_api": [],
+        "form_actions": [
+          "http://testaspnet.vulnweb.com/default.aspx",
+          "http://testaspnet.vulnweb.com/default.aspx?add-to-cart=1"
+        ],
+        "login_pages": [],
+        "search_endpoints": [],
+        "param_urls": [
+          "http://testaspnet.vulnweb.com/Comments.aspx?id=0",
+          "http://testaspnet.vulnweb.com/ReadNews.aspx?id=0&NewsAd=ads/def.html",
+          "http://testaspnet.vulnweb.com/Comments.aspx?id=3",
+          "http://testaspnet.vulnweb.com/ReadNews.aspx?id=3&NewsAd=ads/def.html",
+          "http://testaspnet.vulnweb.com/Comments.aspx?id=2",
+          "http://testaspnet.vulnweb.com/ReadNews.aspx?id=2&NewsAd=ads/def.html"
+        ],
+        "file_upload": [],
+        "admin_pages": [],
+        "api_calls": [],
+        "interesting_js": [],
+        "swagger_spec_urls": []
+      }
+    },
+    "summary": {
+      "status": "completed",
+      "total_findings": 4,
+      "secrets_found": 0,
+      "sqli_found": 0,
+      "databases_dumped": 0,
+      "vuln_types": {
+        "nosql": 3
+      },
+      "payment_detected": true,
+      "pages_crawled": 22,
+      "param_urls": 19
+    }
+  },
+  {
+    "target": "http://testhtml5.vulnweb.com/",
+    "name": "Acunetix HTML5 Testsite",
+    "timestamp": "20260220_203150",
+    "phases": {
+      "phase1_start": "2026-02-20T20:31:50.726514",
+      "phase1_end": "2026-02-20T20:31:51.975317",
+      "phase2_start": "2026-02-20T20:31:51.975333",
+      "phase2_end": "2026-02-20T20:32:06.289393",
+      "phase3_start": "2026-02-20T20:32:06.289412",
+      "phase3_end": "2026-02-20T20:32:06.391434",
+      "phase4_start": "2026-02-20T20:32:06.391456",
+      "phase4_end": "2026-02-20T20:32:10.596983",
+      "phase5_start": "2026-02-20T20:32:10.597002",
+      "phase5_end": "2026-02-20T20:32:10.597015",
+      "phase7_start": "2026-02-20T20:32:10.597042",
+      "phase7_end": "2026-02-20T20:32:11.814919"
+    },
+    "findings": {
+      "waf": {
+        "name": null,
+        "cdn": null,
+        "bot_protection": null,
+        "risk": "low",
+        "cms": null
+      },
+      "cookies": {},
+      "secrets": [],
+      "sqli": [],
+      "dumps": [],
+      "vulns": {},
+      "payment": {
+        "ecommerce": {
+          "platform": "",
+          "confidence": 0,
+          "gateways": [],
+          "version": ""
+        },
+        "checkout": {
+          "result": "CheckoutResult(url='http://testhtml5.vulnweb.com/', is_checkout=False, gateways=[], api_keys=[], forms=[], iframes=[], checkout_urls=[], hidden_fields=[], js_variables=[], post_endpoints=[], injectable_params=[], confidence=0.0)"
+        },
+        "payment_gateways": []
+      },
+      "ports": [],
+      "js_analysis": {
+        "secrets": [],
+        "endpoints": [],
+        "frameworks": []
+      },
+      "endpoints": {
+        "ajax_endpoints": [],
+        "rest_api": [],
+        "form_actions": [
+          "http://testhtml5.vulnweb.com/login"
+        ],
+        "login_pages": [],
+        "search_endpoints": [],
+        "param_urls": [],
+        "file_upload": [],
+        "admin_pages": [],
+        "api_calls": [],
+        "interesting_js": [],
+        "swagger_spec_urls": []
+      }
+    },
+    "summary": {
+      "status": "completed",
+      "total_findings": 1,
+      "secrets_found": 0,
+      "sqli_found": 0,
+      "databases_dumped": 0,
+      "vuln_types": {},
+      "payment_detected": true,
+      "pages_crawled": 1,
+      "param_urls": 0
+    }
+  }
+]

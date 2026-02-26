@@ -173,6 +173,13 @@ except ImportError:
 
 # Local imports
 from config_v3 import DorkerConfig
+from validators import validate_config, validate_url, validate_dork, ConfigValidator
+from exceptions import (
+    DorkerException,
+    ValidationError, URLValidationError, NetworkError, HTTPError,
+    BrowserError, DatabaseError, ScannerError, TelegramError
+)
+from session_pool import SessionPool, SharedSessionContext, cleanup_all_pools
 from dork_generator import DorkGenerator
 from engines import MultiSearch
 from waf_detector import WAFDetector, ProtectionInfo
@@ -612,6 +619,35 @@ class MadyDorkerPipeline:
 
     def __init__(self, config: Optional[DorkerConfig] = None):
         self.config = config or DorkerConfig()
+        
+        # CRITICAL FIX #2: Validate configuration to prevent misconfigurations
+        try:
+            # Convert config to dict, validate with pydantic, then merge back
+            config_dict = {
+                'search_delay_min': getattr(self.config, 'search_delay_min', 10),
+                'search_delay_max': getattr(self.config, 'search_delay_max', 30),
+                'results_per_dork': getattr(self.config, 'results_per_dork', 15),
+                'validation_timeout': getattr(self.config, 'validation_timeout', 15),
+                'max_concurrent_validations': getattr(self.config, 'max_concurrent_validations', 5),
+                'use_proxies': getattr(self.config, 'use_proxies', True),
+                'proxy_file': getattr(self.config, 'proxy_file', 'proxies.txt'),
+                'rotate_proxy_every': getattr(self.config, 'rotate_proxy_every', 5),
+                'found_sites_file': getattr(self.config, 'found_sites_file', 'found_sites.json'),
+                'seen_domains_file': getattr(self.config, 'seen_domains_file', 'seen_domains.txt'),
+                'continuous': getattr(self.config, 'continuous', True),
+                'cycle_delay': getattr(self.config, 'cycle_delay', 300),
+                'telegram_bot_token': getattr(self.config, 'telegram_bot_token', None),
+                'telegram_chat_id': getattr(self.config, 'telegram_chat_id', None),
+            }
+            validated_config = validate_config(config_dict)
+            # Apply validated values back to config
+            for key, value in validated_config.dict().items():
+                setattr(self.config, key, value)
+            logger.info("✓ Configuration validated successfully")
+        except ValueError as e:
+            logger.error(f"⚠ Configuration validation failed: {e}")
+            logger.warning("Proceeding with defaults, but some settings may be unsafe")
+        
         self.running = False
         self.skip_cycle = False
         self._task = None
@@ -934,6 +970,8 @@ class MadyDorkerPipeline:
             )
 
         # Browser engine (Phase 3 — v3.7 search resilience, v7.0 Camoufox)
+        # CRITICAL FIX #4: BrowserManager now supports async context managers
+        # for guaranteed cleanup. Use: async with browser_manager as browser:
         self.browser_manager = None
         if self.config.browser_enabled and (_HAS_PLAYWRIGHT or _HAS_CAMOUFOX):
             self.browser_manager = BrowserManager(
@@ -2165,6 +2203,16 @@ class MadyDorkerPipeline:
         Returns:
             Dict with all findings
         """
+        # CRITICAL FIX #2: Validate URL format and safety before processing
+        if not validate_url(url):
+            logger.warning(f"⚠ URL validation failed: {url[:100]}")
+            return {
+                "url": url,
+                "timestamp": datetime.now().isoformat(),
+                "error": "URL validation failed - contains unsafe characters or invalid format",
+                "skipped": True,
+            }
+        
         result = {
             "url": url,
             "timestamp": datetime.now().isoformat(),
@@ -5936,6 +5984,13 @@ class MadyDorkerPipeline:
                            f"({len(self._master_dork_pool)} dorks)")
             dorks = self._master_dork_pool
 
+        # CRITICAL FIX #2: Validate all dorks before using them
+        original_count = len(dorks)
+        dorks = [d for d in dorks if validate_dork(d)]
+        if len(dorks) < original_count:
+            logger.warning(f"Filtered out {original_count - len(dorks)} invalid dorks "
+                          f"({len(dorks)} valid remaining)")
+
         # Per-cycle lightweight injections: top-scorers and card-replay dorks
         # These go at the FRONT of cycle_dorks (below) — not modifying master pool
         _cycle_priority_dorks: List[str] = []
@@ -7368,10 +7423,36 @@ class MadyDorkerPipeline:
 
 
 # ==================== TELEGRAM BOT HANDLERS ====================
+# CRITICAL FIX #7: Import command handlers and auth from pipeline.reporting
+
+from pipeline.reporting import (
+    # Auth/permission checks
+    _get_owner_id, _is_owner, _is_authorized, _deny_access, require_auth, require_owner,
+    # Rate limiting
+    check_rate_limit,
+    # SSRF protection
+    _is_internal_url,
+    # UI builders
+    _build_main_menu, _build_stats_header, menu_callback,
+    # Command handlers (see below from reporting.py for full list)
+    cmd_start, cmd_dorkon, cmd_dorkoff, cmd_status, cmd_scan, cmd_deepscan, cmd_recon,
+    cmd_credentials, cmd_inject, cmd_authscan, cmd_mass, cmd_stopscan,
+    cmd_cookies, cmd_cookiehunt, cmd_dorkstats, cmd_sqlistats, cmd_secrets, cmd_dumps,
+    cmd_categories, cmd_target, cmd_firecrawl, cmd_captcha, cmd_proxy, cmd_browser,
+    cmd_ecom, cmd_crawlstats, cmd_ports, cmd_oob, cmd_unionstats, cmd_keys, cmd_mlfilter,
+    cmd_hotreload, cmd_skip, cmd_unblock, cmd_stores, cmd_del, cmd_skvalidate, cmd_checkkey,
+    cmd_dorkmode, cmd_topdorks, cmd_paydiscover, cmd_paystop, cmd_paystats,
+    cmd_register, cmd_activate, cmd_deactivate, cmd_users, cmd_myid,
+    cmd_ratelimit, cmd_apifuzz, cmd_report, cmd_schedule, cmd_panel, cmd_export,
+    cmd_setgroup, cmd_credcheck,
+    reg_callback,
+    # Global state
+    scan_tasks, pipeline_task,
+    _user_cmd_timestamps, _RATE_LIMIT_SECONDS,
+)
 
 pipeline: Optional[MadyDorkerPipeline] = None
 pipeline_task: Optional[asyncio.Task] = None
-scan_tasks: Dict[int, asyncio.Task] = {}  # chat_id -> running scan task
 
 
 def get_pipeline(config: DorkerConfig = None) -> MadyDorkerPipeline:
@@ -7384,384 +7465,23 @@ def get_pipeline(config: DorkerConfig = None) -> MadyDorkerPipeline:
 
 # ═══════════════════════════ USER AUTH SYSTEM ═══════════════════════════
 
-def _get_owner_id() -> int:
-    """Return the configured owner user ID."""
-    p = get_pipeline()
-    return p.config.owner_user_id
+
+# All command handlers and menu_callback moved to pipeline.reporting (CRITICAL FIX #7)
+
+# menu_callback is now imported from pipeline.reporting (CRITICAL FIX #7)
+
+# ================== REGISTRATION & AUTH COMMANDS ==================
+# All moved to pipeline.reporting (CRITICAL FIX #7)
+# Imports at the top handle these functions via:
+# from pipeline.reporting import (cmd_register, cmd_activate, cmd_deactivate, 
+#                                  cmd_users, cmd_myid, reg_callback, ...)
 
 
-def _is_owner(user_id: int) -> bool:
-    """Check if a user is the owner."""
-    return user_id == _get_owner_id()
 
 
-def _is_authorized(user_id: int) -> bool:
-    """Check if a user is authorized (owner OR activated user)."""
-    if _is_owner(user_id):
-        return True
-    p = get_pipeline()
-    return p.db.is_user_activated(user_id)
 
 
-async def _deny_access(update: Update, registered: bool = False):
-    """Send access denied message."""
-    user_id = update.effective_user.id
-    if registered:
-        await update.message.reply_text(
-            "🔒 <b>Access Pending</b>\n\n"
-            f"Your User ID: <code>{user_id}</code>\n"
-            "Your registration is pending activation by an admin.\n"
-            "Please wait or contact the bot owner.",
-            parse_mode="HTML",
-        )
-    else:
-        await update.message.reply_text(
-            "🔒 <b>Access Denied</b>\n\n"
-            f"Your User ID: <code>{user_id}</code>\n"
-            "You must register first with /register\n"
-            "then wait for an admin to activate you.",
-            parse_mode="HTML",
-        )
-
-
-async def require_auth(update: Update) -> bool:
-    """Check if the user is authorized. Returns True if allowed, sends deny msg if not."""
-    user_id = update.effective_user.id
-    if _is_authorized(user_id):
-        return True
-    # O(1) DB lookup instead of loading full user list (M4 fix)
-    p = get_pipeline()
-    is_registered = p.db.is_user_registered(user_id)
-    await _deny_access(update, registered=is_registered)
-    return False
-
-
-async def require_owner(update: Update) -> bool:
-    """Check if the user is the owner. Returns True if allowed."""
-    user_id = update.effective_user.id
-    if _is_owner(user_id):
-        return True
-    await update.message.reply_text(
-        "⛔ <b>Owner Only</b>\n"
-        "This command is restricted to the bot owner.",
-        parse_mode="HTML",
-    )
-    return False
-
-
-# ═══════════════════════════════════════════════════════════════
-#   F1: Per-user Telegram command rate limiter
-# ═══════════════════════════════════════════════════════════════
-
-import time as _time
-import ipaddress as _ipaddress
-import socket as _socket
-
-_user_cmd_timestamps: Dict[int, float] = {}
-_RATE_LIMIT_SECONDS = 2.0  # min seconds between commands per user
-
-
-async def check_rate_limit(update: Update) -> bool:
-    """Returns True if the user is within rate limit, False if throttled."""
-    uid = update.effective_user.id
-    # Owner is never throttled
-    if _is_owner(uid):
-        return True
-    now = _time.time()
-    last = _user_cmd_timestamps.get(uid, 0)
-    if now - last < _RATE_LIMIT_SECONDS:
-        await update.message.reply_text("⏳ Please wait before sending another command.")
-        return False
-    _user_cmd_timestamps[uid] = now
-    # Prune stale entries every 1000 users
-    if len(_user_cmd_timestamps) > 1000:
-        cutoff = now - 300
-        stale = [u for u, t in _user_cmd_timestamps.items() if t < cutoff]
-        for u in stale:
-            del _user_cmd_timestamps[u]
-    return True
-
-
-# ═══════════════════════════════════════════════════════════════
-#   F2: SSRF Protection — block scans targeting internal IPs
-# ═══════════════════════════════════════════════════════════════
-
-_PRIVATE_RANGES = [
-    _ipaddress.ip_network("10.0.0.0/8"),
-    _ipaddress.ip_network("172.16.0.0/12"),
-    _ipaddress.ip_network("192.168.0.0/16"),
-    _ipaddress.ip_network("127.0.0.0/8"),
-    _ipaddress.ip_network("169.254.0.0/16"),
-    _ipaddress.ip_network("::1/128"),
-    _ipaddress.ip_network("fc00::/7"),
-    _ipaddress.ip_network("fe80::/10"),
-]
-
-
-def _is_internal_url(url: str) -> bool:
-    """Check if a URL resolves to a private/internal IP (SSRF guard)."""
-    try:
-        hostname = urlparse(url).hostname
-        if not hostname:
-            return True
-        if hostname in ("localhost", "0.0.0.0"):
-            return True
-        try:
-            addr = _socket.getaddrinfo(hostname, None, _socket.AF_UNSPEC, _socket.SOCK_STREAM)
-            for family, _, _, _, sockaddr in addr:
-                ip = _ipaddress.ip_address(sockaddr[0])
-                if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
-                    return True
-        except _socket.gaierror:
-            pass  # Can't resolve — allow (external domain that's temporarily down)
-        return False
-    except Exception:
-        return True  # Block on parse errors
-
-
-def _build_main_menu():
-    """Build the inline keyboard for the main menu."""
-    return InlineKeyboardMarkup(
-        [
-            [
-                InlineKeyboardButton("🚀 Pipeline", callback_data="menu_pipeline"),
-                InlineKeyboardButton("🎯 Scanning", callback_data="menu_scanning"),
-            ],
-            [
-                InlineKeyboardButton("📊 Results", callback_data="menu_results"),
-                InlineKeyboardButton("⚙️ Modules", callback_data="menu_modules"),
-            ],
-            [InlineKeyboardButton("📈 Live Status", callback_data="menu_status")],
-        ]
-    )
-
-
-def _build_stats_header() -> str:
-    """Build the live stats header text."""
-    p = get_pipeline()
-    stats = p.get_stats()
-    running = stats["running"]
-    return (
-        f"⚡ <b>MadyDorker v{VERSION}</b>\n"
-        f"<i>Automated Recon &amp; Exploitation</i>\n"
-        f"\n"
-        f"{'🟢 <b>ACTIVE</b>' if running else '⚫ Idle'}"
-        f"  ·  🎯 <b>{stats['sqli_vulns']}</b> vulns"
-        f"  ·  🔑 <b>{stats['gateways_found']}</b> keys"
-        f"  ·  💳 <b>{stats['cards_found']}</b> cards\n"
-    )
-
-
-# ---- Section content builders ----
-
-_SECTION_PIPELINE = (
-    "\n"
-    "🚀 <b>Pipeline Controls</b>\n"
-    "\n"
-    "/dorkon  ·  Start 24/7 dorking\n"
-    "/dorkoff  ·  Stop pipeline\n"
-    "/status  ·  Live dashboard\n"
-)
-
-_SECTION_SCANNING = (
-    "\n"
-    "🎯 <b>Scanning</b>\n"
-    "\n"
-    "/scan <code>&lt;url&gt;</code>  ·  Quick scan\n"
-    "/deepscan <code>&lt;url&gt;</code>  ·  Full audit\n"
-    "/recon <code>&lt;domain&gt;</code>  ·  Full recon pipeline\n"
-    "/mass <code>url1 url2 …</code>  ·  Batch up to 25\n"
-    "/authscan <code>&lt;url&gt; cookies</code>  ·  Behind login\n"
-    "/target <code>&lt;category&gt;</code>  ·  Focused scan\n"
-    "/categories  ·  List all targets\n"
-    "/inject <code>&lt;url&gt; payload</code>  ·  Manual SQLi\n"
-    "/credcheck <code>&lt;email&gt; [pw]</code>  ·  Breach lookup\n"
-    "/dorkmode <code>mode</code>  ·  Switch dork mode\n"
-    "/stopscan  ·  Cancel active scan\n"
-)
-
-_SECTION_RESULTS = (
-    "\n"
-    "📊 <b>Results &amp; Data</b>\n"
-    "\n"
-    "/secrets  ·  Keys &amp; credentials\n"
-    "/sqlistats  ·  Injection findings\n"
-    "/dumps  ·  Extracted data\n"
-    "/cookies  ·  Session &amp; B3 cookies\n"
-    "/cookiehunt <code>&lt;url&gt;</code>  ·  Probe a site\n"
-    "/dorkstats  ·  Dork effectiveness\n"
-    "/export  ·  Download .txt report\n"
-    "/stores  ·  E-commerce findings\n"
-    "/paystats  ·  Payment discovery stats\n"
-    "/skvalidate  ·  Validate Stripe keys\n"
-    "/checkkey <code>&lt;key&gt;</code>  ·  Validate single API key\n"
-)
-
-_SECTION_MODULES = (
-    "\n"
-    "⚙️ <b>Module Status</b>\n"
-    "\n"
-    "/proxy  ·  Proxy pool health\n"
-    "/firecrawl  ·  Firecrawl engine\n"
-    "/captcha  ·  Solver status\n"
-    "/browser  ·  Headless browser\n"
-    "/ecom  ·  E-commerce checker\n"
-    "/crawlstats  ·  Recursive crawler\n"
-    "/ports  ·  Port scanner\n"
-    "/oob  ·  OOB SQLi injector\n"
-    "/unionstats  ·  Union dumper\n"
-    "/keys  ·  API key validator\n"
-    "/mlfilter  ·  ML false-pos filter\n"
-    "/hotreload  ·  Reload config live\n"
-    "/paydiscover  ·  Start payment scan\n"
-    "/paystop  ·  Stop payment scan\n"
-    "/ratelimit <code>&lt;url&gt;</code>  ·  Rate limit bypass test\n"
-    "/apifuzz <code>&lt;url&gt;</code>  ·  API endpoint fuzzer\n"
-    "/setgroup  ·  Forward findings here\n"
-    "/skip <code>&lt;domain&gt;</code>  ·  Blacklist domain permanently\n"
-    "/skip  ·  Skip current dork batch\n"
-    "/unblock <code>&lt;domain&gt;</code>  ·  Unblock domain\n"
-    "/unblock  ·  List blocked domains\n"
-    "/del <code>&lt;domain&gt;</code>  ·  Remove from queue\n"
-    "/topdorks  ·  Show top-scoring & card dorks\n"
-)
-
-
-async def _send_menu(message, text: str, back_button: bool = True):
-    """Helper to send/edit a menu section."""
-    kb = (
-        [[InlineKeyboardButton("« Back to Menu", callback_data="menu_main")]]
-        if back_button
-        else []
-    )
-    kb_markup = InlineKeyboardMarkup(kb) if kb else _build_main_menu()
-    await message.edit_text(text, parse_mode="HTML", reply_markup=kb_markup)
-
-
-async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle inline button presses for the main menu."""
-    query = update.callback_query
-    user_id = query.from_user.id
-    if not _is_authorized(user_id):
-        await query.answer("⛔ Access denied. Use /register first.", show_alert=True)
-        return
-    await query.answer()
-    data = query.data
-    header = _build_stats_header()
-
-    if data == "menu_main":
-        text = header + "\nSelect a section below."
-        await query.edit_message_text(
-            text, parse_mode="HTML", reply_markup=_build_main_menu()
-        )
-
-    elif data == "menu_pipeline":
-        await _send_menu(query.message, header + _SECTION_PIPELINE)
-
-    elif data == "menu_scanning":
-        await _send_menu(query.message, header + _SECTION_SCANNING)
-
-    elif data == "menu_results":
-        await _send_menu(query.message, header + _SECTION_RESULTS)
-
-    elif data == "menu_modules":
-        await _send_menu(query.message, header + _SECTION_MODULES)
-
-    elif data == "menu_status":
-        p = get_pipeline()
-        stats = p.get_stats()
-        running = stats["running"]
-        status_text = (
-            header + "\n"
-            "📈 <b>Live Dashboard</b>\n"
-            "\n"
-            f"⏱ Uptime: <b>{stats.get('uptime', '—')}</b>\n"
-            f"🔄 Cycles: <b>{stats['cycles']}</b>\n"
-            f"📋 Dorks run: <b>{stats.get('dorks_processed', 0):,}</b>\n"
-            f"\n"
-            f"🌐 URLs scanned: <b>{stats['urls_scanned']:,}</b>\n"
-            f"🏷 Domains: <b>{stats['seen_domains']:,}</b>\n"
-            f"🔓 SQLi vulns: <b>{stats['sqli_vulns']}</b>\n"
-            f"🔑 Gateway keys: <b>{stats['gateways_found']}</b>\n"
-            f"🔐 Secrets: <b>{stats['secrets_found']}</b>\n"
-            f"💳 Cards: <b>{stats['cards_found']}</b>\n"
-            f"🍪 Cookies: <b>{stats.get('cookies_total', 0)}</b> (B3: {stats.get('b3_cookies', 0)})\n"
-            f"\n"
-            f"📨 Messages: {stats.get('messages_sent', 0)}  ·  "
-            f"❌ Errors: {stats.get('errors', 0)}  ·  "
-            f"🚫 Blocked: {stats.get('blocked_domains', 0)}\n"
-        )
-        await _send_menu(query.message, status_text)
-
-
-async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle /start command — main menu with inline buttons."""
-    user = update.effective_user
-    logger.info(f"[CMD] /start from user {user.id} (@{user.username}) in chat {update.effective_chat.id} (type={update.effective_chat.type})")
-    if not _is_authorized(user.id):
-        await update.message.reply_text(
-            f"🔒 <b>MadyDorker v{VERSION} — Registration Required</b>\n\n"
-            f"Your User ID: <code>{user.id}</code>\n\n"
-            "Use /register to request access.\n"
-            "An admin must activate you before you can use the bot.",
-            parse_mode="HTML",
-        )
-        return
-    header = _build_stats_header()
-    text = header + "\nSelect a section below."
-    await update.message.reply_text(
-        text, parse_mode="HTML", reply_markup=_build_main_menu()
-    )
-
-
-async def cmd_dorkon(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle /dorkon command — start pipeline."""
-    if not await require_owner(update): return
-    global pipeline_task
-    p = get_pipeline()
-    if p.running:
-        await update.message.reply_text(
-            "⚠️ Pipeline already running! Use /status to check."
-        )
-        return
-
-    # Send progress to the channel (group_id) if configured, else the current chat
-    _progress_chat = int(p.config.telegram_group_id) if p.config.telegram_group_id else update.effective_chat.id
-    p.set_telegram_context(context.bot, _progress_chat)
-
-    total_dorks = await asyncio.to_thread(
-        lambda: len(
-            p.generator.generate_all(
-                max_total=p.config.max_dorks,
-                max_per_pattern=p.config.max_per_pattern,
-            )
-        )
-    )
-    per_cycle = p.config.max_dorks
-    engines = p.config.engines
-    await update.message.reply_text(
-        "━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        "  ⚡ <b>Pipeline Starting</b> ⚡\n"
-        "━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"\n"
-        f"  📋 Total Dork Pool: <b>{total_dorks:,}</b>\n"
-        f"  🔄 Per Cycle: <b>{per_cycle:,}</b>\n"
-        f"  🔍 Engines: <b>{len(engines)}</b> ({', '.join(engines)})\n"
-        f"  ⚡ Concurrent: <b>{p.config.concurrent_url_limit}</b> URLs\n"
-        f"  ⏱ Search Delay: <b>{p.config.search_delay_min}-{p.config.search_delay_max}s</b>\n"
-        f"  🔁 Cycle Delay: <b>{p.config.cycle_delay}s</b>\n"
-        f"  🛡 WAF: {'✅' if p.config.waf_detection_enabled else '❌'}"
-        f" | SQLi: {'✅' if p.config.sqli_enabled else '❌'}"
-        f" | Secrets: {'✅' if p.config.secret_extraction_enabled else '❌'}\n"
-        f"\n"
-        f"  Use /status for live stats\n"
-        f"  Use /dorkoff to stop\n"
-        f"  /scan works while dorking\n",
-        parse_mode="HTML",
-    )
-
-    # Start in background and store task reference
-    pipeline_task = asyncio.create_task(p.start())
+  # ==================== ENTRY POINT ==
 
 
 async def cmd_dorkoff(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -12157,7 +11877,11 @@ def main(config: DorkerConfig = None):
         # Run pipeline directly
         global pipeline
         pipeline = MadyDorkerPipeline(config)
-        asyncio.run(pipeline.start())
+        try:
+            asyncio.run(pipeline.start())
+        finally:
+            # CRITICAL FIX #5: Cleanup all session pools at exit
+            asyncio.run(cleanup_all_pools())
         return
 
     logger.info(f"Starting MadyDorker v{VERSION} Telegram Bot...")
@@ -12281,6 +12005,14 @@ def main(config: DorkerConfig = None):
                     logger.error(f"WebApp server failed to start: {e}")
 
         app.post_init = post_init
+
+    # CRITICAL FIX #5: Cleanup all session pools at shutdown
+    async def post_shutdown(application: Application) -> None:
+        logger.info("[Shutdown] Cleaning up session pools...")
+        await cleanup_all_pools()
+        logger.info("[Shutdown] Session pools cleaned up")
+
+    app.post_shutdown = post_shutdown
 
     # Global error handler — logs unhandled exceptions but keeps running
     async def _error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:

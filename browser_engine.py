@@ -572,6 +572,60 @@ class BrowserManager:
         self.errors: int = 0
         self.captchas_hit: int = 0
 
+    # ────────────────────────────────────────────────────────────────────
+    # CRITICAL FIX #4: Async Context Manager Support
+    # Guarantees browser cleanup even on exceptions
+    # ────────────────────────────────────────────────────────────────────
+    
+    async def __aenter__(self):
+        """
+        Enter async context - start browser if needed.
+        
+        Usage:
+            async with BrowserManager() as browser:
+                results = await browser.search("google", "query")
+                # Browser automatically cleaned up on exit
+        """
+        try:
+            if not self._started:
+                await self.start()
+            return self
+        except Exception as e:
+            logger.error(f"[Browser] Failed to enter context: {e}")
+            # Clean up before raising
+            await self._cleanup()
+            raise
+    
+    async def __aexit__(self, exc_type, exc_val, exc_tb):
+        """
+        Exit async context - clean up browser resources.
+        
+        CRITICAL FIX #4: Guarantees cleanup even if exception occurred.
+        
+        Args:
+            exc_type: Exception type if an exception occurred, None otherwise
+            exc_val: Exception value if an exception occurred
+            exc_tb: Exception traceback if an exception occurred
+            
+        Returns:
+            False - always propagate exceptions (don't suppress)
+        """
+        # Log exit reason if exception occurred
+        if exc_type:
+            logger.warning(
+                f"[Browser] Exiting context due to {exc_type.__name__}: {exc_val}"
+            )
+        
+        # Always cleanup, even if there was an exception
+        try:
+            await self._cleanup()
+        except Exception as cleanup_error:
+            logger.error(f"[Browser] Cleanup error during exit: {cleanup_error}")
+            # Don't suppress the original exception with cleanup errors
+        
+        # Return False to propagate any exception that occurred
+        return False
+
     @property
     def available(self) -> bool:
         return _HAS_PLAYWRIGHT or _HAS_CAMOUFOX

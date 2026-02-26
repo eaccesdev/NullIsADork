@@ -1,0 +1,77 @@
+{
+  "target": "http://testhtml5.vulnweb.com/",
+  "name": "Acunetix HTML5 Testsite",
+  "timestamp": "20260220_203150",
+  "phases": {
+    "phase1_start": "2026-02-20T20:31:50.726514",
+    "phase1_end": "2026-02-20T20:31:51.975317",
+    "phase2_start": "2026-02-20T20:31:51.975333",
+    "phase2_end": "2026-02-20T20:32:06.289393",
+    "phase3_start": "2026-02-20T20:32:06.289412",
+    "phase3_end": "2026-02-20T20:32:06.391434",
+    "phase4_start": "2026-02-20T20:32:06.391456",
+    "phase4_end": "2026-02-20T20:32:10.596983",
+    "phase5_start": "2026-02-20T20:32:10.597002",
+    "phase5_end": "2026-02-20T20:32:10.597015",
+    "phase7_start": "2026-02-20T20:32:10.597042",
+    "phase7_end": "2026-02-20T20:32:11.814919"
+  },
+  "findings": {
+    "waf": {
+      "name": null,
+      "cdn": null,
+      "bot_protection": null,
+      "risk": "low",
+      "cms": null
+    },
+    "cookies": {},
+    "secrets": [],
+    "sqli": [],
+    "dumps": [],
+    "vulns": {},
+    "payment": {
+      "ecommerce": {
+        "platform": "",
+        "confidence": 0,
+        "gateways": [],
+        "version": ""
+      },
+      "checkout": {
+        "result": "CheckoutResult(url='http://testhtml5.vulnweb.com/', is_checkout=False, gateways=[], api_keys=[], forms=[], iframes=[], checkout_urls=[], hidden_fields=[], js_variables=[], post_endpoints=[], injectable_params=[], confidence=0.0)"
+      },
+      "payment_gateways": []
+    },
+    "ports": [],
+    "js_analysis": {
+      "secrets": [],
+      "endpoints": [],
+      "frameworks": []
+    },
+    "endpoints": {
+      "ajax_endpoints": [],
+      "rest_api": [],
+      "form_actions": [
+        "http://testhtml5.vulnweb.com/login"
+      ],
+      "login_pages": [],
+      "search_endpoints": [],
+      "param_urls": [],
+      "file_upload": [],
+      "admin_pages": [],
+      "api_calls": [],
+      "interesting_js": [],
+      "swagger_spec_urls": []
+    }
+  },
+  "summary": {
+    "status": "completed",
+    "total_findings": 1,
+    "secrets_found": 0,
+    "sqli_found": 0,
+    "databases_dumped": 0,
+    "vuln_types": {},
+    "payment_detected": true,
+    "pages_crawled": 1,
+    "param_urls": 0
+  }
+}

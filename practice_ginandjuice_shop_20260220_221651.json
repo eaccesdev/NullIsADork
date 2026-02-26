@@ -1,0 +1,301 @@
+{
+  "target": "https://ginandjuice.shop/",
+  "name": "Custom: ginandjuice.shop",
+  "timestamp": "20260220_221651",
+  "phases": {
+    "phase1_start": "2026-02-20T22:16:51.084090",
+    "phase1_end": "2026-02-20T22:16:52.804202",
+    "phase2_start": "2026-02-20T22:16:52.804212",
+    "phase2_end": "2026-02-20T22:17:06.861217",
+    "phase3_start": "2026-02-20T22:17:06.861224",
+    "phase3_end": "2026-02-20T22:17:08.195182",
+    "phase4_start": "2026-02-20T22:17:08.195191",
+    "phase4_end": "2026-02-20T22:17:40.919909",
+    "phase5_start": "2026-02-20T22:17:40.919917",
+    "phase5_end": "2026-02-20T22:19:10.924762",
+    "phase7_start": "2026-02-20T22:19:10.924771",
+    "phase7_end": "2026-02-20T22:19:12.866624"
+  },
+  "findings": {
+    "waf": {
+      "name": null,
+      "cdn": null,
+      "bot_protection": null,
+      "risk": "low",
+      "cms": null
+    },
+    "cookies": {
+      "AWSALB": "BCx8nRPVSq5fZNR+pGm95ek+JIbT5DaNgxThm5OnS3NUnfdh6wo4lJRUVE2BTEnBSscENsuhRe+hE0j1QhlYbWOUu728UDBF8Xaoqg/FCyt1FmD6NFTZkS+yWlx4",
+      "AWSALBCORS": "BCx8nRPVSq5fZNR+pGm95ek+JIbT5DaNgxThm5OnS3NUnfdh6wo4lJRUVE2BTEnBSscENsuhRe+hE0j1QhlYbWOUu728UDBF8Xaoqg/FCyt1FmD6NFTZkS+yWlx4",
+      "session": "wzjixpbdnPfO5zuP2T4yCoUzMAkbVgPb"
+    },
+    "secrets": [],
+    "sqli": [],
+    "dumps": [],
+    "vulns": {
+      "smuggling": 1
+    },
+    "payment": {
+      "ecommerce": {
+        "platform": "",
+        "confidence": 0,
+        "version": "",
+        "gateway_plugins": [],
+        "total_findings": 0
+      },
+      "checkout": {},
+      "payment_gateways": []
+    },
+    "ports": [],
+    "js_analysis": {
+      "secrets": [
+        {
+          "key_name": "innerHTML assignment",
+          "value": "sableSVGContainer || document.createElement('div');\n        reusableSVGContainer.innerHTML = '<svg>' + html.valueOf().toString() + '</svg>';\n        var svgNode = reusableS",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/react-dom.development.js",
+          "confidence": 0.8
+        },
+        {
+          "key_name": "innerHTML assignment",
+          "value": "endChild(svgNode.firstChild);\n        }\n\n        return;\n      }\n    }\n\n    node.innerHTML = html;\n  });\n\n  /**\n   * HTML nodeType values that represent the type of the nod",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/react-dom.development.js",
+          "confidence": 0.8
+        },
+        {
+          "key_name": "innerHTML assignment",
+          "value": "Document.createElementNS(parent.namespaceURI, parent.tagName);\n      testElement.innerHTML = html;\n      return testElement.innerHTML;\n    };\n  } // HTML parsing normalizes",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/react-dom.development.js",
+          "confidence": 0.8
+        },
+        {
+          "key_name": "innerHTML assignment",
+          "value": "s not execute\n        var div = ownerDocument.createElement('div');\n\n        div.innerHTML = '<script><' + '/script>'; // eslint-disable-line\n        // This is guaranteed",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/react-dom.development.js",
+          "confidence": 0.8
+        },
+        {
+          "key_name": "location redirect assignment",
+          "value": "age/browsers.html#integration-with-idl\n      return typeof iframe.contentWindow.location.href === 'string';\n    } catch (err) {\n      return false;\n    }\n  }\n\n  function getAc",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/react-dom.development.js",
+          "confidence": 0.75
+        },
+        {
+          "key_name": "eval() call",
+          "value": "gest:function(a){x.push(a)},$apply:function(a){try{p(\"$apply\");try{return this.$eval(a)}finally{v.$$phase=\n            null}}catch(b){f(b)}finally{try{v.$digest()}ca",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.9
+        },
+        {
+          "key_name": "eval() call",
+          "value": "y{v.$digest()}catch(c){throw f(c),c;}}},$applyAsync:function(a){function b(){c.$eval(a)}var c=this;a&&y.push(b);a=g(a);q()},$on:function(a,b){var c=this.$$listeners[",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.9
+        },
+        {
+          "key_name": "eval() call",
+          "value": "iority:100,compile:function(b,d){return uh.test(d.ngValue)?function(b,d,f){b=b.$eval(f.ngValue);a(d,f,b)}:function(b,d,f){b.$watch(f.ngValue,function(b){a(d,f,b)})}}",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.9
+        },
+        {
+          "key_name": "eval() call",
+          "value": "uire:\"ngModel\",link:function(a,b,d,c){c.$viewChangeListeners.push(function(){a.$eval(d.ngChange)})}}),Ue=Kc(\"\",!0),We=Kc(\"Odd\",0),Ve=Kc(\"Even\",1),Xe=Ra({compile:func",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.9
+        },
+        {
+          "key_name": "eval() call",
+          "value": "=null)};c.$watch(f,function(f){var m=function(a){!1===\n        a||!w(k)||k&&!c.$eval(k)||b()},t=++r;f?(a(f,!0).then(function(a){if(!c.$$destroyed&&t===r){var b=c.$ne",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.9
+        },
+        {
+          "key_name": "eval() call",
+          "value": "){v();d.enter(a,null,e).done(m)});q=b;x=a;q.$emit(\"$includeContentLoaded\",f);c.$eval(g)}},function(){c.$$destroyed||t!==r||(v(),c.$emit(\"$includeContentError\",f))}),",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.9
+        },
+        {
+          "key_name": "eval() call",
+          "value": "))(b))}}}],cf=Ra({priority:450,compile:function(){return{pre:function(a,b,d){a.$eval(d.ngInit)}}}}),qf=function(){return{restrict:\"A\",priority:100,require:\"ngModel\",",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.9
+        },
+        {
+          "key_name": "eval() call",
+          "value": "it:function(){var a=this.parentCtrl?this.parentCtrl.$options:Sb,d=this.$$scope.$eval(this.$$attrs.ngModelOptions);this.$options=a.createChild(d)}};return{restrict:\"A",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.9
+        },
+        {
+          "key_name": "eval() call",
+          "value": "xt(a||\"\")}var l=k.count,m=k.$attr.when&&g.attr(k.$attr.when),p=k.offset||0,n=f.$eval(m)||{},q={},w=b.startSymbol(),t=b.endSymbol(),x=w+l+\"-\"+\n            p+t,v=ca.no",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.9
+        },
+        {
+          "key_name": "Function() constructor",
+          "value": "noInlineStyle:!b||-1!==\n            b.indexOf(\"no-inline-style\")}}else{a=Aa;try{new Function(\"\"),b=!1}catch(d){b=!0}a.rules={noUnsafeEval:b,noInlineStyle:!1}}}return Aa.rule",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.9
+        },
+        {
+          "key_name": "Function() constructor",
+          "value": "g.from),g.from=null);var k,h=new d;return{start:f,end:f}}}]},$=F(\"$compile\"),tc=new function(){};Xc.$inject=[\"$provide\",\"$$sanitizeUriProvider\"];Jb.prototype.isFirstChange=f",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.9
+        },
+        {
+          "key_name": "Function() constructor",
+          "value": "generateFunction(\"fn\",\"s,l,a,i\")+\n            d+this.watchFns()+\"return fn;\";a=(new Function(\"$filter\",\"getStringValue\",\"ifDefined\",\"plus\",a))(this.$filter,Og,Pg,Ed);this.st",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.9
+        },
+        {
+          "key_name": "innerHTML assignment",
+          "value": "eElement(\"div\"));c=(mg.exec(a)||[\"\",\"\"])[1].toLowerCase();c=oa[c]||oa._default;d.innerHTML=c[1]+a.replace(ng,\"<$1></$2>\")+c[2];for(c=c[0];c--;)d=d.lastChild;f=db(f,d.child",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.8
+        },
+        {
+          "key_name": "innerHTML assignment",
+          "value": ".firstChild;d.textContent=\"\"}else f.push(b.createTextNode(a));e.textContent=\"\";e.innerHTML=\"\";r(f,function(a){e.appendChild(a)});return e}function Y(a){if(a instanceof Y)r",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.8
+        },
+        {
+          "key_name": "innerHTML assignment",
+          "value": "d++)f=c[d],this[f]=b[f]}else this.$attr={};this.$$element=a}function O(a,b,c){Fa.innerHTML=\"<span \"+b+\">\";b=Fa.firstChild.attributes;var d=b[0];b.removeNamedItem(d.name);d",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.8
+        },
+        {
+          "key_name": "innerHTML assignment",
+          "value": "\"html\");switch(a){case \"svg\":case \"math\":var c=C.document.createElement(\"div\");c.innerHTML=\"<\"+a+\">\"+b+\"</\"+a+\">\";return c.childNodes[0].childNodes;default:return b}}funct",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.8
+        },
+        {
+          "key_name": "innerHTML assignment",
+          "value": "turn a.value}a.value=b},html:function(a,b){if(z(b))return a.innerHTML;yb(a,!0);a.innerHTML=b},\n        empty:kd},function(a,b){Y.prototype[b]=function(b,c){var e,f,g=this.",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.8
+        },
+        {
+          "key_name": "jQuery .html() call",
+          "value": ",d*(b-c))}function za(a){a=x(a).clone().empty();var b=x(\"<div></div>\").append(a).html();try{return a[0].nodeType===Pa?K(b):b.match(/^(<[^>]+>)/)[1].replace(/^<([\\w-]+",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.6
+        },
+        {
+          "key_name": "jQuery .html() call",
+          "value": "match(/SVG/)?\"svg\":\"html\":\"html\");d=\"html\"!==g?x(ja(g,x(\"<div></div>\").append(a).html())):c?Wa.clone.call(a):\n                a;if(k)for(var l in k)d.data(\"$\"+l+\"Cont",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.6
+        },
+        {
+          "key_name": "jQuery .html() call",
+          "value": "gth-(sa+1));(s||t)&&fa(O,s,t);a=a.concat(O).concat(Dg);ga(d,A);A=a.length}else y.html(O);if(u.templateUrl)P=!0,ba(\"template\",v,u,y),v=u,u.replace&&(g=u),p=ha(a.splice",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.6
+        },
+        {
+          "key_name": "jQuery .html() call",
+          "value": "c(e,[],c);D(u.scope)&&fa(v,!0);a=\n                v.concat(a);ga(d,c)}else e=t,b.html(c);a.unshift(J);p=aa(a,e,d,g,b,u,h,k,l);r(f,function(a,c){a===e&&(f[c]=b[0])});f",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.6
+        },
+        {
+          "key_name": "jQuery .html() call",
+          "value": "ion(b,c,e){d.$$addBindingInfo(c,e.ngBindHtml);b.$watch(g,function(){var d=f(b);c.html(a.getTrustedHtml(d)||\"\")})}}}}],rf=ia({restrict:\"A\",require:\"ngModel\",link:funct",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.6
+        },
+        {
+          "key_name": "jQuery .html() call",
+          "value": ",C.document).childNodes)(b,function(a){d.append(a)},{futureParentElement:d})):(d.html(e.template),a(d.contents())(b))}}}],cf=Ra({priority:450,compile:function(){retur",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.6
+        },
+        {
+          "key_name": "location redirect assignment",
+          "value": "(m.$$parse(c),m.$$state=e,h(c,!1,e)):(N=!1,l(c,e)))}),d.$$phase||d.$digest()):g.location.href=a});d.$watch(function(){if(N||m.$$urlUpdatedByLocation){m.$$urlUpdatedByLocation",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/angular_1-7-7.js",
+          "confidence": 0.75
+        },
+        {
+          "key_name": "XMLHttpRequest usage",
+          "value": "Input.value,\n                    };\n                }, {});\n        const xhr = new XMLHttpRequest();\n        xhr.onreadystatechange = function() {\n            if (this.readyStat",
+          "secret_type": "dangerous_pattern",
+          "source_file": "https://ginandjuice.shop/resources/js/subscribeNow.js",
+          "confidence": 0.4
+        }
+      ],
+      "api_endpoints": [],
+      "framework": "react"
+    },
+    "endpoints": {
+      "ajax_endpoints": [],
+      "rest_api": [],
+      "form_actions": [
+        "https://ginandjuice.shop/login"
+      ],
+      "login_pages": [],
+      "search_endpoints": [],
+      "param_urls": [
+        "https://ginandjuice.shop/catalog/product?productId=1",
+        "https://ginandjuice.shop/catalog/product?productId=2",
+        "https://ginandjuice.shop/catalog/product?productId=3",
+        "https://ginandjuice.shop/blog/post?postId=3",
+        "https://ginandjuice.shop/blog/post?postId=4"
+      ],
+      "file_upload": [],
+      "admin_pages": [],
+      "api_calls": [],
+      "interesting_js": [],
+      "swagger_spec_urls": []
+    }
+  },
+  "summary": {
+    "status": "completed",
+    "total_findings": 1,
+    "secrets_found": 0,
+    "sqli_found": 0,
+    "databases_dumped": 0,
+    "vuln_types": {
+      "smuggling": 1
+    },
+    "payment_detected": false,
+    "pages_crawled": 42,
+    "param_urls": 27
+  }
+}

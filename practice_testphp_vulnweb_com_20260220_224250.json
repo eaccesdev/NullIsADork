@@ -1,0 +1,240 @@
+{
+  "target": "http://testphp.vulnweb.com/",
+  "name": "Custom: testphp.vulnweb.com",
+  "timestamp": "20260220_224250",
+  "phases": {
+    "phase1_start": "2026-02-20T22:42:50.930790",
+    "phase1_end": "2026-02-20T22:42:51.895402",
+    "phase2_start": "2026-02-20T22:42:51.895412",
+    "phase2_end": "2026-02-20T22:43:01.486784",
+    "phase3_start": "2026-02-20T22:43:01.486794",
+    "phase3_end": "2026-02-20T22:43:02.327916",
+    "phase4_start": "2026-02-20T22:43:02.327928",
+    "phase4_end": "2026-02-20T22:43:41.874226",
+    "phase5_start": "2026-02-20T22:43:41.874239",
+    "phase5_end": "2026-02-20T22:45:06.793817",
+    "phase6_start": "2026-02-20T22:45:06.793832",
+    "phase6_end": "2026-02-20T22:46:14.852859",
+    "phase7_start": "2026-02-20T22:46:14.852869",
+    "phase7_end": "2026-02-20T22:46:16.110604"
+  },
+  "findings": {
+    "waf": {
+      "name": null,
+      "cdn": null,
+      "bot_protection": null,
+      "risk": "low",
+      "cms": null
+    },
+    "cookies": {},
+    "secrets": [],
+    "sqli": [
+      {
+        "url": "http://testphp.vulnweb.com/listproducts.php?cat=3",
+        "param": "cat",
+        "technique": "EXTRACTVALUE",
+        "injection_type": "error",
+        "dbms": "mysql"
+      },
+      {
+        "url": "http://testphp.vulnweb.com/listproducts.php?artist=3",
+        "param": "artist",
+        "technique": "EXTRACTVALUE",
+        "injection_type": "error",
+        "dbms": "mysql"
+      },
+      {
+        "url": "http://testphp.vulnweb.com/search.php?test=query",
+        "param": "test",
+        "technique": "EXTRACTVALUE",
+        "injection_type": "error",
+        "dbms": "mysql"
+      },
+      {
+        "url": "http://testphp.vulnweb.com/listproducts.php?cat=4",
+        "param": "cat",
+        "technique": "EXTRACTVALUE",
+        "injection_type": "error",
+        "dbms": "mysql"
+      },
+      {
+        "url": "http://testphp.vulnweb.com/listproducts.php?cat=2",
+        "param": "cat",
+        "technique": "EXTRACTVALUE",
+        "injection_type": "error",
+        "dbms": "mysql"
+      },
+      {
+        "url": "http://testphp.vulnweb.com/artists.php?artist=2",
+        "param": "artist",
+        "technique": "EXTRACTVALUE",
+        "injection_type": "error",
+        "dbms": "mysql"
+      },
+      {
+        "url": "http://testphp.vulnweb.com/product.php?pic=5",
+        "param": "pic",
+        "technique": "EXTRACTVALUE",
+        "injection_type": "error",
+        "dbms": "mysql"
+      },
+      {
+        "url": "http://testphp.vulnweb.com/product.php?pic=4",
+        "param": "pic",
+        "technique": "EXTRACTVALUE",
+        "injection_type": "error",
+        "dbms": "mysql"
+      },
+      {
+        "url": "http://testphp.vulnweb.com/product.php?pic=1",
+        "param": "pic",
+        "technique": "EXTRACTVALUE",
+        "injection_type": "error",
+        "dbms": "mysql"
+      },
+      {
+        "url": "http://testphp.vulnweb.com/product.php?pic=6",
+        "param": "pic",
+        "technique": "EXTRACTVALUE",
+        "injection_type": "error",
+        "dbms": "mysql"
+      }
+    ],
+    "dumps": [
+      {
+        "url": "http://testphp.vulnweb.com/listproducts.php?cat=3",
+        "dbms": "mysql",
+        "tables": 8,
+        "rows_dumped": 1,
+        "table_names": [
+          "artists",
+          "carts",
+          "categ",
+          "featured",
+          "guestbook",
+          "pictures",
+          "products",
+          "users"
+        ]
+      },
+      {
+        "url": "http://testphp.vulnweb.com/listproducts.php?artist=3",
+        "dbms": "mysql",
+        "tables": 8,
+        "rows_dumped": 1,
+        "table_names": [
+          "artists",
+          "carts",
+          "categ",
+          "featured",
+          "guestbook",
+          "pictures",
+          "products",
+          "users"
+        ]
+      },
+      {
+        "url": "http://testphp.vulnweb.com/search.php?test=query",
+        "dbms": "mysql",
+        "tables": 8,
+        "rows_dumped": 1,
+        "table_names": [
+          "artists",
+          "carts",
+          "categ",
+          "featured",
+          "guestbook",
+          "pictures",
+          "products",
+          "users"
+        ]
+      },
+      {
+        "url": "http://testphp.vulnweb.com/listproducts.php?cat=4",
+        "dbms": "mysql",
+        "tables": 8,
+        "rows_dumped": 1,
+        "table_names": [
+          "artists",
+          "carts",
+          "categ",
+          "featured",
+          "guestbook",
+          "pictures",
+          "products",
+          "users"
+        ]
+      },
+      {
+        "url": "http://testphp.vulnweb.com/listproducts.php?cat=2",
+        "dbms": "mysql",
+        "tables": 8,
+        "rows_dumped": 1,
+        "table_names": [
+          "artists",
+          "carts",
+          "categ",
+          "featured",
+          "guestbook",
+          "pictures",
+          "products",
+          "users"
+        ]
+      }
+    ],
+    "vulns": {
+      "xss": 6,
+      "lfi": 4,
+      "crlf": 5,
+      "nosql": 3
+    },
+    "payment": {
+      "ecommerce": {
+        "platform": "",
+        "confidence": 0,
+        "version": "",
+        "gateway_plugins": [],
+        "total_findings": 0
+      },
+      "checkout": {},
+      "payment_gateways": []
+    },
+    "ports": [],
+    "js_analysis": {
+      "secrets": [],
+      "api_endpoints": [],
+      "framework": ""
+    },
+    "endpoints": {
+      "ajax_endpoints": [],
+      "rest_api": [],
+      "form_actions": [
+        "http://testphp.vulnweb.com/search.php?test=query"
+      ],
+      "login_pages": [],
+      "search_endpoints": [],
+      "param_urls": [],
+      "file_upload": [],
+      "admin_pages": [],
+      "api_calls": [],
+      "interesting_js": [],
+      "swagger_spec_urls": []
+    }
+  },
+  "summary": {
+    "status": "completed",
+    "total_findings": 33,
+    "secrets_found": 0,
+    "sqli_found": 10,
+    "databases_dumped": 5,
+    "vuln_types": {
+      "xss": 6,
+      "lfi": 4,
+      "crlf": 5,
+      "nosql": 3
+    },
+    "payment_detected": false,
+    "pages_crawled": 50,
+    "param_urls": 38
+  }
+}

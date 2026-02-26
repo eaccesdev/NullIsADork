@@ -1,0 +1,125 @@
+[
+  {
+    "target": "http://demo.testfire.net/",
+    "name": "Custom: demo.testfire.net",
+    "timestamp": "20260220_223035",
+    "phases": {
+      "phase1_start": "2026-02-20T22:30:35.838868",
+      "phase1_end": "2026-02-20T22:30:36.334024",
+      "phase2_start": "2026-02-20T22:30:36.334039",
+      "phase2_end": "2026-02-20T22:30:48.126559",
+      "phase3_start": "2026-02-20T22:30:48.126569",
+      "phase3_end": "2026-02-20T22:30:48.949838",
+      "phase4_start": "2026-02-20T22:30:48.949852",
+      "phase4_end": "2026-02-20T22:31:07.398276",
+      "phase5_start": "2026-02-20T22:31:07.398287",
+      "phase5_end": "2026-02-20T22:33:07.422322",
+      "phase6_start": "2026-02-20T22:33:07.422333",
+      "phase6_end": "2026-02-20T22:33:07.425101",
+      "phase7_start": "2026-02-20T22:33:07.425111",
+      "phase7_end": "2026-02-20T22:33:47.021107"
+    },
+    "findings": {
+      "waf": {
+        "name": null,
+        "cdn": null,
+        "bot_protection": null,
+        "risk": "low",
+        "cms": null
+      },
+      "cookies": {
+        "JSESSIONID": "3D3CC6FAC3C96842E68F525B7F23E06F"
+      },
+      "secrets": [],
+      "sqli": [
+        {
+          "url": "http://demo.testfire.net/index.jsp?content=inside_trainee.htm",
+          "param": "JSON:content.id",
+          "technique": "JSON nested time-based blind",
+          "injection_type": "time",
+          "dbms": "mysql"
+        }
+      ],
+      "dumps": [],
+      "vulns": {
+        "xss": 4,
+        "lfi": 2,
+        "ssrf": 6
+      },
+      "payment": {
+        "ecommerce": {
+          "platform": "",
+          "confidence": 0,
+          "version": "",
+          "gateway_plugins": [],
+          "total_findings": 0
+        },
+        "checkout": {},
+        "payment_gateways": []
+      },
+      "ports": [],
+      "js_analysis": {
+        "secrets": [],
+        "api_endpoints": [],
+        "framework": ""
+      },
+      "endpoints": {
+        "ajax_endpoints": [],
+        "rest_api": [],
+        "form_actions": [
+          "http://demo.testfire.net/search.jsp"
+        ],
+        "login_pages": [
+          "http://demo.testfire.net/login.jsp"
+        ],
+        "search_endpoints": [],
+        "param_urls": [
+          "http://demo.testfire.net/index.jsp?content=inside_contact.htm",
+          "http://demo.testfire.net/index.jsp?content=personal.htm",
+          "http://demo.testfire.net/index.jsp?content=business.htm",
+          "http://demo.testfire.net/index.jsp?content=inside.htm",
+          "http://demo.testfire.net/index.jsp?content=personal_deposit.htm",
+          "http://demo.testfire.net/index.jsp?content=personal_checking.htm",
+          "http://demo.testfire.net/index.jsp?content=personal_loans.htm",
+          "http://demo.testfire.net/index.jsp?content=personal_cards.htm",
+          "http://demo.testfire.net/index.jsp?content=personal_investments.htm",
+          "http://demo.testfire.net/index.jsp?content=personal_other.htm",
+          "http://demo.testfire.net/index.jsp?content=business_deposit.htm",
+          "http://demo.testfire.net/index.jsp?content=business_lending.htm",
+          "http://demo.testfire.net/index.jsp?content=business_cards.htm",
+          "http://demo.testfire.net/index.jsp?content=business_insurance.htm",
+          "http://demo.testfire.net/index.jsp?content=business_retirement.htm",
+          "http://demo.testfire.net/index.jsp?content=business_other.htm",
+          "http://demo.testfire.net/index.jsp?content=inside_about.htm",
+          "http://demo.testfire.net/index.jsp?content=inside_investor.htm",
+          "http://demo.testfire.net/index.jsp?content=inside_press.htm",
+          "http://demo.testfire.net/index.jsp?content=inside_careers.htm",
+          "http://demo.testfire.net/index.jsp?content=personal_savings.htm",
+          "http://demo.testfire.net/index.jsp?content=privacy.htm",
+          "http://demo.testfire.net/default.jsp?content=security.htm",
+          "http://demo.testfire.net/index.jsp?content=security.htm"
+        ],
+        "file_upload": [],
+        "admin_pages": [],
+        "api_calls": [],
+        "interesting_js": [],
+        "swagger_spec_urls": []
+      }
+    },
+    "summary": {
+      "status": "completed",
+      "total_findings": 13,
+      "secrets_found": 0,
+      "sqli_found": 1,
+      "databases_dumped": 0,
+      "vuln_types": {
+        "xss": 4,
+        "lfi": 2,
+        "ssrf": 6
+      },
+      "payment_detected": false,
+      "pages_crawled": 50,
+      "param_urls": 74
+    }
+  }
+]

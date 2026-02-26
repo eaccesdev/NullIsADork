@@ -1,0 +1,121 @@
+{
+  "target": "http://demo.testfire.net/",
+  "name": "Custom: demo.testfire.net",
+  "timestamp": "20260220_223859",
+  "phases": {
+    "phase1_start": "2026-02-20T22:38:59.767290",
+    "phase1_end": "2026-02-20T22:39:00.889950",
+    "phase2_start": "2026-02-20T22:39:00.889960",
+    "phase2_end": "2026-02-20T22:39:43.602041",
+    "phase3_start": "2026-02-20T22:39:43.602051",
+    "phase3_end": "2026-02-20T22:39:44.751711",
+    "phase4_start": "2026-02-20T22:39:44.751726",
+    "phase4_end": "2026-02-20T22:40:13.290449",
+    "phase5_start": "2026-02-20T22:40:13.290460",
+    "phase5_end": "2026-02-20T22:42:13.296398",
+    "phase6_start": "2026-02-20T22:42:13.296410",
+    "phase6_end": "2026-02-20T22:42:13.298445",
+    "phase7_start": "2026-02-20T22:42:13.298453",
+    "phase7_end": "2026-02-20T22:42:37.986510"
+  },
+  "findings": {
+    "waf": {
+      "name": null,
+      "cdn": null,
+      "bot_protection": null,
+      "risk": "low",
+      "cms": null
+    },
+    "cookies": {
+      "JSESSIONID": "AFAEAEE84C264A790B131735DC2A3E11"
+    },
+    "secrets": [],
+    "sqli": [
+      {
+        "url": "http://demo.testfire.net/index.jsp?content=inside_jobs.htm&job=MortgageLendingAccountExecutive:Sales",
+        "param": "JSON:job",
+        "technique": "JSON flat time-based blind",
+        "injection_type": "time",
+        "dbms": "mssql"
+      }
+    ],
+    "dumps": [],
+    "vulns": {
+      "xss": 8,
+      "lfi": 3
+    },
+    "payment": {
+      "ecommerce": {
+        "platform": "",
+        "confidence": 0,
+        "version": "",
+        "gateway_plugins": [],
+        "total_findings": 0
+      },
+      "checkout": {},
+      "payment_gateways": []
+    },
+    "ports": [],
+    "js_analysis": {
+      "secrets": [],
+      "api_endpoints": [],
+      "framework": ""
+    },
+    "endpoints": {
+      "ajax_endpoints": [],
+      "rest_api": [],
+      "form_actions": [
+        "http://demo.testfire.net/search.jsp"
+      ],
+      "login_pages": [
+        "http://demo.testfire.net/login.jsp"
+      ],
+      "search_endpoints": [],
+      "param_urls": [
+        "http://demo.testfire.net/index.jsp?content=inside_contact.htm",
+        "http://demo.testfire.net/index.jsp?content=personal.htm",
+        "http://demo.testfire.net/index.jsp?content=business.htm",
+        "http://demo.testfire.net/index.jsp?content=inside.htm",
+        "http://demo.testfire.net/index.jsp?content=personal_deposit.htm",
+        "http://demo.testfire.net/index.jsp?content=personal_checking.htm",
+        "http://demo.testfire.net/index.jsp?content=personal_loans.htm",
+        "http://demo.testfire.net/index.jsp?content=personal_cards.htm",
+        "http://demo.testfire.net/index.jsp?content=personal_investments.htm",
+        "http://demo.testfire.net/index.jsp?content=personal_other.htm",
+        "http://demo.testfire.net/index.jsp?content=business_deposit.htm",
+        "http://demo.testfire.net/index.jsp?content=business_lending.htm",
+        "http://demo.testfire.net/index.jsp?content=business_cards.htm",
+        "http://demo.testfire.net/index.jsp?content=business_insurance.htm",
+        "http://demo.testfire.net/index.jsp?content=business_retirement.htm",
+        "http://demo.testfire.net/index.jsp?content=business_other.htm",
+        "http://demo.testfire.net/index.jsp?content=inside_about.htm",
+        "http://demo.testfire.net/index.jsp?content=inside_investor.htm",
+        "http://demo.testfire.net/index.jsp?content=inside_press.htm",
+        "http://demo.testfire.net/index.jsp?content=inside_careers.htm",
+        "http://demo.testfire.net/index.jsp?content=personal_savings.htm",
+        "http://demo.testfire.net/index.jsp?content=privacy.htm",
+        "http://demo.testfire.net/default.jsp?content=security.htm",
+        "http://demo.testfire.net/index.jsp?content=security.htm"
+      ],
+      "file_upload": [],
+      "admin_pages": [],
+      "api_calls": [],
+      "interesting_js": [],
+      "swagger_spec_urls": []
+    }
+  },
+  "summary": {
+    "status": "completed",
+    "total_findings": 12,
+    "secrets_found": 0,
+    "sqli_found": 1,
+    "databases_dumped": 0,
+    "vuln_types": {
+      "xss": 8,
+      "lfi": 3
+    },
+    "payment_detected": false,
+    "pages_crawled": 50,
+    "param_urls": 74
+  }
+}

@@ -1053,6 +1053,42 @@ SEARXNG_INSTANCES = [
     "https://searx.lynnesbian.space",
     "https://searx.mastodontech.de",
     "https://search.disroot.org",
+    # ── Wave 4: Additional instances for groups 7-13 (28 more) ──
+    # Group 7 — Germany/EU
+    "https://searxng.ch",
+    "https://searx.info",
+    "https://searx.envs.net",
+    "https://search.neet.works",
+    # Group 8 — Privacy-focused
+    "https://northboot.xyz",
+    "https://searx.gnu.style",
+    "https://spot.ecloud.global",
+    "https://search.us.to",
+    # Group 9 — Community instances
+    "https://searx.work",
+    "https://dynabyte.ca",
+    "https://searx.bar",
+    "https://searx.thegpm.org",
+    # Group 10 — European
+    "https://searx.sethforprivacy.com",
+    "https://searx.fmac.xyz",
+    "https://searx.stuehieansen.de",
+    "https://searx.hu",
+    # Group 11 — Global
+    "https://searx.prvcy.eu",
+    "https://searxng.online",
+    "https://search.privacyguides.net",
+    "https://searx.divided-by-zero.eu",
+    # Group 12 — Alternative
+    "https://searx.webhuntinfo.com",
+    "https://search.bus-hit.me",
+    "https://searx.colbster937.dev",
+    "https://searx.oakleycord.dev",
+    # Group 13 — Federated
+    "https://searx.techsaviours.org",
+    "https://searx.catfluori.de",
+    "https://searx.petitbe.st",
+    "https://searx.lunar.icu",
 ]
 
 # Split instances into groups for parallel querying
@@ -1066,6 +1102,13 @@ SEARXNG_GROUPS = [
     SEARXNG_INSTANCES[16:20],  # Group 4
     SEARXNG_INSTANCES[20:24],  # Group 5
     SEARXNG_INSTANCES[24:28],  # Group 6
+    SEARXNG_INSTANCES[28:32],  # Group 7
+    SEARXNG_INSTANCES[32:36],  # Group 8
+    SEARXNG_INSTANCES[36:40],  # Group 9
+    SEARXNG_INSTANCES[40:44],  # Group 10
+    SEARXNG_INSTANCES[44:48],  # Group 11
+    SEARXNG_INSTANCES[48:52],  # Group 12
+    SEARXNG_INSTANCES[52:56],  # Group 13
 ]
 
 
@@ -1178,6 +1221,13 @@ SearXNG4Search = _make_searxng_variant(3, "4")
 SearXNG5Search = _make_searxng_variant(4, "5")
 SearXNG6Search = _make_searxng_variant(5, "6")
 SearXNG7Search = _make_searxng_variant(6, "7")
+SearXNG8Search = _make_searxng_variant(7, "8")
+SearXNG9Search = _make_searxng_variant(8, "9")
+SearXNG10Search = _make_searxng_variant(9, "10")
+SearXNG11Search = _make_searxng_variant(10, "11")
+SearXNG12Search = _make_searxng_variant(11, "12")
+SearXNG13Search = _make_searxng_variant(12, "13")
+SearXNG14Search = _make_searxng_variant(13, "14")
 
 
 # ────────────────────────── YOU.COM ENGINE ──────────────────────────
@@ -5716,6 +5766,1627 @@ class MojeekDESearch(SearchEngine):
             return []
 
 
+# ══════════════════════════════════════════════════════════════════════
+# WAVE 4: INTERNATIONAL ENGINE EXPANSION (v9.6)
+# ══════════════════════════════════════════════════════════════════════
+
+# ── Meta-search aggregators (InfoSpace / System1 family) ──
+# Different endpoints → different rate-limit pools, all return web results
+
+class MetacrawlerSearch(SearchEngine):
+    """Metacrawler — classic meta-search (System1/InfoSpace)."""
+    name = "metacrawler"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://www.metacrawler.com/serp?q={quote(query)}&page={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"web-bing__result|result")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "metacrawler.com" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    if not results:
+                        for a in soup.find_all("a", href=True):
+                            href = a["href"]
+                            if (href.startswith("http") and "metacrawler" not in href
+                                    and not href.endswith((".css", ".js", ".png"))):
+                                text = a.get_text(strip=True)
+                                if text and len(text) > 10:
+                                    results.append(href)
+                                    if len(results) >= num_results:
+                                        break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[Metacrawler] Search error: {e}")
+            return []
+
+
+class WebCrawlerSearch(SearchEngine):
+    """WebCrawler — long-running meta-search aggregator."""
+    name = "webcrawler"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://www.webcrawler.com/serp?q={quote(query)}&page={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"web-bing__result|result")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "webcrawler.com" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    if not results:
+                        for a in soup.find_all("a", href=True):
+                            href = a["href"]
+                            if (href.startswith("http") and "webcrawler" not in href
+                                    and not href.endswith((".css", ".js", ".png"))):
+                                text = a.get_text(strip=True)
+                                if text and len(text) > 10:
+                                    results.append(href)
+                                    if len(results) >= num_results:
+                                        break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[WebCrawler] Search error: {e}")
+            return []
+
+
+class InfoComSearch(SearchEngine):
+    """Info.com — meta-search aggregator (System1)."""
+    name = "info_com"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://www.info.com/serp?q={quote(query)}&page={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"web-bing__result|result")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "info.com" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    if not results:
+                        for a in soup.find_all("a", href=True):
+                            href = a["href"]
+                            if (href.startswith("http") and "info.com" not in href
+                                    and not href.endswith((".css", ".js", ".png"))):
+                                text = a.get_text(strip=True)
+                                if text and len(text) > 10:
+                                    results.append(href)
+                                    if len(results) >= num_results:
+                                        break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[Info.com] Search error: {e}")
+            return []
+
+
+class SearchComSearch(SearchEngine):
+    """Search.com — CBS Interactive meta-search."""
+    name = "search_com"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://www.search.com/web?q={quote(query)}&page={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"result|algo")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "search.com" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[Search.com] Search error: {e}")
+            return []
+
+
+class WowComSearch(SearchEngine):
+    """Wow.com — AOL alternative brand meta-search."""
+    name = "wow_com"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        offset = page * 10
+        url = f"https://www.wow.com/search?q={quote(query)}&b={offset + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"algo|result")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "wow.com" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[Wow.com] Search error: {e}")
+            return []
+
+
+# ── Brave regional factory (v9.6) ──
+# Brave search supports country parameter — each regional variant is a separate rate-limit bucket
+
+class BraveRegionalSearch(BraveSearch):
+    """Base for Brave regional variants."""
+    cc: str = "us"
+    lang: str = "en"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        offset = page * 10
+        url = f"https://search.brave.com/search?q={quote(query)}&source=web&offset={offset}&country={self.cc}&search_lang={self.lang}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = f"{self.lang},en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_="snippet"):
+                        a = div.find("a", class_="result-header")
+                        if a:
+                            href = a.get("href", "")
+                            if href and href.startswith("http"):
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    if not results:
+                        for a in soup.find_all("a", {"class": re.compile(r"heading")}):
+                            href = a.get("href", "")
+                            if href and href.startswith("http"):
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[{self.name}] Search error: {e}")
+            return []
+
+
+_BRAVE_REGIONS = {
+    "de": ("Germany", "de"), "fr": ("France", "fr"), "jp": ("Japan", "ja"),
+    "es": ("Spain", "es"), "it": ("Italy", "it"), "br": ("Brazil", "pt"),
+    "kr": ("South Korea", "ko"), "in": ("India", "hi"), "ru": ("Russia", "ru"),
+    "nl": ("Netherlands", "nl"), "pl": ("Poland", "pl"), "se": ("Sweden", "sv"),
+    "au": ("Australia", "en"), "ca": ("Canada", "en"), "gb": ("United Kingdom", "en"),
+    "mx": ("Mexico", "es"), "ar": ("Argentina", "es"), "id": ("Indonesia", "id"),
+    "th": ("Thailand", "th"), "vn": ("Vietnam", "vi"), "tr": ("Turkey", "tr"),
+    "tw": ("Taiwan", "zh"), "za": ("South Africa", "en"), "ng": ("Nigeria", "en"),
+}
+
+_BRAVE_REGIONAL_CLASSES = {}
+for _cc, (_country, _lang) in _BRAVE_REGIONS.items():
+    _cls_name = f"Brave{_cc.upper()}Search"
+    _engine_name = f"brave_{_cc}"
+    _cls = type(_cls_name, (BraveRegionalSearch,), {"name": _engine_name, "cc": _cc, "lang": _lang})
+    _cls.__doc__ = f"Brave — {_country} ({_cc.upper()})"
+    _BRAVE_REGIONAL_CLASSES[_engine_name] = _cls
+    globals()[_cls_name] = _cls
+
+
+# ── Ecosia regional factory (v9.6) ──
+# Ecosia supports language/market parameter
+
+class EcosiaRegionalSearch(EcosiaSearch):
+    """Base for Ecosia regional variants."""
+    cc: str = "us"
+    lang: str = "en"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://www.ecosia.org/search?method=index&q={quote(query)}&p={page}&c={self.cc}&addon=opensearch&language={self.lang}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = f"{self.lang},en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for a in soup.find_all("a", class_="result__link"):
+                        href = a.get("href", "")
+                        if href and href.startswith("http"):
+                            results.append(href)
+                            if len(results) >= num_results:
+                                break
+                    if not results:
+                        for div in soup.find_all("div", {"class": re.compile(r"result")}):
+                            a = div.find("a")
+                            if a:
+                                href = a.get("href", "")
+                                if href and href.startswith("http"):
+                                    results.append(href)
+                                    if len(results) >= num_results:
+                                        break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[{self.name}] Search error: {e}")
+            return []
+
+
+_ECOSIA_REGIONS = {
+    "de": ("Germany", "de"), "fr": ("France", "fr"), "es": ("Spain", "es"),
+    "it": ("Italy", "it"), "nl": ("Netherlands", "nl"), "pt": ("Portugal", "pt"),
+    "br": ("Brazil", "pt"), "at": ("Austria", "de"), "ch": ("Switzerland", "de"),
+    "se": ("Sweden", "sv"), "no": ("Norway", "no"), "dk": ("Denmark", "da"),
+    "fi": ("Finland", "fi"), "pl": ("Poland", "pl"), "cz": ("Czech Republic", "cs"),
+    "jp": ("Japan", "ja"), "kr": ("South Korea", "ko"), "in": ("India", "en"),
+    "au": ("Australia", "en"), "gb": ("United Kingdom", "en"),
+    "ca": ("Canada", "en"), "mx": ("Mexico", "es"),
+}
+
+_ECOSIA_REGIONAL_CLASSES = {}
+for _cc, (_country, _lang) in _ECOSIA_REGIONS.items():
+    _cls_name = f"Ecosia{_cc.upper()}Search"
+    _engine_name = f"ecosia_{_cc}"
+    _cls = type(_cls_name, (EcosiaRegionalSearch,), {"name": _engine_name, "cc": _cc, "lang": _lang})
+    _cls.__doc__ = f"Ecosia — {_country} ({_cc.upper()})"
+    _ECOSIA_REGIONAL_CLASSES[_engine_name] = _cls
+    globals()[_cls_name] = _cls
+
+
+# ── More Yandex regional factories (v9.6) ──
+
+class YandexUZSearch(SearchEngine):
+    """Yandex Uzbekistan — yandex.uz."""
+    name = "yandex_uz"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://yandex.uz/search/?text={quote(query)}&p={page}&lr=10335"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "uz,ru;q=0.8,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_="organic"):
+                        a = div.find("a")
+                        if a:
+                            href = a.get("href", "")
+                            if href.startswith("http") and "yandex" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    if not results:
+                        for a in soup.find_all("a", href=True):
+                            href = a["href"]
+                            if (href.startswith("http") and "yandex" not in href
+                                    and not href.endswith((".css", ".js"))):
+                                text = a.get_text(strip=True)
+                                if text and len(text) > 10:
+                                    results.append(href)
+                                    if len(results) >= num_results:
+                                        break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[YandexUZ] Search error: {e}")
+            return []
+
+
+class YandexGESearch(SearchEngine):
+    """Yandex Georgia — yandex.com.ge."""
+    name = "yandex_ge"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://yandex.com.ge/search/?text={quote(query)}&p={page}&lr=10277"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "ka,ru;q=0.8,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_="organic"):
+                        a = div.find("a")
+                        if a:
+                            href = a.get("href", "")
+                            if href.startswith("http") and "yandex" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    if not results:
+                        for a in soup.find_all("a", href=True):
+                            href = a["href"]
+                            if (href.startswith("http") and "yandex" not in href
+                                    and not href.endswith((".css", ".js"))):
+                                text = a.get_text(strip=True)
+                                if text and len(text) > 10:
+                                    results.append(href)
+                                    if len(results) >= num_results:
+                                        break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[YandexGE] Search error: {e}")
+            return []
+
+
+class YandexAMSearch(SearchEngine):
+    """Yandex Armenia — yandex.am."""
+    name = "yandex_am"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://yandex.com/search/?text={quote(query)}&p={page}&lr=10262"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "hy,ru;q=0.8,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_="organic"):
+                        a = div.find("a")
+                        if a:
+                            href = a.get("href", "")
+                            if href.startswith("http") and "yandex" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[YandexAM] Search error: {e}")
+            return []
+
+
+class YandexAZSearch(SearchEngine):
+    """Yandex Azerbaijan — yandex.com.az."""
+    name = "yandex_az"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://yandex.com/search/?text={quote(query)}&p={page}&lr=10253"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "az,ru;q=0.8,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_="organic"):
+                        a = div.find("a")
+                        if a:
+                            href = a.get("href", "")
+                            if href.startswith("http") and "yandex" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[YandexAZ] Search error: {e}")
+            return []
+
+
+class YandexEESearch(SearchEngine):
+    """Yandex Estonia — yandex.ee."""
+    name = "yandex_ee"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://yandex.com/search/?text={quote(query)}&p={page}&lr=10270"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "et,en;q=0.8,ru;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_="organic"):
+                        a = div.find("a")
+                        if a:
+                            href = a.get("href", "")
+                            if href.startswith("http") and "yandex" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[YandexEE] Search error: {e}")
+            return []
+
+
+class YandexLVSearch(SearchEngine):
+    """Yandex Latvia — yandex.lv."""
+    name = "yandex_lv"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://yandex.com/search/?text={quote(query)}&p={page}&lr=10313"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "lv,en;q=0.8,ru;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_="organic"):
+                        a = div.find("a")
+                        if a:
+                            href = a.get("href", "")
+                            if href.startswith("http") and "yandex" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[YandexLV] Search error: {e}")
+            return []
+
+
+class YandexLTSearch(SearchEngine):
+    """Yandex Lithuania — yandex.lt."""
+    name = "yandex_lt"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://yandex.com/search/?text={quote(query)}&p={page}&lr=10316"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "lt,en;q=0.8,ru;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_="organic"):
+                        a = div.find("a")
+                        if a:
+                            href = a.get("href", "")
+                            if href.startswith("http") and "yandex" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[YandexLT] Search error: {e}")
+            return []
+
+
+# ── AOL regional variants (v9.6) ──
+
+class AOLUKSearch(SearchEngine):
+    """AOL UK — search.aol.co.uk."""
+    name = "aol_uk"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        offset = page * 10
+        url = f"https://search.aol.co.uk/aol/search?q={quote(query)}&b={offset + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "en-GB,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_="algo-sr"):
+                        a = div.find("a")
+                        if a:
+                            href = a.get("href", "")
+                            if href and href.startswith("http"):
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[AOL_UK] Search error: {e}")
+            return []
+
+
+class AOLDESearch(SearchEngine):
+    """AOL Germany — search.aol.de."""
+    name = "aol_de"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        offset = page * 10
+        url = f"https://search.aol.de/aol/search?q={quote(query)}&b={offset + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "de,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_="algo-sr"):
+                        a = div.find("a")
+                        if a:
+                            href = a.get("href", "")
+                            if href and href.startswith("http"):
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[AOL_DE] Search error: {e}")
+            return []
+
+
+# ── Ask regional variants (v9.6) ──
+
+class AskUKSearch(SearchEngine):
+    """Ask UK — uk.ask.com."""
+    name = "ask_uk"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://uk.ask.com/web?q={quote(query)}&page={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "en-GB,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"PartialSearchResults-item|result")):
+                        a = div.find("a", class_=re.compile(r"PartialSearchResults-item-title-link|result-link"))
+                        if a:
+                            href = a.get("href", "")
+                            if href and href.startswith("http") and "ask.com" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[AskUK] Search error: {e}")
+            return []
+
+
+class AskDESearch(SearchEngine):
+    """Ask Germany — de.ask.com."""
+    name = "ask_de"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://de.ask.com/web?q={quote(query)}&page={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "de,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"PartialSearchResults-item|result")):
+                        a = div.find("a", class_=re.compile(r"PartialSearchResults-item-title-link|result-link"))
+                        if a:
+                            href = a.get("href", "")
+                            if href and href.startswith("http") and "ask.com" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[AskDE] Search error: {e}")
+            return []
+
+
+class AskESSearch(SearchEngine):
+    """Ask Spain — es.ask.com."""
+    name = "ask_es"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://es.ask.com/web?q={quote(query)}&page={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "es,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"PartialSearchResults-item|result")):
+                        a = div.find("a", class_=re.compile(r"PartialSearchResults-item-title-link|result-link"))
+                        if a:
+                            href = a.get("href", "")
+                            if href and href.startswith("http") and "ask.com" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[AskES] Search error: {e}")
+            return []
+
+
+class AskITSearch(SearchEngine):
+    """Ask Italy — it.ask.com."""
+    name = "ask_it"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://it.ask.com/web?q={quote(query)}&page={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "it,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"PartialSearchResults-item|result")):
+                        a = div.find("a", class_=re.compile(r"PartialSearchResults-item-title-link|result-link"))
+                        if a:
+                            href = a.get("href", "")
+                            if href and href.startswith("http") and "ask.com" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[AskIT] Search error: {e}")
+            return []
+
+
+class AskFRSearch(SearchEngine):
+    """Ask France — fr.ask.com."""
+    name = "ask_fr"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://fr.ask.com/web?q={quote(query)}&page={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "fr,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"PartialSearchResults-item|result")):
+                        a = div.find("a", class_=re.compile(r"PartialSearchResults-item-title-link|result-link"))
+                        if a:
+                            href = a.get("href", "")
+                            if href and href.startswith("http") and "ask.com" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[AskFR] Search error: {e}")
+            return []
+
+
+class AskJPSearch(SearchEngine):
+    """Ask Japan — jp.ask.com."""
+    name = "ask_jp"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://jp.ask.com/web?q={quote(query)}&page={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "ja,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"PartialSearchResults-item|result")):
+                        a = div.find("a", class_=re.compile(r"PartialSearchResults-item-title-link|result-link"))
+                        if a:
+                            href = a.get("href", "")
+                            if href and href.startswith("http") and "ask.com" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[AskJP] Search error: {e}")
+            return []
+
+
+# ── New country-specific engines (v9.6) ──
+
+class EniroSearch(SearchEngine):
+    """Eniro — Nordic search/directory (Sweden, Norway, Denmark, Finland)."""
+    name = "eniro"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://www.eniro.se/search?q={quote(query)}&page={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "sv,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for a in soup.find_all("a", href=True):
+                        href = a["href"]
+                        if (href.startswith("http") and "eniro" not in href
+                                and not href.endswith((".css", ".js", ".png"))):
+                            text = a.get_text(strip=True)
+                            if text and len(text) > 5:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[Eniro] Search error: {e}")
+            return []
+
+
+class NajdiSISearch(SearchEngine):
+    """Najdi.si variant 2 — Slovenian web search."""
+    name = "najdi_web"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://www.najdi.si/search.jsp?q={quote(query)}&pg={page}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "sl,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"result|item")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "najdi.si" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[NajdiWeb] Search error: {e}")
+            return []
+
+
+class SearchEncryptSearch(SearchEngine):
+    """SearchEncrypt — privacy-focused meta-search engine."""
+    name = "searchencrypt"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://www.searchencrypt.com/search?q={quote(query)}&page={page}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"search-result|result")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "searchencrypt" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[SearchEncrypt] Search error: {e}")
+            return []
+
+
+class MillionShortSearch(SearchEngine):
+    """MillionShort — removes top sites, finds deep web content."""
+    name = "millionshort"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://millionshort.com/search?keywords={quote(query)}&remove=0&p={page}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"result|serp")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "millionshort" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    if not results:
+                        for a in soup.find_all("a", href=True):
+                            href = a["href"]
+                            if (href.startswith("http") and "millionshort" not in href
+                                    and not href.endswith((".css", ".js", ".png"))):
+                                text = a.get_text(strip=True)
+                                if text and len(text) > 10:
+                                    results.append(href)
+                                    if len(results) >= num_results:
+                                        break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[MillionShort] Search error: {e}")
+            return []
+
+
+class EtoolsSearch(SearchEngine):
+    """eTools.ch — Swiss multi-engine meta-search aggregator."""
+    name = "etools"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://www.etools.ch/searchSubmit.do?query={quote(query)}&pageResults={num_results}&page={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "en,de;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"result|record")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "etools.ch" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    if not results:
+                        for a in soup.find_all("a", href=True):
+                            href = a["href"]
+                            if (href.startswith("http") and "etools.ch" not in href
+                                    and not href.endswith((".css", ".js"))):
+                                text = a.get_text(strip=True)
+                                if text and len(text) > 10:
+                                    results.append(href)
+                                    if len(results) >= num_results:
+                                        break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[eTools] Search error: {e}")
+            return []
+
+
+class PrivadoSearch(SearchEngine):
+    """Privado — privacy search engine (Netherlands-based)."""
+    name = "privado"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://www.privado.com/search?q={quote(query)}&page={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"result|item")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "privado.com" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[Privado] Search error: {e}")
+            return []
+
+
+class YouCareSearch(SearchEngine):
+    """YouCare — French ethical search engine (donates to charities)."""
+    name = "youcare"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://youcare.world/all?q={quote(query)}&p={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "fr,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"result|algo")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "youcare" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[YouCare] Search error: {e}")
+            return []
+
+
+class LiloSearch(SearchEngine):
+    """Lilo — French solidarity search engine."""
+    name = "lilo"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://search.lilo.org/?q={quote(query)}&page={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "fr,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"result|web-result")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "lilo.org" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[Lilo] Search error: {e}")
+            return []
+
+
+class GiveWaterSearch(SearchEngine):
+    """GiveWater — German charity search engine."""
+    name = "givewater"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://search.givewater.com/serp?q={quote(query)}&page={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "de,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"result|item")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "givewater" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[GiveWater] Search error: {e}")
+            return []
+
+
+class RightDaoV2Search(SearchEngine):
+    """RightDao v2 — independent search engine (own index)."""
+    name = "rightdao_v2"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://rightdao.com/search?q={quote(query)}&p={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"result|item")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "rightdao" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[RightDao] Search error: {e}")
+            return []
+
+
+# ── ZapMeta / iZito regional variants (v9.6) ──
+# Same engine, different European country TLDs — separate rate limit pools
+
+class ZapMetaDESearch(SearchEngine):
+    """ZapMeta Germany."""
+    name = "zapmeta_de"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://www.zapmeta.de/ws?q={quote(query)}&p={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "de,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"result|item")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "zapmeta" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[ZapMetaDE] Search error: {e}")
+            return []
+
+
+class ZapMetaFRSearch(SearchEngine):
+    """ZapMeta France."""
+    name = "zapmeta_fr"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://www.zapmeta.fr/ws?q={quote(query)}&p={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "fr,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"result|item")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "zapmeta" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[ZapMetaFR] Search error: {e}")
+            return []
+
+
+class ZapMetaESSearch(SearchEngine):
+    """ZapMeta Spain."""
+    name = "zapmeta_es"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://www.zapmeta.es/ws?q={quote(query)}&p={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "es,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"result|item")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "zapmeta" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[ZapMetaES] Search error: {e}")
+            return []
+
+
+class ZapMetaITSearch(SearchEngine):
+    """ZapMeta Italy."""
+    name = "zapmeta_it"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://www.zapmeta.it/ws?q={quote(query)}&p={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "it,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"result|item")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "zapmeta" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[ZapMetaIT] Search error: {e}")
+            return []
+
+
+class IzItoDESearch(SearchEngine):
+    """iZito Germany."""
+    name = "izito_de"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://www.izito.de/ws?q={quote(query)}&p={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "de,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"result|item")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "izito" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[iZitoDE] Search error: {e}")
+            return []
+
+
+class IzItoFRSearch(SearchEngine):
+    """iZito France."""
+    name = "izito_fr"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://www.izito.fr/ws?q={quote(query)}&p={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "fr,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"result|item")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "izito" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[iZitoFR] Search error: {e}")
+            return []
+
+
+class IzItoESSearch(SearchEngine):
+    """iZito Spain."""
+    name = "izito_es"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://www.izito.es/ws?q={quote(query)}&p={page + 1}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                headers = self.headers.copy()
+                headers["Accept-Language"] = "es,en;q=0.5"
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for div in soup.find_all("div", class_=re.compile(r"result|item")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "izito" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[iZitoES] Search error: {e}")
+            return []
+
+
 # ────────────────────────── ENGINE REGISTRY ──────────────────────────
 
 ENGINE_REGISTRY = {
@@ -5822,6 +7493,61 @@ ENGINE_REGISTRY = {
     "searxng_5": SearXNG5Search,
     "searxng_6": SearXNG6Search,
     "searxng_7": SearXNG7Search,
+    # ── v9.6: SearXNG extended groups (7 more groups × 4 instances each) ──
+    "searxng_8": SearXNG8Search,
+    "searxng_9": SearXNG9Search,
+    "searxng_10": SearXNG10Search,
+    "searxng_11": SearXNG11Search,
+    "searxng_12": SearXNG12Search,
+    "searxng_13": SearXNG13Search,
+    "searxng_14": SearXNG14Search,
+    # ── v9.6: Meta-search aggregators (different endpoints, different rate limits) ──
+    "metacrawler": MetacrawlerSearch,       # US — System1/InfoSpace meta-search
+    "webcrawler": WebCrawlerSearch,         # US — System1/InfoSpace meta-search
+    "info_com": InfoComSearch,              # US — System1 meta-search aggregator
+    "search_com": SearchComSearch,          # US — CBS Interactive meta-search
+    "wow_com": WowComSearch,               # US — AOL brand meta-search
+    "etools": EtoolsSearch,                # Switzerland — multi-engine meta-search
+    "searchencrypt": SearchEncryptSearch,   # US — privacy meta-search
+    "millionshort": MillionShortSearch,     # Canada — deep web finder
+    # ── v9.6: Brave regional variants (24 countries) ──
+    **_BRAVE_REGIONAL_CLASSES,
+    # ── v9.6: Ecosia regional variants (22 countries) ──
+    **_ECOSIA_REGIONAL_CLASSES,
+    # ── v9.6: Yandex additional regional (6 countries) ──
+    "yandex_uz": YandexUZSearch,            # Uzbekistan
+    "yandex_ge": YandexGESearch,            # Georgia
+    "yandex_am": YandexAMSearch,            # Armenia
+    "yandex_az": YandexAZSearch,            # Azerbaijan
+    "yandex_ee": YandexEESearch,            # Estonia
+    "yandex_lv": YandexLVSearch,            # Latvia
+    "yandex_lt": YandexLTSearch,            # Lithuania
+    # ── v9.6: AOL regional (2 countries) ──
+    "aol_uk": AOLUKSearch,                  # United Kingdom
+    "aol_de": AOLDESearch,                  # Germany
+    # ── v9.6: Ask regional (6 countries) ──
+    "ask_uk": AskUKSearch,                  # United Kingdom
+    "ask_de": AskDESearch,                  # Germany
+    "ask_es": AskESSearch,                  # Spain
+    "ask_it": AskITSearch,                  # Italy
+    "ask_fr": AskFRSearch,                  # France
+    "ask_jp": AskJPSearch,                  # Japan
+    # ── v9.6: ZapMeta/iZito regional (7 more EU countries) ──
+    "zapmeta_de": ZapMetaDESearch,          # Germany
+    "zapmeta_fr": ZapMetaFRSearch,          # France
+    "zapmeta_es": ZapMetaESSearch,          # Spain
+    "zapmeta_it": ZapMetaITSearch,          # Italy
+    "izito_de": IzItoDESearch,              # Germany
+    "izito_fr": IzItoFRSearch,              # France
+    "izito_es": IzItoESSearch,              # Spain
+    # ── v9.6: New international engines ──
+    "eniro": EniroSearch,                   # Sweden — Nordic directory/search
+    "najdi_web": NajdiSISearch,             # Slovenia — web variant
+    "privado": PrivadoSearch,               # Netherlands — privacy search
+    "youcare": YouCareSearch,               # France — ethical search
+    "lilo": LiloSearch,                     # France — solidarity search
+    "givewater": GiveWaterSearch,           # Germany — charity search
+    "rightdao_v2": RightDaoV2Search,        # US — independent index (retry)
     # ── v9.5: Dead/broken engines kept as classes but removed from registry ──
     # rightdao (503), stract (JS), freespoke (403), ahrefs_ws (auth),
     # gab (DNS), searx_be (DNS instance), goo123 (disconnect), yahoo_tw2 (500),
@@ -5966,6 +7692,36 @@ class MultiSearch:
         "yacy", "muvico", "zapmeta", "izito", "naver_cafe",
         "searxng_2", "searxng_3", "searxng_4", "searxng_5",
         "searxng_6", "searxng_7",
+        # v9.6: New SearXNG groups
+        "searxng_8", "searxng_9", "searxng_10", "searxng_11",
+        "searxng_12", "searxng_13", "searxng_14",
+        # v9.6: Meta-search aggregators (no operator support)
+        "metacrawler", "webcrawler", "info_com", "search_com", "wow_com",
+        "etools", "searchencrypt", "millionshort",
+        # v9.6: Brave regional
+        "brave_de", "brave_fr", "brave_jp", "brave_es", "brave_it",
+        "brave_br", "brave_kr", "brave_in", "brave_ru", "brave_nl",
+        "brave_pl", "brave_se", "brave_au", "brave_ca", "brave_gb",
+        "brave_mx", "brave_ar", "brave_id", "brave_th", "brave_vn",
+        "brave_tr", "brave_tw", "brave_za", "brave_ng",
+        # v9.6: Ecosia regional
+        "ecosia_de", "ecosia_fr", "ecosia_es", "ecosia_it", "ecosia_nl",
+        "ecosia_pt", "ecosia_br", "ecosia_at", "ecosia_ch", "ecosia_se",
+        "ecosia_no", "ecosia_dk", "ecosia_fi", "ecosia_pl", "ecosia_cz",
+        "ecosia_jp", "ecosia_kr", "ecosia_in", "ecosia_au", "ecosia_gb",
+        "ecosia_ca", "ecosia_mx",
+        # v9.6: Yandex additional regional
+        "yandex_uz", "yandex_ge", "yandex_am", "yandex_az",
+        "yandex_ee", "yandex_lv", "yandex_lt",
+        # v9.6: AOL/Ask regional
+        "aol_uk", "aol_de",
+        "ask_uk", "ask_de", "ask_es", "ask_it", "ask_fr", "ask_jp",
+        # v9.6: ZapMeta/iZito regional
+        "zapmeta_de", "zapmeta_fr", "zapmeta_es", "zapmeta_it",
+        "izito_de", "izito_fr", "izito_es",
+        # v9.6: New international engines
+        "eniro", "najdi_web", "privado", "youcare", "lilo",
+        "givewater", "rightdao_v2",
     })
 
     @staticmethod

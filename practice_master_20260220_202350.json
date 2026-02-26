@@ -1,0 +1,116 @@
+[
+  {
+    "target": "http://demo.testfire.net/",
+    "name": "Custom: demo.testfire.net",
+    "timestamp": "20260220_202120",
+    "phases": {
+      "phase1_start": "2026-02-20T20:21:20.403459",
+      "phase1_end": "2026-02-20T20:21:21.213321",
+      "phase2_start": "2026-02-20T20:21:21.213340",
+      "phase2_end": "2026-02-20T20:21:34.806983",
+      "phase3_start": "2026-02-20T20:21:34.807004",
+      "phase3_end": "2026-02-20T20:21:45.019541",
+      "phase4_start": "2026-02-20T20:21:45.019565",
+      "phase4_end": "2026-02-20T20:22:19.126571",
+      "phase5_start": "2026-02-20T20:22:19.126598",
+      "phase5_end": "2026-02-20T20:23:49.132972",
+      "phase7_start": "2026-02-20T20:23:49.133006",
+      "phase7_end": "2026-02-20T20:23:50.692194"
+    },
+    "findings": {
+      "waf": {
+        "name": null,
+        "cdn": null,
+        "bot_protection": null,
+        "risk": "low",
+        "cms": null
+      },
+      "cookies": {
+        "JSESSIONID": "24A3B46C12AFC15846A94E29973E4D3A"
+      },
+      "secrets": [],
+      "sqli": [],
+      "dumps": [],
+      "vulns": {
+        "xss": 2,
+        "lfi": 2,
+        "ssrf": 6
+      },
+      "payment": {
+        "ecommerce": {
+          "platform": "",
+          "confidence": 0,
+          "gateways": [],
+          "version": ""
+        },
+        "checkout": {
+          "result": "CheckoutResult(url='http://demo.testfire.net/', is_checkout=False, gateways=[], api_keys=[], forms=[], iframes=[], checkout_urls=[], hidden_fields=[], js_variables=[], post_endpoints=[], injectable_params=[], confidence=0.1)"
+        },
+        "payment_gateways": []
+      },
+      "ports": [],
+      "js_analysis": {
+        "secrets": [],
+        "endpoints": [],
+        "frameworks": []
+      },
+      "endpoints": {
+        "ajax_endpoints": [],
+        "rest_api": [],
+        "form_actions": [
+          "http://demo.testfire.net/search.jsp"
+        ],
+        "login_pages": [
+          "http://demo.testfire.net/login.jsp"
+        ],
+        "search_endpoints": [],
+        "param_urls": [
+          "http://demo.testfire.net/index.jsp?content=inside_contact.htm",
+          "http://demo.testfire.net/index.jsp?content=personal.htm",
+          "http://demo.testfire.net/index.jsp?content=business.htm",
+          "http://demo.testfire.net/index.jsp?content=inside.htm",
+          "http://demo.testfire.net/index.jsp?content=personal_deposit.htm",
+          "http://demo.testfire.net/index.jsp?content=personal_checking.htm",
+          "http://demo.testfire.net/index.jsp?content=personal_loans.htm",
+          "http://demo.testfire.net/index.jsp?content=personal_cards.htm",
+          "http://demo.testfire.net/index.jsp?content=personal_investments.htm",
+          "http://demo.testfire.net/index.jsp?content=personal_other.htm",
+          "http://demo.testfire.net/index.jsp?content=business_deposit.htm",
+          "http://demo.testfire.net/index.jsp?content=business_lending.htm",
+          "http://demo.testfire.net/index.jsp?content=business_cards.htm",
+          "http://demo.testfire.net/index.jsp?content=business_insurance.htm",
+          "http://demo.testfire.net/index.jsp?content=business_retirement.htm",
+          "http://demo.testfire.net/index.jsp?content=business_other.htm",
+          "http://demo.testfire.net/index.jsp?content=inside_about.htm",
+          "http://demo.testfire.net/index.jsp?content=inside_investor.htm",
+          "http://demo.testfire.net/index.jsp?content=inside_press.htm",
+          "http://demo.testfire.net/index.jsp?content=inside_careers.htm",
+          "http://demo.testfire.net/index.jsp?content=personal_savings.htm",
+          "http://demo.testfire.net/index.jsp?content=privacy.htm",
+          "http://demo.testfire.net/default.jsp?content=security.htm",
+          "http://demo.testfire.net/index.jsp?content=security.htm"
+        ],
+        "file_upload": [],
+        "admin_pages": [],
+        "api_calls": [],
+        "interesting_js": [],
+        "swagger_spec_urls": []
+      }
+    },
+    "summary": {
+      "status": "completed",
+      "total_findings": 11,
+      "secrets_found": 0,
+      "sqli_found": 0,
+      "databases_dumped": 0,
+      "vuln_types": {
+        "xss": 2,
+        "lfi": 2,
+        "ssrf": 6
+      },
+      "payment_detected": true,
+      "pages_crawled": 50,
+      "param_urls": 75
+    }
+  }
+]

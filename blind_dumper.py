@@ -629,6 +629,8 @@ class BlindDumper:
         r"user|member|account|customer|client|admin|login|auth",
         r"order|invoice|purchase|checkout|sale|cart",
         r"config|setting|option|api_key|secret|credential|key",
+        r"subscri|recurr|vault|token|wallet|payout|refund",
+        r"iban|bank|wire|ach|routing|swift|settlement|ledger",
     ]
 
     TARGET_COLUMN_PATTERNS = [
@@ -646,6 +648,11 @@ class BlindDumper:
         r"client.?id|client.?secret|consumer.?key|webhook.?secret",
         # Billing
         r"address|city|state|zip|country|phone|ssn|social.?security|tax.?id|dob|birth",
+        # v9.7: Financial / tokenized
+        r"iban|swift|bic|routing.?num|sort.?code|bsb|ach|wire",
+        r"token|vault|nonce|card.?token|payment.?token|pm_|tok_",
+        r"subscri|recurr|plan.?id|interval|trial|renew",
+        r"payout|settlement|ledger|balance|refund|dispute",
     ]
 
     def __init__(self, scanner: SQLiScanner,

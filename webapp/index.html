@@ -52,38 +52,48 @@ body {
 }
 
 /* ═══════════════════ CHERRY BLOSSOM ANIMATION ═══════════════════ */
-.sakura-container {
+.cherry-container {
   position: fixed;
-  top: 0; left: 0; right: 0; bottom: 0;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
   pointer-events: none;
   z-index: 9999;
   overflow: hidden;
+  perspective: 600px;
 }
-
 .petal {
   position: absolute;
-  top: -40px;
-  opacity: 0;
-  animation: sakuraFall linear forwards, leafFlutter ease-in-out infinite;
-  will-change: transform, opacity;
+  pointer-events: none;
+  will-change: transform;
 }
-
-.petal svg { filter: drop-shadow(0 2px 4px rgba(248, 165, 194, 0.35)); }
-
-@keyframes sakuraFall {
-  0%   { opacity: 0; transform: translateX(0) translateY(0) rotate(0deg) scale(0.9); }
-  3%   { opacity: 0.85; }
-  25%  { transform: translateX(calc(var(--drift) * 0.3)) translateY(25vh) rotate(calc(var(--spin) * 0.25)) scale(0.85); }
-  50%  { opacity: 0.7; transform: translateX(calc(var(--drift) * 0.6)) translateY(50vh) rotate(calc(var(--spin) * 0.5)) scale(0.75); }
-  75%  { opacity: 0.45; transform: translateX(calc(var(--drift) * 0.85)) translateY(75vh) rotate(calc(var(--spin) * 0.75)) scale(0.65); }
-  100% { opacity: 0; transform: translateX(var(--drift)) translateY(110vh) rotate(var(--spin)) scale(0.5); }
+/* Petal shapes — small teardrop silhouettes with radial pink gradient */
+.petal-style1 {
+  width: 11px; height: 15px;
+  background: radial-gradient(ellipse at 48% 58%, #ffeaf4 0%, #f9a8d4 100%);
+  border-radius: 62% 62% 54% 50% / 72% 72% 42% 38%;
+  opacity: 0.82;
+  box-shadow: inset 0 1px 2px rgba(255,255,255,0.5);
 }
-
-@keyframes leafFlutter {
-  0%, 100% { margin-left: 0; }
-  25%  { margin-left: 10px; }
-  50%  { margin-left: -6px; }
-  75%  { margin-left: 7px; }
+.petal-style2 {
+  width: 9px; height: 13px;
+  background: radial-gradient(ellipse at 50% 60%, #fff0f8 0%, #f472b6 140%);
+  border-radius: 50% 62% 58% 44% / 66% 72% 44% 40%;
+  opacity: 0.74;
+  box-shadow: inset 0 1px 2px rgba(255,255,255,0.45);
+}
+.petal-style3 {
+  width: 12px; height: 16px;
+  background: radial-gradient(ellipse at 46% 56%, #ffd6e8 0%, #ec4899 130%);
+  border-radius: 58% 66% 52% 56% / 70% 66% 48% 40%;
+  opacity: 0.78;
+  box-shadow: inset 0 1px 2px rgba(255,255,255,0.5);
+}
+.petal-style4 {
+  width: 8px; height: 11px;
+  background: radial-gradient(ellipse at 50% 55%, #fdf4ff 0%, #c084fc 140%);
+  border-radius: 50% 62% 58% 44% / 62% 72% 52% 44%;
+  opacity: 0.68;
+  box-shadow: inset 0 1px 2px rgba(255,255,255,0.4);
 }
 
 /* ═══════════════════ HEADER ═══════════════════ */
@@ -1026,8 +1036,8 @@ body.dark-mode .data-filter-btn {
 </head>
 <body>
 
-<!-- Cherry Blossom Petals -->
-<div class="sakura-container" id="sakura"></div>
+<!-- Cherry Blossom Container -->
+<div class="cherry-container" id="cherryContainer"></div>
 
 <!-- Toast Notifications -->
 <div class="toast-container" id="toasts"></div>
@@ -1055,6 +1065,7 @@ body.dark-mode .data-filter-btn {
     <button class="tab-btn" data-tab="engines">⚙️ Engines</button>
     <button class="tab-btn" data-tab="creds">🔓 Creds <span class="tab-badge" id="badgeCreds">0</span></button>
     <button class="tab-btn" data-tab="payments">💰 Payments</button>
+    <button class="tab-btn" data-tab="dumps">📦 Dumps <span class="tab-badge" id="badgeDumps">0</span></button>
     <button class="tab-btn" data-tab="scanner">🔍 Scanner</button>
     <button class="tab-btn" data-tab="keychecker">🔐 Key Check</button>
     <button class="tab-btn" data-tab="controls">🎮 Controls</button>
@@ -1510,6 +1521,39 @@ body.dark-mode .data-filter-btn {
   </div>
 
   <!-- ══════════ CONTROLS ══════════ -->
+  <!-- ══════════ DUMPS ══════════ -->
+  <div class="page" id="page-dumps">
+    <div class="data-section">
+      <div class="data-header">
+        <span class="data-title">📦 Database Dumps</span>
+        <span class="data-count" id="dumpsTotal">0 total</span>
+      </div>
+      <div class="data-toolbar">
+        <input class="data-search" id="dumpsSearch" placeholder="Search dumps by domain..." oninput="filterDumpsPage()">
+        <select class="data-filter-btn" id="dumpsTypeFilter" onchange="filterDumpsPage()" style="padding:6px 10px;border-radius:12px;border:1px solid var(--rose);background:var(--card-bg);color:var(--text);font-size:11px;cursor:pointer">
+          <option value="">All Types</option>
+          <option value="cards">💳 Cards</option>
+          <option value="creds">🔑 Credentials</option>
+          <option value="full">📊 Full Dumps</option>
+          <option value="schema">🗂️ Schemas</option>
+          <option value="combo">📝 Combos</option>
+          <option value="pii">👤 PII</option>
+        </select>
+      </div>
+      <!-- Dump sessions from DB metadata -->
+      <div id="dumpMetasList" style="margin-bottom:12px">
+        <div class="loading"><div class="loading-spinner"></div><span>Loading dump sessions...</span></div>
+      </div>
+      <!-- All dump files -->
+      <div class="data-header" style="margin-top:8px">
+        <span class="data-title">📁 All Dump Files</span>
+      </div>
+      <div class="data-list" id="dumpsFileList">
+        <div class="loading"><div class="loading-spinner"></div><span>Loading files...</span></div>
+      </div>
+    </div>
+  </div>
+
   <div class="page" id="page-controls">
     <div class="pipeline-status-bar stopped" id="pipelineStatusBar">
       <div style="display:flex;align-items:center">
@@ -1544,39 +1588,136 @@ body.dark-mode .data-filter-btn {
 </div>
 
 <script>
-/* ═══════════════════ SAKURA PETALS ═══════════════════ */
-(function initSakura() {
-  var container = document.getElementById('sakura');
-  var PETAL_COUNT = 12;
-  var COLORS = ['#f8a5c2', '#fde2e9', '#f5c6d0', '#e8b4c8', '#fbb1c5', '#d4e9d6', '#c8e0ca'];
-  function createPetal() {
-    var el = document.createElement('div');
-    el.className = 'petal';
-    var size = 12 + Math.random() * 14;
-    var color = COLORS[Math.floor(Math.random() * COLORS.length)];
-    // Actual cherry blossom leaf: pointed ellipse with center vein + side veins
-    el.innerHTML = '<svg width="' + size + '" height="' + (size * 1.6) + '" viewBox="0 0 16 26">' +
-      '<path d="M8 0 C11 4, 15 10, 15 15 C15 20, 12 25, 8 26 C4 25, 1 20, 1 15 C1 10, 5 4, 8 0Z" fill="' + color + '" opacity="0.75"/>' +
-      '<line x1="8" y1="1" x2="8" y2="25" stroke="' + color + '" stroke-opacity="0.4" stroke-width="0.5"/>' +
-      '<line x1="8" y1="8" x2="4.5" y2="12" stroke="' + color + '" stroke-opacity="0.25" stroke-width="0.3"/>' +
-      '<line x1="8" y1="12" x2="11.5" y2="16" stroke="' + color + '" stroke-opacity="0.25" stroke-width="0.3"/>' +
-      '<line x1="8" y1="16" x2="4.5" y2="20" stroke="' + color + '" stroke-opacity="0.25" stroke-width="0.3"/>' +
-      '</svg>';
-    el.style.left = Math.random() * 100 + '%';
-    var drift = (Math.random() * 180 - 90);
-    el.style.setProperty('--drift', drift + 'px');
-    el.style.setProperty('--spin', (Math.random() * 540 - 270) + 'deg');
-    var fallDur = 10 + Math.random() * 14;
-    var flutterDur = 2 + Math.random() * 3;
-    el.style.animationDuration = fallDur + 's, ' + flutterDur + 's';
-    el.style.animationDelay = Math.random() * 18 + 's, 0s';
-    container.appendChild(el);
-    el.addEventListener('animationend', function(e) {
-      if (e.animationName === 'sakuraFall') { el.remove(); createPetal(); }
-    });
+/* ═══════════════════ CHERRY BLOSSOM PETALS ═══════════════════ */
+class Petal {
+  constructor(config) {
+    this.customClass      = config.customClass      || '';
+    this.x                = config.x                || 0;
+    this.y                = config.y                || 0;
+    this.z                = config.z                || 0;
+    this.xSpeedVariation  = config.xSpeedVariation  || 0;
+    this.ySpeed           = config.ySpeed           || 0;
+    this.rotation = { axis: 'X', value: 0, speed: 0, x: 0 };
+    if (config.rotation && typeof config.rotation === 'object') {
+      this.rotation.axis  = config.rotation.axis  || this.rotation.axis;
+      this.rotation.value = config.rotation.value || this.rotation.value;
+      this.rotation.speed = config.rotation.speed || this.rotation.speed;
+      this.rotation.x     = config.rotation.x     || this.rotation.x;
+    }
+    this.el = document.createElement('div');
+    this.el.className = 'petal ' + this.customClass;
+    this.el.style.position           = 'absolute';
+    this.el.style.backfaceVisibility = 'visible';
   }
-  for (var i = 0; i < PETAL_COUNT; i++) createPetal();
-})();
+}
+
+class BlossomScene {
+  constructor(config) {
+    const container = document.getElementById(config.id);
+    if (!container) throw new Error('BlossomScene: container #' + config.id + ' not found');
+    this.container    = container;
+    this.petals       = [];
+    this.numPetals    = config.numPetals    || 40;
+    this.petalsTypes  = config.petalsTypes;
+    this.gravity      = config.gravity      || 0.8;
+    this.windMaxSpeed = config.windMaxSpeed || 4;
+    this.windMagnitude = 0.2;
+    this.windDuration  = 0;
+    this.timer = 0;
+    this.width  = this.container.offsetWidth;
+    this.height = this.container.offsetHeight;
+
+    this.placeholder = document.createElement('div');
+    this.placeholder.style.transformStyle = 'preserve-3d';
+    this.placeholder.style.width  = this.width  + 'px';
+    this.placeholder.style.height = this.height + 'px';
+    this.container.appendChild(this.placeholder);
+
+    this.createPetals();
+    requestAnimationFrame(this.updateFrame.bind(this));
+  }
+
+  resetPetal(petal) {
+    petal.x = this.width * 2 - Math.random() * this.width * 1.75;
+    petal.y = petal.el.offsetHeight * -1;
+    petal.z = Math.random() * 200;
+    if (petal.x > this.width) {
+      petal.x = this.width + petal.el.offsetWidth;
+      petal.y = Math.random() * this.height / 2;
+    }
+    petal.rotation.speed = Math.random() * 10;
+    const rAxis = Math.random();
+    if (rAxis > 0.5) {
+      petal.rotation.axis = 'X';
+    } else if (rAxis > 0.25) {
+      petal.rotation.axis = 'Y';
+      petal.rotation.x    = Math.random() * 180 + 90;
+    } else {
+      petal.rotation.axis  = 'Z';
+      petal.rotation.x     = Math.random() * 360 - 180;
+      petal.rotation.speed = Math.random() * 3;
+    }
+    petal.xSpeedVariation = Math.random() * 0.8 - 0.4;
+    petal.ySpeed          = Math.random() + this.gravity;
+    return petal;
+  }
+
+  calculateWindSpeed(t, y) {
+    const a = this.windMagnitude / 2 * (this.height - 2 * y / 3) / this.height;
+    return a * Math.sin(2 * Math.PI / this.windDuration * t + (3 * Math.PI / 2)) + a;
+  }
+
+  updatePetal(petal) {
+    const xSpeed = this.calculateWindSpeed(this.timer, petal.y) + petal.xSpeedVariation;
+    petal.x -= xSpeed;
+    petal.y += petal.ySpeed;
+    petal.rotation.value += petal.rotation.speed;
+    let t = `translateX(${petal.x}px) translateY(${petal.y}px) translateZ(${petal.z}px) rotate${petal.rotation.axis}(${petal.rotation.value}deg)`;
+    if (petal.rotation.axis !== 'X') t += ` rotateX(${petal.rotation.x}deg)`;
+    petal.el.style.transform = t;
+    if (petal.x < -10 || petal.y > this.height + 10) this.resetPetal(petal);
+  }
+
+  updateWind() {
+    this.windMagnitude = Math.random() * this.windMaxSpeed;
+    this.windDuration  = this.windMagnitude * 50 + (Math.random() * 20 - 10);
+  }
+
+  createPetals() {
+    for (let i = 0; i < this.numPetals; i++) {
+      const type  = this.petalsTypes[Math.floor(Math.random() * this.petalsTypes.length)];
+      const petal = new Petal({ customClass: type.customClass });
+      this.resetPetal(petal);
+      this.petals.push(petal);
+      this.placeholder.appendChild(petal.el);
+    }
+  }
+
+  updateFrame() {
+    if (this.timer === this.windDuration) {
+      this.updateWind();
+      this.timer = 0;
+    }
+    for (let i = 0; i < this.petals.length; i++) this.updatePetal(this.petals[i]);
+    this.timer++;
+    requestAnimationFrame(this.updateFrame.bind(this));
+  }
+}
+
+// Initialise BlossomScene
+const _blossomPetalTypes = [
+  new Petal({ customClass: 'petal-style1' }),
+  new Petal({ customClass: 'petal-style2' }),
+  new Petal({ customClass: 'petal-style3' }),
+  new Petal({ customClass: 'petal-style4' }),
+];
+new BlossomScene({
+  id: 'cherryContainer',
+  petalsTypes: _blossomPetalTypes,
+  numPetals:   45,
+  gravity:     0.45,
+  windMaxSpeed: 3,
+});
 
 /* ═══════════════════ STATE ═══════════════════ */
 var BASE = location.origin;
@@ -1668,6 +1809,7 @@ function loadTabData(tab) {
     case 'vulns': loadVulns(); break;
     case 'creds': loadCreds(); break;
     case 'payments': loadPayments(); break;
+    case 'dumps': loadDumpsPage(); break;
     case 'dorks': loadDorks(); break;
     case 'engines': loadEngines(); break;
     case 'scanner': initScanner(); break;
@@ -1718,6 +1860,7 @@ async function loadDashboard() {
   setText('badgeKeys', db.total_keys || 0);
   setText('badgeVulns', db.total_vulns || 0);
   setText('badgeCreds', db.total_creds || 0);
+  setText('badgeDumps', db.total_dumps || 0);
 
   var running = cyc.running;
   var dot = document.getElementById('statusDot');
@@ -2364,62 +2507,174 @@ async function loadDumps() {
     var info = dumpTypeInfo(d.name);
     var domain = dumpDomain(d.name);
     var ts = d.modified ? new Date(d.modified * 1000).toLocaleString() : '';
-    return '<div class="data-item dump-item" style="cursor:pointer" onclick="toggleDumpPreview(this, \'' + escHtml(d.name) + '\')">' +
-      '<div class="data-item-top">' +
-        '<span style="font-size:16px;margin-right:4px">' + info.icon + '</span>' +
-        '<span class="data-item-badge badge-cred">' + escHtml(info.label) + '</span>' +
-        '<span class="data-item-badge badge-info">' + formatBytes(d.size) + '</span>' +
+    return '<div class="data-item dump-item" style="display:flex;align-items:center;gap:10px">' +
+      '<span style="font-size:16px">' + info.icon + '</span>' +
+      '<div style="flex:1;min-width:0">' +
+        '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+          '<span class="data-item-badge badge-cred">' + escHtml(info.label) + '</span>' +
+          '<span class="data-item-badge badge-info">' + formatBytes(d.size) + '</span>' +
+          (domain ? '<span class="data-item-badge" style="background:rgba(106,176,76,0.15);color:var(--mint-dark)">' + escHtml(domain) + '</span>' : '') +
+        '</div>' +
+        '<div style="font-family:monospace;font-size:10px;opacity:0.6;margin-top:2px;word-break:break-all">' + escHtml(d.name) + '</div>' +
+        (ts ? '<div style="font-size:10px;opacity:0.5;margin-top:1px">🕐 ' + escHtml(ts) + '</div>' : '') +
       '</div>' +
-      '<div class="explain-text">' + escHtml(info.desc) + '</div>' +
-      (domain ? '<div class="field-row"><span class="field-label">Target</span><span style="font-family:monospace;font-size:11px">' + escHtml(domain) + '</span></div>' : '') +
-      '<div class="field-row"><span class="field-label">Filename</span><span style="font-family:monospace;font-size:10px;word-break:break-all">' + escHtml(d.name) + '</span></div>' +
-      (ts ? '<div class="data-item-sub"><span>🕐 ' + escHtml(ts) + '</span></div>' : '') +
-      '<div class="dump-preview" id="dump-prev-' + i + '" style="display:none"></div>' +
+      '<button onclick="downloadDump(\'' + escHtml(d.name).replace(/'/g, "\\'") + '\')" ' +
+        'style="flex-shrink:0;font-size:13px;padding:10px 16px;border-radius:10px;border:1px solid var(--mint);background:var(--card-bg);color:var(--text);cursor:pointer;min-height:44px;min-width:44px;display:flex;align-items:center;justify-content:center">⬇️</button>' +
     '</div>';
   }).join('');
 }
-async function toggleDumpPreview(el, name) {
-  var prev = el.querySelector('.dump-preview');
-  if (prev.style.display !== 'none') { prev.style.display = 'none'; return; }
-  if (prev.getAttribute('data-loaded')) { prev.style.display = 'block'; return; }
-  prev.innerHTML = '<div class="loading" style="padding:8px"><div class="loading-spinner"></div><span>Loading...</span></div>';
-  prev.style.display = 'block';
-  var data = await apiFetch('/api/dumps/' + encodeURIComponent(name) + '/preview');
-  if (!data) { prev.innerHTML = '<div style="color:var(--rose-dark);padding:4px">Failed to load</div>'; return; }
-  prev.setAttribute('data-loaded', '1');
-  var isJson = name.endsWith('.json');
-  var content = data.content || '';
-  if (isJson) {
-    try { content = JSON.stringify(JSON.parse(content), null, 2); } catch(e) {}
+
+function downloadDump(filename) {
+  var url = BASE + '/api/dumps/' + encodeURIComponent(filename) + authQuery();
+  // Primary: window.open — works reliably on mobile
+  var w = window.open(url, '_blank');
+  // Fallback: hidden <a> click for browsers that block popups
+  if (!w || w.closed) {
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function() { document.body.removeChild(a); }, 300);
   }
-  prev.innerHTML = '<div style="margin-top:8px;border-top:1px solid rgba(183,148,171,0.15);padding-top:8px">' +
-    '<div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap">' +
-      '<button onclick="event.stopPropagation();copyDumpContent(this)" style="font-size:11px;padding:4px 10px;border-radius:12px;border:1px solid var(--rose);background:var(--card-bg);color:var(--text);cursor:pointer">📋 Copy All</button>' +
-      '<a href="' + BASE + '/api/dumps/' + encodeURIComponent(name) + authQuery() + '" onclick="event.stopPropagation()" style="font-size:11px;padding:4px 10px;border-radius:12px;border:1px solid var(--mint);background:var(--card-bg);color:var(--text);text-decoration:none;display:inline-flex;align-items:center">⬇️ Download</a>' +
-    '</div>' +
-    (data.truncated ? '<div style="font-size:10px;color:var(--peach-dark);margin-bottom:4px">⚠️ Preview truncated (file is ' + formatBytes(data.size) + '). Download for full content.</div>' : '') +
-    '<pre class="dump-content" style="background:rgba(30,30,30,0.6);color:#e0d6e8;padding:10px;border-radius:8px;font-size:10px;line-height:1.5;overflow-x:auto;max-height:400px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;margin:0;-webkit-user-select:text;user-select:text">' + escHtml(content) + '</pre>' +
-  '</div>';
 }
-function copyDumpContent(btn) {
-  var pre = btn.closest('.dump-preview').querySelector('.dump-content');
-  if (!pre) return;
-  var text = pre.textContent;
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(function() {
-      btn.textContent = '✅ Copied!';
-      setTimeout(function() { btn.textContent = '📋 Copy All'; }, 1500);
-    });
+
+
+/* ═══════════════════ DUMPS PAGE ═══════════════════ */
+var _dumpMetas = [];
+var _dumpFiles = [];
+
+async function loadDumpsPage() {
+  // Fetch both metadata and file listing in parallel
+  var [metaData, fileData] = await Promise.all([
+    apiFetch('/api/dump_metas'),
+    apiFetch('/api/dumps')
+  ]);
+
+  // Dump session metadata
+  var metaList = document.getElementById('dumpMetasList');
+  if (metaData && metaData.dump_metas && metaData.dump_metas.length) {
+    _dumpMetas = metaData.dump_metas;
+    setText('badgeDumps', metaData.total || _dumpMetas.length);
+    setText('dumpsTotal', (metaData.total || _dumpMetas.length) + ' dump sessions');
+    renderDumpMetas(_dumpMetas);
   } else {
-    var ta = document.createElement('textarea');
-    ta.value = text;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    btn.textContent = '✅ Copied!';
-    setTimeout(function() { btn.textContent = '📋 Copy All'; }, 1500);
+    _dumpMetas = [];
+    metaList.innerHTML = '<div class="empty-state" style="padding:16px;text-align:center;opacity:0.6"><p>No dump sessions recorded yet. Dumps will appear here after auto-dumper finds injectable targets.</p></div>';
+    // Still count files if any
+    if (fileData && fileData.dumps && fileData.dumps.length) {
+      setText('badgeDumps', fileData.dumps.length);
+      setText('dumpsTotal', fileData.dumps.length + ' files');
+    }
   }
+
+  // All dump files
+  var fileList = document.getElementById('dumpsFileList');
+  if (fileData && fileData.dumps && fileData.dumps.length) {
+    _dumpFiles = fileData.dumps;
+    renderDumpFiles(_dumpFiles);
+  } else {
+    _dumpFiles = [];
+    fileList.innerHTML = '<div class="empty-state"><div class="empty-icon">📁</div><p>No dump files yet</p></div>';
+  }
+}
+
+function renderDumpMetas(metas) {
+  var list = document.getElementById('dumpMetasList');
+  list.innerHTML = metas.map(function(m, i) {
+    var ts = m.created_at ? new Date(m.created_at * 1000).toLocaleString() : '';
+    var badges = [];
+    if (m.num_cards > 0) badges.push('<span class="data-item-badge" style="background:linear-gradient(135deg,#ff6b9d,#c44569);color:#fff">💳 ' + m.num_cards + ' cards</span>');
+    if (m.num_creds > 0) badges.push('<span class="data-item-badge" style="background:linear-gradient(135deg,#f0932b,#eb4d4b);color:#fff">🔑 ' + m.num_creds + ' creds</span>');
+    if (m.num_keys > 0) badges.push('<span class="data-item-badge" style="background:linear-gradient(135deg,#6ab04c,#009432);color:#fff">🗝️ ' + m.num_keys + ' keys</span>');
+    if (m.num_secrets > 0) badges.push('<span class="data-item-badge" style="background:linear-gradient(135deg,#e056fd,#be2edd);color:#fff">🔐 ' + m.num_secrets + ' secrets</span>');
+    if (m.num_hashes > 0) badges.push('<span class="data-item-badge badge-info">#️⃣ ' + m.num_hashes + ' hashes</span>');
+    if (m.num_emails > 0) badges.push('<span class="data-item-badge badge-info">📧 ' + m.num_emails + ' emails</span>');
+    if (m.num_combos > 0) badges.push('<span class="data-item-badge badge-info">📝 ' + m.num_combos + ' combos</span>');
+
+    // Build file download buttons
+    var fileButtons = '';
+    if (m.files && Object.keys(m.files).length) {
+      var btns = Object.keys(m.files).map(function(ftype) {
+        var fname = m.files[ftype];
+        var info = dumpTypeInfo(fname);
+        return '<button onclick="downloadDump(\'' + escHtml(fname).replace(/'/g, "\\'") + '\')" ' +
+          'style="font-size:11px;padding:10px 14px;border-radius:10px;border:1px solid var(--mint);background:var(--card-bg);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;gap:3px;min-height:44px" ' +
+          'title="Download ' + escHtml(info.label) + '">' +
+          info.icon + ' ' + escHtml(info.label) + '</button>';
+      });
+      fileButtons = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">' + btns.join('') + '</div>';
+    }
+
+    var tables = m.tables_dumped && m.tables_dumped.length ? m.tables_dumped.filter(function(t) { return t; }).join(', ') : '';
+
+    return '<div class="data-item dump-session-item" style="border-left:3px solid ' + (m.num_cards > 0 ? '#ff6b9d' : 'var(--mint)') + '">' +
+      '<div class="data-item-top" style="flex-wrap:wrap;gap:6px">' +
+        '<span style="font-size:16px">📦</span>' +
+        '<span class="data-item-badge badge-cred" style="font-weight:600">' + escHtml(m.domain) + '</span>' +
+        '<span class="data-item-badge badge-info">' + escHtml(m.source) + '</span>' +
+        '<span class="data-item-badge badge-info">📊 ' + m.total_rows + ' rows</span>' +
+      '</div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">' + badges.join('') + '</div>' +
+      (tables ? '<div class="field-row" style="margin-top:4px"><span class="field-label">Tables</span><span style="font-family:monospace;font-size:10px;opacity:0.7">' + escHtml(tables) + '</span></div>' : '') +
+      '<div class="field-row"><span class="field-label">URL</span><span style="font-family:monospace;font-size:10px;word-break:break-all">' + escHtml(m.url) + '</span></div>' +
+      (ts ? '<div class="data-item-sub"><span>🕐 ' + escHtml(ts) + '</span></div>' : '') +
+      fileButtons +
+    '</div>';
+  }).join('');
+}
+
+function renderDumpFiles(files) {
+  var list = document.getElementById('dumpsFileList');
+  list.innerHTML = files.map(function(d, i) {
+    var info = dumpTypeInfo(d.name);
+    var domain = dumpDomain(d.name);
+    var ts = d.modified ? new Date(d.modified * 1000).toLocaleString() : '';
+    return '<div class="data-item dump-file-item" style="display:flex;align-items:center;gap:10px">' +
+      '<span style="font-size:14px">' + info.icon + '</span>' +
+      '<div style="flex:1;min-width:0">' +
+        '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+          '<span class="data-item-badge badge-cred">' + escHtml(info.label) + '</span>' +
+          '<span class="data-item-badge badge-info">' + formatBytes(d.size) + '</span>' +
+          (domain ? '<span class="data-item-badge" style="background:rgba(106,176,76,0.15);color:var(--mint-dark)">' + escHtml(domain) + '</span>' : '') +
+        '</div>' +
+        '<div style="font-family:monospace;font-size:10px;opacity:0.6;margin-top:2px;word-break:break-all">' + escHtml(d.name) + '</div>' +
+        (ts ? '<div style="font-size:10px;opacity:0.5;margin-top:1px">🕐 ' + escHtml(ts) + '</div>' : '') +
+      '</div>' +
+      '<button onclick="downloadDump(\'' + escHtml(d.name).replace(/'/g, "\\'") + '\')" ' +
+        'style="flex-shrink:0;font-size:13px;padding:10px 16px;border-radius:10px;border:1px solid var(--mint);background:var(--card-bg);color:var(--text);cursor:pointer;min-height:44px;min-width:44px;display:flex;align-items:center;justify-content:center">⬇️</button>' +
+    '</div>';
+  }).join('');
+}
+
+function filterDumpsPage() {
+  var q = (document.getElementById('dumpsSearch').value || '').toLowerCase();
+  var typeFilter = document.getElementById('dumpsTypeFilter').value;
+
+  // Filter metas
+  var filtered = _dumpMetas.filter(function(m) {
+    if (q && m.domain.toLowerCase().indexOf(q) === -1 && m.url.toLowerCase().indexOf(q) === -1) return false;
+    if (typeFilter === 'cards' && m.num_cards === 0) return false;
+    if (typeFilter === 'creds' && m.num_creds === 0) return false;
+    if (typeFilter === 'combo' && m.num_combos === 0) return false;
+    if (typeFilter === 'pii' && m.num_emails === 0) return false;
+    return true;
+  });
+  renderDumpMetas(filtered);
+
+  // Filter files
+  var filteredFiles = _dumpFiles.filter(function(d) {
+    if (q && d.name.toLowerCase().indexOf(q) === -1) return false;
+    if (typeFilter === 'cards' && d.name.indexOf('cards') === -1) return false;
+    if (typeFilter === 'creds' && d.name.indexOf('creds') === -1) return false;
+    if (typeFilter === 'full' && d.name.indexOf('full') === -1) return false;
+    if (typeFilter === 'schema' && d.name.indexOf('schema') === -1) return false;
+    if (typeFilter === 'combo' && d.name.indexOf('combo') === -1) return false;
+    if (typeFilter === 'pii' && d.name.indexOf('pii') === -1) return false;
+    return true;
+  });
+  renderDumpFiles(filteredFiles);
 }
 
 /* ═══════════════════ CONTROLS ═══════════════════ */

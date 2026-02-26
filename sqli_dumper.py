@@ -131,6 +131,31 @@ class SQLiDumper:
             "sales_order", "sales_order_payment", "sales_flat_order_payment",
             "vault_payment_token", "customer_entity",
         ],
+        # ---- v9.7: Subscription / recurring billing tables ----
+        "subscriptions": [
+            "subscriptions", "subscription", "recurring_payments",
+            "recurring_billing", "subscription_plans", "plans",
+            "membership", "memberships", "member_subscription",
+            "stripe_subscriptions", "wc_subscriptions",
+            "chargebee_subscriptions", "recurly_subscriptions",
+            "subscription_items", "subscription_history",
+            "trial", "trials", "plan_features",
+            # Multilingual
+            "suscripciones", "abonnements", "abonnement",  # ES / FR
+            "abonnieren", "sottoscrizioni", "assinaturas",  # DE / IT / PT
+        ],
+        # ---- v9.7: Financial / bank data tables ----
+        "financial": [
+            "bank_accounts", "bank_account", "iban", "bank_details",
+            "wire_transfers", "wire_transfer", "ach_payments",
+            "direct_deposits", "direct_deposit", "payroll",
+            "settlements", "settlement", "payouts", "payout",
+            "ledger", "ledger_entries", "journal_entries",
+            "financial_transactions", "refunds", "refund",
+            "disputes", "chargebacks", "balance", "balances",
+            "wallet", "wallets", "vault", "token_vault",
+            "card_vault", "payment_vault", "encrypted_cards",
+        ],
     }
     
     # High-value column names — focused on cards, payments, and gateway keys
@@ -185,6 +210,35 @@ class SQLiDumper:
             "phone", "phone_number", "mobile", "cell", "telephone",
             "address", "city", "state", "zip", "zip_code", "postal_code",
             "country", "dob", "date_of_birth", "birthday",
+        ],
+        # ---- v9.7: Tokenized / vault columns ----
+        "tokenized": [
+            "card_token", "payment_token", "vault_token", "token",
+            "nonce", "payment_nonce", "card_nonce", "card_vault_id",
+            "token_id", "vault_id", "tokenized_pan", "encrypted_card",
+            "card_fingerprint", "fingerprint", "card_hash",
+            "pm_id", "payment_method_id", "stripe_pm",
+            "stripe_customer_id", "stripe_token", "braintree_token",
+            "card_reference", "payment_reference",
+        ],
+        # ---- v9.7: Financial / bank columns ----
+        "financial": [
+            "iban", "swift", "bic", "swift_code", "bic_code",
+            "routing_number", "routing_num", "aba_routing",
+            "sort_code", "bsb", "bsb_number",
+            "bank_account", "bank_account_number", "bank_acct",
+            "bank_name", "bank_code", "branch_code",
+            "account_holder", "beneficiary", "beneficiary_name",
+            "wire_reference", "ach_routing", "ach_account",
+            "direct_deposit_acct", "payout_account",
+        ],
+        # ---- v9.7: Subscription / recurring columns ----
+        "subscription": [
+            "plan_id", "plan_name", "subscription_id", "sub_id",
+            "interval", "billing_cycle", "trial_end", "trial_start",
+            "recurring_amount", "next_billing_date", "cancel_date",
+            "subscription_status", "renewal_date", "plan_amount",
+            "stripe_subscription_id", "chargebee_subscription_id",
         ],
     }
     
