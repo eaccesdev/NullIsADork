@@ -11,7 +11,9 @@ Contains:
 
 from loguru import logger
 import asyncio
-from typing import Dict
+from typing import Dict, Optional
+from config_v3 import DorkerConfig
+from pipeline.orchestrator import MadyDorkerPipeline
 
 # This module will contain all Telegram-related functionality
 # CRITICAL FIX #7 modularization implementation
@@ -21,7 +23,7 @@ from typing import Dict
 scan_tasks: Dict[int, asyncio.Task] = {}  # chat_id -> running scan task
 
 
-def get_pipeline(config: DorkerConfig = None) -> MadyDorkerPipeline:
+def get_pipeline(config: Optional[DorkerConfig] = None) -> MadyDorkerPipeline:
     """Get or create the pipeline instance."""
     global pipeline
     if pipeline is None:
