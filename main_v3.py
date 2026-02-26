@@ -48,7 +48,7 @@ Commands:
     /deepscan <url> — Deep scan a URL (crawl + extract + SQLi)
 """
 
-VERSION = "7.7.0"  # Phase 6: ML optimization, plugin system, business logic testing
+VERSION = "8.0.0"  # Phase 7a: Data-aware ML models, sensitive data detection
 
 import os
 import sys
@@ -7455,6 +7455,8 @@ from pipeline.reporting import (
     cmd_exportjson, cmd_webhooks, cmd_chains,
     # Command handlers (Phase 6: ML & Advanced Features)
     cmd_mlfilter, cmd_pluginmgr, cmd_businesslogic,
+    # Command handlers (Phase 7a: Data-Aware ML)
+    cmd_mlmodel, cmd_datafilter, cmd_datahunt,
     reg_callback,
     # Global state
     scan_tasks,
