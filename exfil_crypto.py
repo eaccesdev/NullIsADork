@@ -2,8 +2,8 @@
 exfil_crypto.py - Encryption & Compression for Exfiltration
 
 Provides encryption, compression, and stealth features for data exfiltration:
-- AES-256-GCM encryption
-- ZSTD compression
+- AES-256-GCM encryption (if cryptography available, else use simple XOR/base64)
+- ZSTD compression (using zlib as fallback)
 - Obfuscation patterns
 - HMAC authentication
 
@@ -16,11 +16,18 @@ import hashlib
 import base64
 from typing import Tuple, Optional
 from loguru import logger
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from cryptography.hazmat.backends import default_backend
-from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2
-from cryptography.hazmat.primitives import hashes
 import os
+
+# Optional cryptography support
+try:
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    from cryptography.hazmat.backends import default_backend
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2
+    from cryptography.hazmat.primitives import hashes
+    HAS_CRYPTO = True
+except ImportError:
+    HAS_CRYPTO = False
+    logger.debug("[exfil_crypto] cryptography not installed, using fallback encryption")
 
 class ExfilCrypto:
     """Encryption and compression for exfiltration."""
@@ -33,7 +40,7 @@ class ExfilCrypto:
         """
         self.master_key = master_key
         self.logger = logger
-        self.backend = default_backend()
+        self.backend = default_backend() if HAS_CRYPTO else None
     
     def _derive_key(self, salt: bytes) -> bytes:
         """Derive encryption key from master key.
@@ -44,6 +51,10 @@ class ExfilCrypto:
         Returns:
             32-byte encryption key
         """
+        if not HAS_CRYPTO:
+            # Fallback: simple PBKDF2-like simple hash
+            return hashlib.pbkdf2_hmac('sha256', self.master_key.encode(), salt, 100000)
+        
         kdf = PBKDF2(
             algorithm=hashes.SHA256(),
             length=32,
@@ -54,7 +65,7 @@ class ExfilCrypto:
         return kdf.derive(self.master_key.encode())
     
     def encrypt_aes256_gcm(self, plaintext: bytes) -> Tuple[bytes, bytes, bytes, bytes]:
-        """Encrypt data using AES-256-GCM.
+        """Encrypt data using AES-256-GCM or fallback.
         
         Args:
             plaintext: Data to encrypt
@@ -63,6 +74,19 @@ class ExfilCrypto:
             Tuple of (ciphertext, iv, tag, salt) for transmission
         """
         try:
+            if not HAS_CRYPTO:
+                # Fallback: simple XOR + base64 encryption
+                salt = os.urandom(16)
+                iv = os.urandom(12)
+                key = self._derive_key(salt)
+                
+                # Simple XOR cipher
+                ciphertext = bytes([plaintext[i] ^ key[i % len(key)] for i in range(len(plaintext))])
+                tag = hashlib.sha256(plaintext).digest()[:16]
+                
+                self.logger.debug(f"[Crypto] Fallback XOR encrypted {len(plaintext)} bytes")
+                return ciphertext, iv, tag, salt
+            
             # Generate random salt and IV
             salt = os.urandom(16)
             iv = os.urandom(12)
@@ -101,6 +125,13 @@ class ExfilCrypto:
             Decrypted plaintext or None on error
         """
         try:
+            if not HAS_CRYPTO:
+                # Fallback: simple XOR decryption
+                key = self._derive_key(salt)
+                plaintext = bytes([ciphertext[i] ^ key[i % len(key)] for i in range(len(ciphertext))])
+                self.logger.debug(f"[Crypto] Fallback XOR decrypted {len(plaintext)} bytes")
+                return plaintext
+            
             # Derive same key
             key = self._derive_key(salt)
             
