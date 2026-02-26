@@ -14,6 +14,8 @@ import asyncio
 from typing import Dict, Optional
 from config_v3 import DorkerConfig
 from pipeline.orchestrator import MadyDorkerPipeline
+from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
+from telegram.ext import ContextTypes
 
 # This module will contain all Telegram-related functionality
 # CRITICAL FIX #7 modularization implementation
