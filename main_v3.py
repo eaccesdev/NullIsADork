@@ -48,7 +48,7 @@ Commands:
     /deepscan <url> — Deep scan a URL (crawl + extract + SQLi)
 """
 
-VERSION = "7.6.0"  # Phase 5: Enhanced reporting, attack chains, webhook notifications
+VERSION = "7.7.0"  # Phase 6: ML optimization, plugin system, business logic testing
 
 import os
 import sys
@@ -7439,7 +7439,7 @@ from pipeline.reporting import (
     cmd_credcheck, cmd_inject, cmd_authscan, cmd_mass, cmd_stopscan,
     cmd_cookies, cmd_cookiehunt, cmd_dorkstats, cmd_sqlistats, cmd_secrets, cmd_dumps,
     cmd_categories, cmd_target, cmd_firecrawl, cmd_captcha, cmd_proxy, cmd_browser,
-    cmd_ecom, cmd_crawlstats, cmd_ports, cmd_oob, cmd_unionstats, cmd_keys, cmd_mlfilter,
+    cmd_ecom, cmd_crawlstats, cmd_ports, cmd_oob, cmd_unionstats, cmd_keys,
     cmd_hotreload, cmd_skip, cmd_unblock, cmd_stores, cmd_del, cmd_skvalidate, cmd_checkkey,
     cmd_dorkmode, cmd_topdorks, cmd_paydiscover, cmd_paystop, cmd_paystats,
     cmd_register, cmd_activate, cmd_deactivate, cmd_users, cmd_myid,
@@ -7453,6 +7453,8 @@ from pipeline.reporting import (
     cmd_nuclei, cmd_dorkgen,
     # Command handlers (Phase 5: Intelligence & Reporting)
     cmd_exportjson, cmd_webhooks, cmd_chains,
+    # Command handlers (Phase 6: ML & Advanced Features)
+    cmd_mlfilter, cmd_pluginmgr, cmd_businesslogic,
     reg_callback,
     # Global state
     scan_tasks,
