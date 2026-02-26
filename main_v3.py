@@ -48,7 +48,7 @@ Commands:
     /deepscan <url> — Deep scan a URL (crawl + extract + SQLi)
 """
 
-VERSION = "7.1.0"
+VERSION = "7.3.0"  # Phase 2: Advanced vulnerability scanners
 
 import os
 import sys
@@ -7434,7 +7434,7 @@ from pipeline.reporting import (
     _is_internal_url,
     # UI builders
     _build_main_menu, _build_stats_header, menu_callback,
-    # Command handlers (see below from reporting.py for full list)
+    # Command handlers (Phase 1)
     cmd_start, cmd_dorkon, cmd_dorkoff, cmd_status, cmd_scan, cmd_deepscan, cmd_recon,
     cmd_credcheck, cmd_inject, cmd_authscan, cmd_mass, cmd_stopscan,
     cmd_cookies, cmd_cookiehunt, cmd_dorkstats, cmd_sqlistats, cmd_secrets, cmd_dumps,
@@ -7445,6 +7445,8 @@ from pipeline.reporting import (
     cmd_register, cmd_activate, cmd_deactivate, cmd_users, cmd_myid,
     cmd_ratelimit, cmd_apifuzz, cmd_report, cmd_schedule, cmd_panel, cmd_export,
     cmd_setgroup,
+    # Command handlers (Phase 2: Advanced Scanners)
+    cmd_xss, cmd_ssti, cmd_lfi, cmd_nosql, cmd_graphql, cmd_subs, cmd_fuzz,
     reg_callback,
     # Global state
     scan_tasks,

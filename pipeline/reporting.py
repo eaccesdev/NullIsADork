@@ -4788,6 +4788,361 @@ async def cmd_myid(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+# ═══════════════════════════ PHASE 2: ADVANCED SCANNERS ═══════════════════════════
+# XSS, SSTI, NoSQL, LFI, GraphQL, Subdomain Enum, Directory Fuzzing
+
+async def cmd_xss(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /xss <url> — test for XSS vulnerabilities."""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update, registered=_is_user_registered(update.effective_user.id))
+    
+    if not context.args:
+        await update.message.reply_text(
+            "🔍 <b>XSS Scanner</b>\n\n"
+            "Usage: <code>/xss https://example.com</code>\n\n"
+            "Tests for:\n"
+            "• Reflected XSS in URL parameters\n"
+            "• DOM-based XSS via JavaScript\n"
+            "• Context-aware payload injection\n"
+            "• WAF bypass techniques",
+            parse_mode="HTML",
+        )
+        return
+    
+    url = context.args[0]
+    if not _is_internal_url(url):
+        await update.message.reply_text("⚠️ Invalid or internal URL")
+        return
+    
+    msg = await update.message.reply_text(f"🔍 Scanning for XSS vulnerabilities in:\n`{url}`\n\n⏳ Please wait...", parse_mode="Markdown")
+    
+    try:
+        from xss_scanner import XSSScanner
+        
+        async with XSSScanner(url) as scanner:
+            results = await scanner.scan()
+        
+        if results:
+            vulnerable = [r for r in results if r.vulnerable]
+            response = f"🚨 <b>XSS Scan Complete</b>\n\nFound {len(vulnerable)} vulnerabilities:\n\n"
+            for r in vulnerable[:5]:  # Show top 5
+                response += f"• <b>{r.xss_type.upper()}</b> in {r.parameter}\n"
+                response += f"  Payload: <code>{r.payload_used[:50]}</code>\n"
+                response += f"  Confidence: {r.confidence*100:.0f}%\n\n"
+            
+            await msg.edit_text(response, parse_mode="HTML")
+        else:
+            await msg.edit_text("✅ No XSS vulnerabilities detected", parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"XSS scan error: {e}")
+        await msg.edit_text(f"❌ XSS scan failed: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_ssti(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /ssti <url> — test for SSTI/template injection."""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update, registered=_is_user_registered(update.effective_user.id))
+    
+    if not context.args:
+        await update.message.reply_text(
+            "🔍 <b>SSTI Scanner</b>\n\n"
+            "Usage: <code>/ssti https://example.com</code>\n\n"
+            "Tests for:\n"
+            "• Server-Side Template Injection\n"
+            "• Template engine fingerprinting\n"
+            "• RCE payload generation\n"
+            "• WAF bypass evasion",
+            parse_mode="HTML",
+        )
+        return
+    
+    url = context.args[0]
+    if not _is_internal_url(url):
+        await update.message.reply_text("⚠️ Invalid or internal URL")
+        return
+    
+    msg = await update.message.reply_text(f"🔍 Scanning for SSTI vulnerabilities:\n`{url}`\n\n⏳ Please wait...", parse_mode="Markdown")
+    
+    try:
+        from ssti_scanner import SSTIScanner
+        
+        async with SSTIScanner(url) as scanner:
+            results = await scanner.scan()
+        
+        if results:
+            vulnerable = [r for r in results if r.vulnerable]
+            response = f"🚨 <b>SSTI Scan Complete</b>\n\nFound {len(vulnerable)} vulnerabilities:\n\n"
+            for r in vulnerable[:5]:
+                response += f"• Engine: <b>{r.engine}</b>\n"
+                response += f"  Parameter: {r.parameter}\n"
+                response += f"  Payload: <code>{r.payload[:40]}...</code>\n\n"
+            
+            await msg.edit_text(response, parse_mode="HTML")
+        else:
+            await msg.edit_text("✅ No SSTI vulnerabilities detected", parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"SSTI scan error: {e}")
+        await msg.edit_text(f"❌ SSTI scan failed: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_lfi(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /lfi <url> — test for Local File Inclusion."""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update, registered=_is_user_registered(update.effective_user.id))
+    
+    if not context.args:
+        await update.message.reply_text(
+            "🔍 <b>LFI Scanner</b>\n\n"
+            "Usage: <code>/lfi https://example.com</code>\n\n"
+            "Tests for:\n"
+            "• Path traversal vulnerabilities\n"
+            "• /etc/passwd exposure\n"
+            "• Log poisoning\n"
+            "• Double encoding bypasses",
+            parse_mode="HTML",
+        )
+        return
+    
+    url = context.args[0]
+    if not _is_internal_url(url):
+        await update.message.reply_text("⚠️ Invalid or internal URL")
+        return
+    
+    msg = await update.message.reply_text(f"🔍 Scanning for LFI vulnerabilities:\n`{url}`\n\n⏳ Please wait...", parse_mode="Markdown")
+    
+    try:
+        from lfi_scanner import LFIScanner
+        
+        async with LFIScanner(url) as scanner:
+            results = await scanner.scan()
+        
+        if results:
+            vulnerable = [r for r in results if r.vulnerable]
+            response = f"🚨 <b>LFI Scan Complete</b>\n\nFound {len(vulnerable)} vulnerabilities:\n\n"
+            for r in vulnerable[:5]:
+                response += f"• File: <code>{r.file[:50]}</code>\n"
+                response += f"  Parameter: {r.parameter}\n"
+                response += f"  Technique: {r.technique}\n\n"
+            
+            await msg.edit_text(response, parse_mode="HTML")
+        else:
+            await msg.edit_text("✅ No LFI vulnerabilities detected", parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"LFI scan error: {e}")
+        await msg.edit_text(f"❌ LFI scan failed: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_nosql(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /nosql <url> — test for NoSQL injection."""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update, registered=_is_user_registered(update.effective_user.id))
+    
+    if not context.args:
+        await update.message.reply_text(
+            "🔍 <b>NoSQL Injection Scanner</b>\n\n"
+            "Usage: <code>/nosql https://example.com</code>\n\n"
+            "Tests for:\n"
+            "• MongoDB operator injection\n"
+            "• JSON body manipulation\n"
+            "• Authentication bypass\n"
+            "• CouchDB enumeration",
+            parse_mode="HTML",
+        )
+        return
+    
+    url = context.args[0]
+    if not _is_internal_url(url):
+        await update.message.reply_text("⚠️ Invalid or internal URL")
+        return
+    
+    msg = await update.message.reply_text(f"🔍 Scanning for NoSQL injection:\n`{url}`\n\n⏳ Please wait...", parse_mode="Markdown")
+    
+    try:
+        from nosql_scanner import NoSQLScanner
+        
+        async with NoSQLScanner(url) as scanner:
+            results = await scanner.scan()
+        
+        if results:
+            vulnerable = [r for r in results if r.vulnerable]
+            response = f"🚨 <b>NoSQL Injection Found</b>\n\nFound {len(vulnerable)} vulnerabilities:\n\n"
+            for r in vulnerable[:5]:
+                response += f"• Type: <b>{r.injection_type}</b>\n"
+                response += f"  Parameter: {r.parameter}\n"
+                response += f"  Payload: <code>{r.payload[:40]}...</code>\n\n"
+            
+            await msg.edit_text(response, parse_mode="HTML")
+        else:
+            await msg.edit_text("✅ No NoSQL injection vulnerabilities detected", parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"NoSQL scan error: {e}")
+        await msg.edit_text(f"❌ NoSQL scan failed: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_graphql(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /graphql <url> — test GraphQL endpoint for vulnerabilities."""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update, registered=_is_user_registered(update.effective_user.id))
+    
+    if not context.args:
+        await update.message.reply_text(
+            "🔍 <b>GraphQL Scanner</b>\n\n"
+            "Usage: <code>/graphql https://example.com/graphql</code>\n\n"
+            "Tests for:\n"
+            "• Schema introspection\n"
+            "• Query depth attacks\n"
+            "• Field enumeration\n"
+            "• Authorization bypass",
+            parse_mode="HTML",
+        )
+        return
+    
+    url = context.args[0]
+    if not _is_internal_url(url):
+        await update.message.reply_text("⚠️ Invalid or internal URL")
+        return
+    
+    msg = await update.message.reply_text(f"🔍 Scanning GraphQL endpoint:\n`{url}`\n\n⏳ Please wait...", parse_mode="Markdown")
+    
+    try:
+        from graphql_scanner import GraphQLScanner
+        
+        async with GraphQLScanner(url) as scanner:
+            results = await scanner.scan()
+        
+        if results and results.get('schema_found'):
+            response = f"🚨 <b>GraphQL Endpoint Found</b>\n\n"
+            response += f"• Schema exposed: Yes\n"
+            if results.get('queries'):
+                response += f"• Queries found: {len(results['queries'])}\n"
+            if results.get('mutations'):
+                response += f"• Mutations found: {len(results['mutations'])}\n"
+            if results.get('vulnerabilities'):
+                response += f"\n⚠️ Vulnerabilities:\n"
+                for vuln in results['vulnerabilities'][:3]:
+                    response += f"• {vuln}\n"
+            
+            await msg.edit_text(response, parse_mode="HTML")
+        else:
+            await msg.edit_text("✅ GraphQL endpoint not found or secure", parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"GraphQL scan error: {e}")
+        await msg.edit_text(f"❌ GraphQL scan failed: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_subs(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /subs <domain> — enumerate subdomains."""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update, registered=_is_user_registered(update.effective_user.id))
+    
+    if not context.args:
+        await update.message.reply_text(
+            "🔍 <b>Subdomain Enumeration</b>\n\n"
+            "Usage: <code>/subs example.com</code>\n\n"
+            "Methods:\n"
+            "• Certificate Transparency logs (crt.sh)\n"
+            "• DNS brute-force with wordlist\n"
+            "• Live host validation\n"
+            "• Subdomain takeover detection",
+            parse_mode="HTML",
+        )
+        return
+    
+    domain = context.args[0].lstrip('https://').lstrip('http://').split('/')[0]
+    
+    msg = await update.message.reply_text(f"🔍 Enumerating subdomains for:\n`{domain}`\n\n⏳ Please wait...", parse_mode="Markdown")
+    
+    try:
+        from subdomain_enum import enum_domain
+        
+        results = await enum_domain(domain)
+        
+        if results:
+            live = [r for r in results if r.is_alive]
+            vulnerable = [r for r in results if r.vulnerable]
+            
+            response = f"🔍 <b>Subdomain Enumeration Complete</b>\n\n"
+            response += f"📊 Results:\n"
+            response += f"• Total found: {len(results)}\n"
+            response += f"• Live subdomains: {len(live)}\n"
+            if vulnerable:
+                response += f"• 🚨 Vulnerable (takeover): {len(vulnerable)}\n\n"
+                response += "<b>Vulnerable Subdomains:</b>\n"
+                for r in vulnerable[:5]:
+                    response += f"• {r.subdomain} → {r.takeover_risk}\n"
+            
+            if live:
+                response += f"\n<b>Live Subdomains (sample):</b>\n"
+                for r in live[:5]:
+                    response += f"• {r.subdomain} ({r.status_code})\n"
+            
+            await msg.edit_text(response, parse_mode="HTML")
+        else:
+            await msg.edit_text("✅ No subdomains found", parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"Subdomain enumeration error: {e}")
+        await msg.edit_text(f"❌ Subdomain scan failed: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_fuzz(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /fuzz <url> — directory/file fuzzing."""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update, registered=_is_user_registered(update.effective_user.id))
+    
+    if not context.args:
+        await update.message.reply_text(
+            "🔍 <b>Directory Fuzzer</b>\n\n"
+            "Usage: <code>/fuzz https://example.com</code>\n\n"
+            "Discovers:\n"
+            "• Admin panels\n"
+            "• Backup files (.bak, .old)\n"
+            "• Config files (.env, .git)\n"
+            "• Hidden endpoints",
+            parse_mode="HTML",
+        )
+        return
+    
+    url = context.args[0]
+    if not _is_internal_url(url):
+        await update.message.reply_text("⚠️ Invalid or internal URL")
+        return
+    
+    msg = await update.message.reply_text(f"🔍 Fuzzing directories:\n`{url}`\n\n⏳ Please wait...", parse_mode="Markdown")
+    
+    try:
+        from dir_fuzzer import fuzz_directories
+        
+        results = await fuzz_directories(url)
+        
+        if results:
+            response = f"🚨 <b>Directory Fuzzing Complete</b>\n\n"
+            response += f"Found {len(results)} accessible paths:\n\n"
+            
+            for r in results[:10]:  # Show top 10
+                status = "✅" if 200 <= r['status'] < 400 else "⚠️"
+                response += f"{status} {r['path']} ({r['status']})\n"
+            
+            if len(results) > 10:
+                response += f"\n... and {len(results) - 10} more"
+            
+            await msg.edit_text(response, parse_mode="HTML")
+        else:
+            await msg.edit_text("✅ No additional paths found", parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"Directory fuzzing error: {e}")
+        await msg.edit_text(f"❌ Fuzz scan failed: {str(e)[:100]}", parse_mode="HTML")
+
+
+def _is_user_registered(user_id: int) -> bool:
+    """Check if a user is registered in the database."""
+    try:
+        p = get_pipeline()
+        return p.db.is_user_registered(user_id)
+    except:
+        return False
+
+
+
   # ==================== ENTRY POINT ==
 
 
@@ -4844,6 +5199,15 @@ def main(config: DorkerConfig = None):
     app.add_handler(CommandHandler("dorkon", cmd_dorkon, filters=chat_filter))
     app.add_handler(CommandHandler("dorkoff", cmd_dorkoff, filters=chat_filter))
     app.add_handler(CommandHandler("stopscan", cmd_stopscan, filters=chat_filter))
+    
+    # PHASE 2: Advanced vulnerability scanners
+    app.add_handler(CommandHandler("xss", cmd_xss, filters=chat_filter))
+    app.add_handler(CommandHandler("ssti", cmd_ssti, filters=chat_filter))
+    app.add_handler(CommandHandler("lfi", cmd_lfi, filters=chat_filter))
+    app.add_handler(CommandHandler("nosql", cmd_nosql, filters=chat_filter))
+    app.add_handler(CommandHandler("graphql", cmd_graphql, filters=chat_filter))
+    app.add_handler(CommandHandler("subs", cmd_subs, filters=chat_filter))
+    app.add_handler(CommandHandler("fuzz", cmd_fuzz, filters=chat_filter))
 
 # -- End moved code --
 
