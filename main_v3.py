@@ -11920,71 +11920,9 @@ def main(config: DorkerConfig = None):
     app.add_handler(CommandHandler("help", cmd_start))
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu_"))
     app.add_handler(CallbackQueryHandler(reg_callback, pattern=r"^reg_(approve|deny)_"))
-    app.add_handler(CommandHandler("dorkon", cmd_dorkon, filters=chat_filter))
-    app.add_handler(CommandHandler("dorkoff", cmd_dorkoff, filters=chat_filter))
-    app.add_handler(CommandHandler("stopscan", cmd_stopscan, filters=chat_filter))
-    app.add_handler(CommandHandler("status", cmd_status, filters=chat_filter))
-    app.add_handler(CommandHandler("dorkstats", cmd_dorkstats, filters=chat_filter))
-    app.add_handler(CommandHandler("sqlistats", cmd_sqlistats, filters=chat_filter))
-    app.add_handler(CommandHandler("secrets", cmd_secrets, filters=chat_filter))
-    app.add_handler(CommandHandler("dumps", cmd_dumps, filters=chat_filter))
-    app.add_handler(CommandHandler("categories", cmd_categories, filters=chat_filter))
-    app.add_handler(CommandHandler("target", cmd_target, filters=chat_filter))
-    app.add_handler(CommandHandler("scan", cmd_scan, filters=chat_filter))
-    app.add_handler(CommandHandler("deepscan", cmd_deepscan, filters=chat_filter))
-    app.add_handler(CommandHandler("recon", cmd_recon, filters=chat_filter))
-    app.add_handler(CommandHandler("credcheck", cmd_credcheck, filters=chat_filter))
-    app.add_handler(CommandHandler("inject", cmd_inject, filters=chat_filter))
-    app.add_handler(CommandHandler("mass", cmd_mass, filters=chat_filter))
-    app.add_handler(CommandHandler("authscan", cmd_authscan, filters=chat_filter))
-    app.add_handler(CommandHandler("setgroup", cmd_setgroup, filters=chat_filter))
-    app.add_handler(CommandHandler("export", cmd_export, filters=chat_filter))
-    app.add_handler(CommandHandler("cookies", cmd_cookies, filters=chat_filter))
-    app.add_handler(CommandHandler("cookiehunt", cmd_cookiehunt, filters=chat_filter))
-    app.add_handler(CommandHandler("firecrawl", cmd_firecrawl, filters=chat_filter))
-    app.add_handler(CommandHandler("captcha", cmd_captcha, filters=chat_filter))
-    app.add_handler(CommandHandler("proxy", cmd_proxy, filters=chat_filter))
-    app.add_handler(CommandHandler("browser", cmd_browser, filters=chat_filter))
-    app.add_handler(CommandHandler("ecom", cmd_ecom, filters=chat_filter))
-    app.add_handler(CommandHandler("crawlstats", cmd_crawlstats, filters=chat_filter))
-    app.add_handler(CommandHandler("ports", cmd_ports, filters=chat_filter))
-    app.add_handler(CommandHandler("oob", cmd_oob, filters=chat_filter))
-    app.add_handler(CommandHandler("unionstats", cmd_unionstats, filters=chat_filter))
-    app.add_handler(CommandHandler("keys", cmd_keys, filters=chat_filter))
-    app.add_handler(CommandHandler("mlfilter", cmd_mlfilter, filters=chat_filter))
-    app.add_handler(CommandHandler("hotreload", cmd_hotreload, filters=chat_filter))
-    app.add_handler(CommandHandler("skip", cmd_skip, filters=chat_filter))
-    app.add_handler(CommandHandler("unblock", cmd_unblock, filters=chat_filter))
-    app.add_handler(CommandHandler("stores", cmd_stores, filters=chat_filter))
-    app.add_handler(CommandHandler("del", cmd_del, filters=chat_filter))
-    app.add_handler(CommandHandler("skvalidate", cmd_skvalidate, filters=chat_filter))
-    app.add_handler(CommandHandler("checkkey", cmd_checkkey, filters=chat_filter))
-    app.add_handler(CommandHandler("dorkmode", cmd_dorkmode, filters=chat_filter))
-    app.add_handler(CommandHandler("topdorks", cmd_topdorks, filters=chat_filter))
-
-    # Payment discovery commands
-    app.add_handler(CommandHandler("paydiscover", cmd_paydiscover, filters=chat_filter))
-    app.add_handler(CommandHandler("paystop", cmd_paystop, filters=chat_filter))
-    app.add_handler(CommandHandler("paystats", cmd_paystats, filters=chat_filter))
-
-    # v7.0 New module commands
-    app.add_handler(CommandHandler("ratelimit", cmd_ratelimit, filters=chat_filter))
-    app.add_handler(CommandHandler("apifuzz", cmd_apifuzz, filters=chat_filter))
-
-    # v9.11 New commands
-    app.add_handler(CommandHandler("report", cmd_report, filters=chat_filter))
-    app.add_handler(CommandHandler("schedule", cmd_schedule, filters=chat_filter))
-
-    # v8.4.2: WebApp panel command
-    app.add_handler(CommandHandler("panel", cmd_panel, filters=chat_filter))
-
-    # Registration / auth commands (no chat_filter — allow DMs)
-    app.add_handler(CommandHandler("register", cmd_register))
-    app.add_handler(CommandHandler("myid", cmd_myid))
-    # Owner-only registration management
-    app.add_handler(CommandHandler("activate", cmd_activate))
-    app.add_handler(CommandHandler("deactivate", cmd_deactivate))
-    app.add_handler(CommandHandler("users", cmd_users))
+    
+    # All other handlers (Phase 1-6) are registered in pipeline/reporting.py
+    # to avoid duplicate registrations and maintain single source of truth
 
     # Ensure owner is always registered & activated
     _owner_p = get_pipeline(config)
