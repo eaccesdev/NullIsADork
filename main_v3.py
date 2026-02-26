@@ -2094,10 +2094,17 @@ class MadyDorkerPipeline:
         logger.info(f"[LLM] Re-scored {len(llm_scores)}/{len(urls)} URLs")
         return urls_resorted
 
-    def set_telegram_context(self, bot, chat_id):
-        """Store telegram bot and chat for progress messages."""
+    def set_telegram_context(self, bot, chat_id: int, report_group_id: int = None):
+        """Store telegram bot and chat for progress messages.
+        
+        Args:
+            bot: Telegram bot instance
+            chat_id: Primary chat ID for progress messages
+            report_group_id: Group ID for critical findings (auto-reporting)
+        """
         self._bot = bot
         self._chat_id = chat_id
+        self._report_chat_id = report_group_id or chat_id
 
     def set_report_group(self, chat_id: int):
         """Set a group/channel to receive all findings."""
