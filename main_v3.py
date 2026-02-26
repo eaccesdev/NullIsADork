@@ -48,7 +48,7 @@ Commands:
     /deepscan <url> — Deep scan a URL (crawl + extract + SQLi)
 """
 
-VERSION = "7.5.0"  # Phase 4: Nuclei CVE scanning, AI dork generation, enhanced reporting
+VERSION = "7.6.0"  # Phase 5: Enhanced reporting, attack chains, webhook notifications
 
 import os
 import sys
@@ -7451,6 +7451,8 @@ from pipeline.reporting import (
     cmd_cors, cmd_crlf, cmd_jwt, cmd_redirect, cmd_ssrf, cmd_websocket,
     # Command handlers (Phase 4: Advanced Tools & AI)
     cmd_nuclei, cmd_dorkgen,
+    # Command handlers (Phase 5: Intelligence & Reporting)
+    cmd_exportjson, cmd_webhooks, cmd_chains,
     reg_callback,
     # Global state
     scan_tasks,
