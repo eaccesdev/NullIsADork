@@ -5133,6 +5133,309 @@ async def cmd_fuzz(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await msg.edit_text(f"❌ Fuzz scan failed: {str(e)[:100]}", parse_mode="HTML")
 
 
+async def cmd_cors(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /cors <url> — CORS misconfiguration testing."""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update, registered=_is_user_registered(update.effective_user.id))
+    
+    if not context.args:
+        await update.message.reply_text(
+            "🔒 <b>CORS Scanner</b>\n\n"
+            "Usage: <code>/cors https://example.com</code>\n\n"
+            "Tests for:\n"
+            "• Wildcard CORS policies\n"
+            "• Credential-enabled CORS\n"
+            "• Null-origin bypass\n"
+            "• Subdomain trust exploitation",
+            parse_mode="HTML",
+        )
+        return
+    
+    url = context.args[0]
+    if not _is_internal_url(url):
+        await update.message.reply_text("⚠️ Invalid or internal URL")
+        return
+    
+    msg = await update.message.reply_text(f"🔒 Scanning CORS policies:\n`{url}`\n\n⏳ Please wait...", parse_mode="Markdown")
+    
+    try:
+        from cors_scanner import scan_cors
+        
+        results = await scan_cors(url)
+        
+        if results and results.get('vulnerabilities'):
+            response = f"🚨 <b>CORS Issues Found</b>\n\n"
+            response += f"🔴 Vulnerable: {len(results['vulnerabilities'])} issue(s)\n\n"
+            
+            for vuln in results['vulnerabilities'][:5]:
+                response += f"• {vuln.get('type', 'CORS Issue')}\n"
+                if vuln.get('description'):
+                    response += f"  {vuln['description']}\n"
+            
+            if len(results['vulnerabilities']) > 5:
+                response += f"\n... and {len(results['vulnerabilities']) - 5} more"
+            
+            await msg.edit_text(response, parse_mode="HTML")
+        else:
+            await msg.edit_text("✅ No CORS vulnerabilities detected", parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"CORS scan error: {e}")
+        await msg.edit_text(f"❌ CORS scan failed: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_crlf(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /crlf <url> — CRLF injection testing."""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update, registered=_is_user_registered(update.effective_user.id))
+    
+    if not context.args:
+        await update.message.reply_text(
+            "💉 <b>CRLF Injection Scanner</b>\n\n"
+            "Usage: <code>/crlf https://example.com</code>\n\n"
+            "Tests for:\n"
+            "• HTTP response splitting\n"
+            "• Header injection\n"
+            "• Cache poisoning\n"
+            "• Session fixation via CRLF",
+            parse_mode="HTML",
+        )
+        return
+    
+    url = context.args[0]
+    if not _is_internal_url(url):
+        await update.message.reply_text("⚠️ Invalid or internal URL")
+        return
+    
+    msg = await update.message.reply_text(f"💉 Scanning for CRLF injection:\n`{url}`\n\n⏳ Please wait...", parse_mode="Markdown")
+    
+    try:
+        from crlf_scanner import scan_crlf
+        
+        results = await scan_crlf(url)
+        
+        if results and results.get('vulnerabilities'):
+            response = f"🚨 <b>CRLF Injection Found</b>\n\n"
+            response += f"Found {len(results['vulnerabilities'])} injection point(s):\n\n"
+            
+            for vuln in results['vulnerabilities'][:5]:
+                response += f"• Parameter: {vuln.get('parameter', 'unknown')}\n"
+                response += f"  Risk: {vuln.get('risk_level', 'Medium')}\n"
+            
+            if len(results['vulnerabilities']) > 5:
+                response += f"\n... and {len(results['vulnerabilities']) - 5} more"
+            
+            await msg.edit_text(response, parse_mode="HTML")
+        else:
+            await msg.edit_text("✅ No CRLF injection points found", parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"CRLF scan error: {e}")
+        await msg.edit_text(f"❌ CRLF scan failed: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_jwt(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /jwt <token> — JWT token attack testing."""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update, registered=_is_user_registered(update.effective_user.id))
+    
+    if not context.args:
+        await update.message.reply_text(
+            "🔑 <b>JWT Scanner</b>\n\n"
+            "Usage: <code>/jwt eyJhbGc...</code>\n\n"
+            "Tests for:\n"
+            "• Weak algorithm (HS256)\n"
+            "• None algorithm bypass\n"
+            "• Known secrets/keys\n"
+            "• Signature validation flaws",
+            parse_mode="HTML",
+        )
+        return
+    
+    token = context.args[0]
+    
+    msg = await update.message.reply_text(f"🔑 Analyzing JWT token...\n\n⏳ Please wait...", parse_mode="Markdown")
+    
+    try:
+        from jwt_scanner import analyze_jwt
+        
+        results = await analyze_jwt(token)
+        
+        if results:
+            response = f"🔑 <b>JWT Analysis</b>\n\n"
+            
+            if results.get('vulnerabilities'):
+                response += f"🚨 <b>Vulnerabilities Found:</b>\n"
+                for vuln in results['vulnerabilities'][:5]:
+                    response += f"• {vuln.get('type', 'Unknown')}\n"
+                    if vuln.get('description'):
+                        response += f"  {vuln['description']}\n"
+            else:
+                response += "✅ No critical vulnerabilities detected\n\n"
+            
+            response += f"\n<b>Token Info:</b>\n"
+            if results.get('algorithm'):
+                response += f"• Algorithm: {results['algorithm']}\n"
+            if results.get('expiration'):
+                response += f"• Expires: {results['expiration']}\n"
+            if results.get('claims'):
+                response += f"• Claims: {len(results['claims'])}\n"
+            
+            await msg.edit_text(response, parse_mode="HTML")
+        else:
+            await msg.edit_text("❌ Invalid JWT token", parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"JWT scan error: {e}")
+        await msg.edit_text(f"❌ JWT scan failed: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_redirect(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /redirect <url> — open redirect testing."""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update, registered=_is_user_registered(update.effective_user.id))
+    
+    if not context.args:
+        await update.message.reply_text(
+            "🔀 <b>Open Redirect Scanner</b>\n\n"
+            "Usage: <code>/redirect https://example.com</code>\n\n"
+            "Tests for:\n"
+            "• URL redirect parameters\n"
+            "• Protocol-relative URLs\n"
+            "• Data URI schemes\n"
+            "• DOM-based redirects",
+            parse_mode="HTML",
+        )
+        return
+    
+    url = context.args[0]
+    if not _is_internal_url(url):
+        await update.message.reply_text("⚠️ Invalid or internal URL")
+        return
+    
+    msg = await update.message.reply_text(f"🔀 Testing for open redirects:\n`{url}`\n\n⏳ Please wait...", parse_mode="Markdown")
+    
+    try:
+        from redirect_scanner import scan_redirects
+        
+        results = await scan_redirects(url)
+        
+        if results and results.get('vulnerabilities'):
+            response = f"🚨 <b>Open Redirects Found</b>\n\n"
+            response += f"Found {len(results['vulnerabilities'])} redirect endpoint(s):\n\n"
+            
+            for vuln in results['vulnerabilities'][:5]:
+                response += f"• Parameter: {vuln.get('parameter', 'unknown')}\n"
+                response += f"  Dangerous destination: {vuln.get('destination', 'n/a')}\n"
+            
+            if len(results['vulnerabilities']) > 5:
+                response += f"\n... and {len(results['vulnerabilities']) - 5} more"
+            
+            await msg.edit_text(response, parse_mode="HTML")
+        else:
+            await msg.edit_text("✅ No open redirects found", parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"Redirect scan error: {e}")
+        await msg.edit_text(f"❌ Redirect scan failed: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_ssrf(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /ssrf <url> — SSRF vulnerability testing."""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update, registered=_is_user_registered(update.effective_user.id))
+    
+    if not context.args:
+        await update.message.reply_text(
+            "🌐 <b>SSRF Scanner</b>\n\n"
+            "Usage: <code>/ssrf https://example.com</code>\n\n"
+            "Tests for:\n"
+            "• URL-fetch parameters\n"
+            "• DNS rebinding\n"
+            "• Internal IP access\n"
+            "• Metadata service abuse",
+            parse_mode="HTML",
+        )
+        return
+    
+    url = context.args[0]
+    if not _is_internal_url(url):
+        await update.message.reply_text("⚠️ Invalid or internal URL")
+        return
+    
+    msg = await update.message.reply_text(f"🌐 Scanning for SSRF vulnerabilities:\n`{url}`\n\n⏳ Please wait...", parse_mode="Markdown")
+    
+    try:
+        from ssrf_scanner import scan_ssrf
+        
+        results = await scan_ssrf(url)
+        
+        if results and results.get('vulnerabilities'):
+            response = f"🚨 <b>SSRF Vulnerabilities Found</b>\n\n"
+            response += f"⚠️ Discovered {len(results['vulnerabilities'])} potential SSRF endpoint(s):\n\n"
+            
+            for vuln in results['vulnerabilities'][:5]:
+                response += f"• {vuln.get('parameter', 'unknown')}\n"
+                if vuln.get('accessible_urls'):
+                    response += f"  Can reach: {', '.join(vuln['accessible_urls'][:3])}\n"
+            
+            if len(results['vulnerabilities']) > 5:
+                response += f"\n... and {len(results['vulnerabilities']) - 5} more"
+            
+            await msg.edit_text(response, parse_mode="HTML")
+        else:
+            await msg.edit_text("✅ No SSRF vulnerabilities detected", parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"SSRF scan error: {e}")
+        await msg.edit_text(f"❌ SSRF scan failed: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_websocket(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /websocket <url> — WebSocket security testing."""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update, registered=_is_user_registered(update.effective_user.id))
+    
+    if not context.args:
+        await update.message.reply_text(
+            "🔌 <b>WebSocket Scanner</b>\n\n"
+            "Usage: <code>/websocket https://example.com</code>\n\n"
+            "Tests for:\n"
+            "• Missing CSRF tokens\n"
+            "• Unvalidated message handling\n"
+            "• Cross-site WebSocket hijacking\n"
+            "• Insecure message protocols",
+            parse_mode="HTML",
+        )
+        return
+    
+    url = context.args[0]
+    if not _is_internal_url(url):
+        await update.message.reply_text("⚠️ Invalid or internal URL")
+        return
+    
+    msg = await update.message.reply_text(f"🔌 Scanning WebSocket endpoints:\n`{url}`\n\n⏳ Please wait...", parse_mode="Markdown")
+    
+    try:
+        from websocket_scanner import scan_websocket
+        
+        results = await scan_websocket(url)
+        
+        if results and results.get('endpoints'):
+            response = f"🔌 <b>WebSocket Analysis</b>\n\n"
+            response += f"Found {len(results['endpoints'])} WebSocket endpoint(s):\n\n"
+            
+            for endpoint in results['endpoints'][:5]:
+                response += f"• {endpoint.get('url', 'unknown')}\n"
+                if endpoint.get('vulnerabilities'):
+                    response += f"  Issues: {', '.join(endpoint['vulnerabilities'][:2])}\n"
+            
+            if len(results['endpoints']) > 5:
+                response += f"\n... and {len(results['endpoints']) - 5} more"
+            
+            await msg.edit_text(response, parse_mode="HTML")
+        else:
+            await msg.edit_text("✅ No insecure WebSocket endpoints found", parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"WebSocket scan error: {e}")
+        await msg.edit_text(f"❌ WebSocket scan failed: {str(e)[:100]}", parse_mode="HTML")
+
+
 def _is_user_registered(user_id: int) -> bool:
     """Check if a user is registered in the database."""
     try:
@@ -5208,6 +5511,14 @@ def main(config: DorkerConfig = None):
     app.add_handler(CommandHandler("graphql", cmd_graphql, filters=chat_filter))
     app.add_handler(CommandHandler("subs", cmd_subs, filters=chat_filter))
     app.add_handler(CommandHandler("fuzz", cmd_fuzz, filters=chat_filter))
+    
+    # PHASE 3: Additional vulnerability scanners
+    app.add_handler(CommandHandler("cors", cmd_cors, filters=chat_filter))
+    app.add_handler(CommandHandler("crlf", cmd_crlf, filters=chat_filter))
+    app.add_handler(CommandHandler("jwt", cmd_jwt, filters=chat_filter))
+    app.add_handler(CommandHandler("redirect", cmd_redirect, filters=chat_filter))
+    app.add_handler(CommandHandler("ssrf", cmd_ssrf, filters=chat_filter))
+    app.add_handler(CommandHandler("websocket", cmd_websocket, filters=chat_filter))
 
 # -- End moved code --
 

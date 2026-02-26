@@ -48,7 +48,7 @@ Commands:
     /deepscan <url> — Deep scan a URL (crawl + extract + SQLi)
 """
 
-VERSION = "7.3.0"  # Phase 2: Advanced vulnerability scanners
+VERSION = "7.4.0"  # Phase 3: CORS, CRLF, JWT, Redirect, SSRF, WebSocket scanners
 
 import os
 import sys
@@ -7447,6 +7447,8 @@ from pipeline.reporting import (
     cmd_setgroup,
     # Command handlers (Phase 2: Advanced Scanners)
     cmd_xss, cmd_ssti, cmd_lfi, cmd_nosql, cmd_graphql, cmd_subs, cmd_fuzz,
+    # Command handlers (Phase 3: Additional Scanners)
+    cmd_cors, cmd_crlf, cmd_jwt, cmd_redirect, cmd_ssrf, cmd_websocket,
     reg_callback,
     # Global state
     scan_tasks,
