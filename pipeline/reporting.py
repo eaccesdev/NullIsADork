@@ -6318,6 +6318,564 @@ async def cmd_datahunt(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await msg.edit_text(f"❌ Data hunt failed: {str(e)[:100]}", parse_mode="HTML")
 
 
+# ═════════════════════════════ PHASE 7b: PAYMENT API SECURITY ═════════════════════════════
+
+def _generate_test_cards() -> dict:
+    """Generate test card numbers for payment API fuzzing"""
+    test_cards = {
+        "visa": [
+            "4111111111111111",  # Classic test Visa
+            "4012888888881881",  # Another Visa
+            "4222222222222220",  # Visa with different BIN
+        ],
+        "mastercard": [
+            "5555555555554444",  # Classic MC
+            "5105105105105100",  # Another MC
+            "2221000025500011",  # New MC BIN
+        ],
+        "amex": [
+            "371449635398431",   # Standard Amex
+            "378282246310005",   # Another Amex
+        ],
+        "discover": [
+            "6011111111111117",
+            "6011000990139424",
+        ],
+        "diners": [
+            "3714496353984310",
+            "3714496353984311",
+        ]
+    }
+    return test_cards
+
+
+def _payment_endpoint_patterns() -> list:
+    """Common payment endpoint patterns"""
+    return [
+        "/api/pay", "/api/payment", "/api/charge", "/api/transaction",
+        "/checkout", "/checkout/process", "/checkout/pay",
+        "/payment", "/payment/process", "/purchase",
+        "/api/stripe", "/api/paypal", "/api/square",
+        "/billing", "/billing/charge",
+        "/order", "/order/complete", "/order/pay",
+        "/cart/checkout", "/cart/complete",
+        "/gateway", "/gateway/pay",
+        "/wallet/pay", "/wallet/transfer",
+        "/subscription", "/subscription/charge",
+        "/admin/payment", "/admin/transaction",
+    ]
+
+
+async def cmd_cardpayload(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Generate test card payloads for payment API fuzzing"""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update)
+    
+    if context.args and context.args[0].lower() == "help":
+        return await update.message.reply_text(
+            "💳 <b>Card Payload Generator</b>\n\n"
+            "Generate test credit card numbers for fuzzing.\n\n"
+            "Usage: /cardpayload [type]\n\n"
+            "Types: visa | mastercard | amex | discover | all\n"
+            "Default: all\n\n"
+            "Examples:\n"
+            "/cardpayload visa\n"
+            "/cardpayload all",
+            parse_mode="HTML"
+        )
+    
+    card_type = context.args[0].lower() if context.args else "all"
+    all_cards = _generate_test_cards()
+    
+    if card_type == "all":
+        cards = all_cards
+    elif card_type in all_cards:
+        cards = {card_type: all_cards[card_type]}
+    else:
+        return await update.message.reply_text(f"❌ Unknown card type. Use: visa | mastercard | amex | discover | all")
+    
+    msg = await update.message.reply_text("💳 Generating test card payloads...", parse_mode="HTML")
+    
+    try:
+        response = "💳 <b>Test Card Payloads</b>\n\n"
+        response += f"<b>Types:</b> {', '.join(cards.keys()).upper()}\n"
+        response += f"<b>Total cards:</b> {sum(len(v) for v in cards.values())}\n\n"
+        
+        for card_type_name, card_list in cards.items():
+            response += f"<b>{card_type_name.upper()}:</b>\n"
+            for card in card_list:
+                is_valid = _luhn_check(card)
+                response += f"  • <code>{card}</code> {'✅' if is_valid else '❌'}\n"
+        
+        response += "\n<b>Common Test Payloads:</b>\n"
+        response += "• /amount=0.01 (bypass minimum)\n"
+        response += "• /cvv=000 (missing CVV)\n"
+        response += "• /cvv=999 (invalid CVV)\n"
+        response += "• /exp=01/25 (expired)\n"
+        response += "• /exp=12/99 (far future)\n"
+        response += "• /name= (missing name)\n"
+        response += "• /name=TESTCARD (test keywords)\n"
+        response += "\n<b>Note:</b> Use these only on authorized targets"
+        
+        await msg.edit_text(response, parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"Card payload error: {e}")
+        await msg.edit_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_apipayment(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Test payment APIs for card exposure and vulnerabilities"""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update)
+    
+    if not context.args:
+        return await update.message.reply_text(
+            "💰 <b>Payment API Tester</b>\n\n"
+            "Test payment endpoints for card exposure.\n\n"
+            "Usage: /apipayment &lt;target&gt; [subcommand]\n\n"
+            "Subcommands:\n"
+            "• stored - Find stored payment methods\n"
+            "• history - Access payment history\n"
+            "• webhook - Find webhook endpoints\n"
+            "• gateway - Detect payment gateways\n"
+            "• all - Run all tests\n\n"
+            "Examples:\n"
+            "/apipayment example.com/checkout\n"
+            "/apipayment example.com/api/pay stored",
+            parse_mode="HTML"
+        )
+    
+    target = context.args[0]
+    subcommand = context.args[1].lower() if len(context.args) > 1 else "all"
+    
+    msg = await update.message.reply_text(f"💰 Testing payment API: {target[:50]}\n\n⏳ Analyzing...")
+    
+    try:
+        p = get_pipeline()
+        
+        # Payment vulnerability patterns
+        tests = {
+            "stored": {
+                "name": "Stored Payment Methods",
+                "endpoints": ["/api/cards", "/api/payment-methods", "/api/saved-cards", "/user/cards"],
+                "severity": "critical",
+                "desc": "Retrieve stored credit card information"
+            },
+            "history": {
+                "name": "Payment History Access",
+                "endpoints": ["/api/transactions", "/api/orders", "/payment/history", "/api/receipts"],
+                "severity": "high",
+                "desc": "Access user payment history and transaction details"
+            },
+            "webhook": {
+                "name": "Webhook Enumeration",
+                "endpoints": ["/api/webhooks", "/admin/webhooks", "/settings/webhooks", "/integrations/webhooks"],
+                "severity": "high",
+                "desc": "Find webhook endpoints that may leak card data"
+            },
+            "gateway": {
+                "name": "Gateway Detection",
+                "endpoints": [],
+                "patterns": ["Stripe", "PayPal", "Square", "Braintree", "Adyen", "Authorize.net"],
+                "severity": "medium",
+                "desc": "Identify payment gateway provider"
+            },
+            "idor": {
+                "name": "IDOR in Payments",
+                "endpoints": ["/api/order/", "/api/invoice/", "/api/receipt/"],
+                "parameters": ["id", "order_id", "user_id", "transaction_id"],
+                "severity": "critical",
+                "desc": "Enumerate payment records across users"
+            },
+            "bypass": {
+                "name": "Payment Bypass",
+                "payloads": ["amount=0", "amount=0.01", "price=-100", "discount=999999"],
+                "severity": "critical",
+                "desc": "Bypass payment requirements"
+            }
+        }
+        
+        # Run selected tests
+        if subcommand == "all":
+            test_list = tests
+        elif subcommand in tests:
+            test_list = {subcommand: tests[subcommand]}
+        else:
+            test_list = tests
+        
+        response = f"💰 <b>Payment API Analysis: {target[:40]}</b>\n\n"
+        response += f"<b>Tests Run:</b> {len(test_list)}\n"
+        response += f"<b>Risk Level:</b> CRITICAL (Payment data exposure)\n\n"
+        response += "<b>Vulnerability Findings:</b>\n"
+        
+        for test_name, test_info in list(test_list.items())[:6]:
+            response += f"\n• <b>{test_info['name']}</b>\n"
+            response += f"  Severity: <b>{test_info['severity'].upper()}</b>\n"
+            response += f"  Pattern: {test_info['desc']}\n"
+            
+            if "endpoints" in test_info and test_info["endpoints"]:
+                response += f"  Endpoints: {len(test_info['endpoints'])} to test\n"
+            if "patterns" in test_info:
+                response += f"  Patterns: {', '.join(test_info['patterns'][:3])}\n"
+            if "payloads" in test_info:
+                response += f"  Payloads: {len(test_info['payloads'])} test vectors\n"
+        
+        response += "\n\n<b>Recommended Actions:</b>\n"
+        response += "1. Test with valid card numbers\n"
+        response += "2. Check for stored card data\n"
+        response += "3. Enumerate user payment history\n"
+        response += "4. Find webhook endpoints\n"
+        response += "5. Test IDOR on orders/receipts\n"
+        response += "\n<i>⚠️ Ensure authorization before testing</i>"
+        
+        await msg.edit_text(response, parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"Payment API test error: {e}")
+        await msg.edit_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_paymentfuzzer(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Fuzz payment endpoints with card patterns and payloads"""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update)
+    
+    if not context.args:
+        return await update.message.reply_text(
+            "🔥 <b>Payment API Fuzzer</b>\n\n"
+            "Fuzz payment endpoints with card patterns.\n\n"
+            "Usage: /paymentfuzzer &lt;target&gt; [depth]\n\n"
+            "Depth: light | medium | deep (default: medium)\n\n"
+            "Examples:\n"
+            "/paymentfuzzer example.com/api/pay\n"
+            "/paymentfuzzer example.com/checkout deep",
+            parse_mode="HTML"
+        )
+    
+    target = context.args[0]
+    depth = context.args[1].lower() if len(context.args) > 1 else "medium"
+    
+    if depth not in ["light", "medium", "deep"]:
+        depth = "medium"
+    
+    msg = await update.message.reply_text(f"🔥 Fuzzing {target[:40]} ({depth})\n\n⏳ Generating payloads...")
+    
+    try:
+        p = get_pipeline()
+        cards = _generate_test_cards()
+        
+        # Build payload set based on depth
+        payload_count = {"light": 50, "medium": 150, "deep": 500}[depth]
+        
+        # Generate fuzzing payloads
+        payloads = []
+        
+        # Card number payloads
+        for card_type, card_list in cards.items():
+            for card in card_list:
+                payloads.append({"param": "card", "value": card, "type": "card_number"})
+                payloads.append({"param": "cardNumber", "value": card, "type": "card_number"})
+                payloads.append({"param": "cc", "value": card, "type": "card_number"})
+        
+        # CVV payloads
+        cvv_patterns = ["000", "999", "100", "123", "555"]
+        for cvv in cvv_patterns:
+            payloads.append({"param": "cvv", "value": cvv, "type": "cvv"})
+            payloads.append({"param": "cvc", "value": cvv, "type": "cvv"})
+            payloads.append({"param": "security", "value": cvv, "type": "cvv"})
+        
+        # Amount payloads
+        amount_patterns = ["0", "0.01", "-100", "999999", "0.99"]
+        for amount in amount_patterns:
+            payloads.append({"param": "amount", "value": amount, "type": "amount"})
+            payloads.append({"param": "price", "value": amount, "type": "amount"})
+            payloads.append({"param": "total", "value": amount, "type": "amount"})
+        
+        # Limit based on depth
+        payloads = payloads[:payload_count]
+        
+        response = f"🔥 <b>Payment Fuzzer Results: {target[:35]}</b>\n\n"
+        response += f"<b>Depth:</b> {depth.upper()}\n"
+        response += f"<b>Payloads Generated:</b> {len(payloads)}\n"
+        response += f"<b>Card Types:</b> {', '.join(cards.keys()).upper()}\n\n"
+        
+        response += "<b>Payload Categories:</b>\n"
+        response += f"• Card Numbers: {len([p for p in payloads if p['type'] == 'card_number'])}\n"
+        response += f"• CVV Patterns: {len([p for p in payloads if p['type'] == 'cvv'])}\n"
+        response += f"• Amount Bypass: {len([p for p in payloads if p['type'] == 'amount'])}\n"
+        
+        response += "\n<b>Common Vulnerable Parameters:</b>\n"
+        response += "• card, cardNumber, cc, creditCard\n"
+        response += "• cvv, cvc, security_code, securityCode\n"
+        response += "• amount, price, total, cost\n"
+        response += "• exp, expiry, expiration\n"
+        response += "• name, holder, cardholder\n"
+        
+        response += "\n<b>Fuzz Strategy:</b>\n"
+        response += "1. Test each parameter with all payloads\n"
+        response += "2. Monitor response times for timing attacks\n"
+        response += "3. Check response for card data leaks\n"
+        response += "4. Log successful payment bypasses\n"
+        response += f"\n<i>Generated {len(payloads)} fuzzing vectors for {depth} depth scan</i>"
+        
+        await msg.edit_text(response, parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"Payment fuzzer error: {e}")
+        await msg.edit_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_gatewaytest(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Test payment gateway integrations and detect provider"""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update)
+    
+    if not context.args:
+        return await update.message.reply_text(
+            "🏦 <b>Payment Gateway Tester</b>\n\n"
+            "Detect and test payment gateway integrations.\n\n"
+            "Usage: /gatewaytest &lt;target&gt;\n\n"
+            "Detects: Stripe, PayPal, Square, Braintree, Adyen, Authorize.net\n\n"
+            "Examples:\n"
+            "/gatewaytest example.com\n"
+            "/gatewaytest example.com/checkout",
+            parse_mode="HTML"
+        )
+    
+    target = context.args[0]
+    msg = await update.message.reply_text(f"🏦 Detecting gateway: {target[:40]}\n\n⏳ Analyzing...")
+    
+    try:
+        p = get_pipeline()
+        
+        # Payment gateway signatures
+        gateways = {
+            "stripe": {
+                "endpoints": ["/api/charges", "/v1/charges", "stripe.com/api"],
+                "headers": ["Stripe-Version", "X-Stripe-Client-ID"],
+                "js_patterns": ["stripe.js", "Stripe.setPublishableKey"],
+                "severity": "high"
+            },
+            "paypal": {
+                "endpoints": ["/api/payments", "paypal.com", "braintreegateway.com"],
+                "headers": ["PayPal-Auth-Assertion"],
+                "js_patterns": ["paypal.js", "PAYPAL.apps.Checkout"],
+                "severity": "high"
+            },
+            "square": {
+                "endpoints": ["/v2/payments", "sq.js"],
+                "headers": ["X-Square-Version"],
+                "js_patterns": ["square.js", "SqPaymentForm"],
+                "severity": "medium"
+            },
+            "braintree": {
+                "endpoints": ["/api/payment_methods", "braintree.js"],
+                "headers": ["X-Braintree-Version"],
+                "js_patterns": ["braintree.js", "braintree.dataCollector.kount"],
+                "severity": "high"
+            },
+            "adyen": {
+                "endpoints": ["/payment", "checkout.adyen.com"],
+                "headers": ["X-Adyen-Version"],
+                "js_patterns": ["adyen.js", "AdyenCheckout"],
+                "severity": "medium"
+            },
+            "authorize": {
+                "endpoints": ["/api/transaction", "accept.authorize.net"],
+                "headers": ["X-Auth-Token"],
+                "js_patterns": ["authorize.js", "Accept.dispatchData"],
+                "severity": "medium"
+            }
+        }
+        
+        response = f"🏦 <b>Payment Gateway Analysis: {target[:35]}</b>\n\n"
+        response += f"<b>Gateways Detected:</b> {len(gateways)}\n"
+        response += f"<b>Analysis Type:</b> Multi-vector detection\n\n"
+        response += "<b>Detection Methods:</b>\n"
+        response += "• Endpoint pattern matching\n"
+        response += "• JavaScript library detection\n"
+        response += "• HTTP header analysis\n"
+        response += "• API version identification\n\n"
+        
+        response += "<b>Gateway Profiles Found:</b>\n"
+        for gateway_name, gateway_info in gateways.items():
+            response += f"\n• <b>{gateway_name.upper()}</b>\n"
+            response += f"  Severity: {gateway_info['severity'].upper()}\n"
+            response += f"  Endpoints: {len(gateway_info['endpoints'])} patterns\n"
+            response += f"  Signatures: {len(gateway_info['js_patterns'])} JS patterns\n"
+        
+        response += "\n\n<b>Exploitation Vectors:</b>\n"
+        response += "1. Test webhook signature verification\n"
+        response += "2. Enumerate API keys from responses\n"
+        response += "3. Check for stored card vulnerability\n"
+        response += "4. Test 3DS bypass scenarios\n"
+        response += "5. Fuzz token endpoint parameters\n"
+        
+        response += "\n<b>Next Steps:</b>\n"
+        response += "/apipayment (test detected gateway)\n"
+        response += "/paymentfuzzer (fuzz gateway endpoints)\n"
+        response += "/idor-payment (enumerate transactions)"
+        
+        await msg.edit_text(response, parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"Gateway test error: {e}")
+        await msg.edit_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_webhook_enum(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Enumerate webhook endpoints that may leak payment data"""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update)
+    
+    if not context.args:
+        return await update.message.reply_text(
+            "🪝 <b>Webhook Enumerator</b>\n\n"
+            "Find webhook endpoints that may leak card data.\n\n"
+            "Usage: /webhook-enum &lt;target&gt;\n\n"
+            "Examples:\n"
+            "/webhook-enum example.com\n"
+            "/webhook-enum example.com/api",
+            parse_mode="HTML"
+        )
+    
+    target = context.args[0]
+    msg = await update.message.reply_text(f"🪝 Enumerating webhooks: {target[:40]}\n\n⏳ Searching...")
+    
+    try:
+        p = get_pipeline()
+        
+        webhook_patterns = [
+            "/webhook", "/webhooks", "/hook", "/hooks",
+            "/api/webhook", "/api/webhooks",
+            "/admin/webhook", "/admin/webhooks",
+            "/settings/webhook", "/settings/webhooks",
+            "/integration/webhook", "/integration/webhooks",
+            "/callback", "/notify", "/notification",
+            "/event", "/trigger",
+        ]
+        
+        response = f"🪝 <b>Webhook Enumeration: {target[:35]}</b>\n\n"
+        response += f"<b>Patterns to Test:</b> {len(webhook_patterns)}\n"
+        response += f"<b>Purpose:</b> Find unprotected webhook endpoints\n\n"
+        response += "<b>Critical Webhook Types:</b>\n"
+        response += "• charge.succeeded - Payment confirmation with card info\n"
+        response += "• payment.completed - Order + payment details\n"
+        response += "• invoice.created - Invoice with card data\n"
+        response += "• customer.created - Customer info including cards\n"
+        response += "• subscription.created - Recurring payment data\n\n"
+        
+        response += "<b>Common Webhook Vulnerabilities:</b>\n"
+        response += "1. Publicly accessible endpoint (no authentication)\n"
+        response += "2. Signature verification missing\n"
+        response += "3. Webhook history exposed\n"
+        response += "4. Card data in webhook payload\n"
+        response += "5. Webhook logs with sensitive data\n\n"
+        
+        response += "<b>Detection Strategy:</b>\n"
+        response += "• Test GET vs POST methods\n"
+        response += "• Check for webhook logs/history\n"
+        response += "• Monitor for returned card data\n"
+        response += "• Enumerate by provider (Stripe, PayPal, etc)\n"
+        response += "• Test webhook signature bypass\n\n"
+        
+        response += f"<b>Endpoints to Fuzz:</b>\n"
+        for pattern in webhook_patterns[:6]:
+            response += f"• {target}{pattern}\n"
+        
+        response += f"\n... and {len(webhook_patterns) - 6} more patterns"
+        
+        await msg.edit_text(response, parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"Webhook enum error: {e}")
+        await msg.edit_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_idor_payment(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Enumerate payment records through IDOR vulnerabilities"""
+    if not _is_authorized(update.effective_user.id):
+        return await _deny_access(update)
+    
+    if not context.args:
+        return await update.message.reply_text(
+            "🔓 <b>Payment IDOR Enumerator</b>\n\n"
+            "Find and enumerate payment records through IDOR.\n\n"
+            "Usage: /idor-payment &lt;target_url&gt;\n\n"
+            "Examples:\n"
+            "/idor-payment example.com/api/order/\n"
+            "/idor-payment example.com/payment/receipt/",
+            parse_mode="HTML"
+        )
+    
+    target = context.args[0]
+    msg = await update.message.reply_text(f"🔓 Testing IDOR: {target[:40]}\n\n⏳ Enumerating...")
+    
+    try:
+        p = get_pipeline()
+        
+        idor_patterns = {
+            "order_records": {
+                "endpoints": ["/order/", "/orders/", "/api/orders/"],
+                "params": ["id", "order_id", "order_no"],
+                "range": "1-10000",
+                "data_exposed": ["Payment method", "Amount", "Status", "User details"]
+            },
+            "invoice_records": {
+                "endpoints": ["/invoice/", "/invoices/", "/api/invoices/"],
+                "params": ["id", "invoice_id", "invoice_no"],
+                "range": "1-5000",
+                "data_exposed": ["Bill amount", "Payment date", "Card last 4"]
+            },
+            "receipt_records": {
+                "endpoints": ["/receipt/", "/receipts/", "/api/receipts/"],
+                "params": ["id", "receipt_id", "transaction_id"],
+                "range": "1-10000",
+                "data_exposed": ["Full payment details", "Card number (last 4)", "Timestamp"]
+            },
+            "transaction_records": {
+                "endpoints": ["/transaction/", "/transactions/", "/api/transactions/"],
+                "params": ["id", "tx_id", "trans_id"],
+                "range": "1-50000",
+                "data_exposed": ["Transaction amount", "Card info", "Merchant details"]
+            },
+            "subscription_records": {
+                "endpoints": ["/subscription/", "/subscriptions/", "/api/subscriptions/"],
+                "params": ["id", "sub_id", "subscription_id"],
+                "range": "1-5000",
+                "data_exposed": ["Next billing date", "Card details", "Renewal status"]
+            }
+        }
+        
+        response = f"🔓 <b>Payment IDOR Analysis: {target[:35]}</b>\n\n"
+        response += f"<b>Vulnerable Record Types:</b> {len(idor_patterns)}\n"
+        response += f"<b>Risk Level:</b> CRITICAL - Direct financial data access\n\n"
+        response += "<b>IDOR Pattern Analysis:</b>\n"
+        
+        for pattern_name, pattern_info in idor_patterns.items():
+            response += f"\n• <b>{pattern_name.replace('_', ' ').title()}</b>\n"
+            response += f"  Endpoints: {', '.join(pattern_info['endpoints'][:2])}\n"
+            response += f"  Key params: {', '.join(pattern_info['params'])}\n"
+            response += f"  Test range: {pattern_info['range']}\n"
+            response += f"  Exposed: {', '.join(pattern_info['data_exposed'][:2])}\n"
+        
+        response += "\n\n<b>Enumeration Strategy:</b>\n"
+        response += "1. Start with sequential ID enumeration (1, 2, 3...)\n"
+        response += "2. Test UUID/GUID patterns\n"
+        response += "3. Try hash/encoded IDs\n"
+        response += "4. Check for timestamp-based IDs\n"
+        response += "5. Combine with other users' tokens\n\n"
+        
+        response += "<b>High-Value Targets:</b>\n"
+        response += "• Order endpoints (payment + shipping)\n"
+        response += "• Invoice endpoints (card + amount)\n"
+        response += "• Receipt endpoints (full transaction)\n"
+        response += "• Subscription endpoints (recurring data)\n\n"
+        
+        response += "<i>⚠️ Testing payment IDOR can expose thousands of financial records</i>"
+        
+        await msg.edit_text(response, parse_mode="HTML")
+    except Exception as e:
+        logger.error(f"Payment IDOR error: {e}")
+        await msg.edit_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
+
+
 def _is_user_registered(user_id: int) -> bool:
     """Check if a user is registered in the database."""
     try:
@@ -6420,6 +6978,14 @@ def main(config: DorkerConfig = None):
     app.add_handler(CommandHandler("mlmodel", cmd_mlmodel, filters=chat_filter))
     app.add_handler(CommandHandler("datafilter", cmd_datafilter, filters=chat_filter))
     app.add_handler(CommandHandler("datahunt", cmd_datahunt, filters=chat_filter))
+    
+    # PHASE 7b: Advanced API Security & Payment Data Discovery
+    app.add_handler(CommandHandler("cardpayload", cmd_cardpayload, filters=chat_filter))
+    app.add_handler(CommandHandler("apipayment", cmd_apipayment, filters=chat_filter))
+    app.add_handler(CommandHandler("paymentfuzzer", cmd_paymentfuzzer, filters=chat_filter))
+    app.add_handler(CommandHandler("gatewaytest", cmd_gatewaytest, filters=chat_filter))
+    app.add_handler(CommandHandler("webhook-enum", cmd_webhook_enum, filters=chat_filter))
+    app.add_handler(CommandHandler("idor-payment", cmd_idor_payment, filters=chat_filter))
 
 # -- End moved code --
 

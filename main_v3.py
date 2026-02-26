@@ -48,7 +48,7 @@ Commands:
     /deepscan <url> — Deep scan a URL (crawl + extract + SQLi)
 """
 
-VERSION = "8.0.0"  # Phase 7a: Data-aware ML models, sensitive data detection
+VERSION = "8.1.0"  # Phase 7b: Advanced API security, payment data discovery
 
 import os
 import sys
@@ -7457,6 +7457,8 @@ from pipeline.reporting import (
     cmd_mlfilter, cmd_pluginmgr, cmd_businesslogic,
     # Command handlers (Phase 7a: Data-Aware ML)
     cmd_mlmodel, cmd_datafilter, cmd_datahunt,
+    # Command handlers (Phase 7b: Payment API Security)
+    cmd_cardpayload, cmd_apipayment, cmd_paymentfuzzer, cmd_gatewaytest, cmd_webhook_enum, cmd_idor_payment,
     reg_callback,
     # Global state
     scan_tasks,
