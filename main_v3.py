@@ -48,7 +48,7 @@ Commands:
     /deepscan <url> — Deep scan a URL (crawl + extract + SQLi)
 """
 
-VERSION = "8.3.0"  # Phase 7d: Autonomous card data + database credential extraction
+VERSION = "8.4.0"  # Phase 7e: Autonomous data exfiltration via DNS/HTTP/OOB
 
 import os
 import sys
