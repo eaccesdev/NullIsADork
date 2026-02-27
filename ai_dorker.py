@@ -209,63 +209,20 @@ Focus on:
 - Stores running on HTTP without SSL on checkout pages
 {context}""",
 
-    "store_finder": """Generate {n} Google dorks to discover REAL online stores with weakly secured payment processing.
-The goal is finding actual e-commerce stores we can test for SQLi, not documentation or tutorials.
-Focus on SPECIFIC injectable patterns:
+    "store_finder": """Generate {n} Google dorks to find real e-commerce stores with weak security, injectable params, or exposed payment keys.
 
-HIGH PRIORITY — Stores with injectable product URL parameters:
-- inurl:"product.php?id=" "add to cart" "price" — classic PHP stores
-- inurl:"item.php?id=" "buy now" "checkout" — custom cart systems
-- inurl:"shop.php?cat=" "add to cart" — category injection
-- inurl:"details.php?pid=" "price" "$" — product detail pages
-- inurl:"view_product.php?id=" "quantity" — vulnerable product views
-- inurl:"catalog.php?category_id=" "products" — catalog browsing
-- inurl:"order.php?product=" "checkout" "total" — order flow injection
-- "product_info.php?products_id=" "add to cart" — osCommerce pattern
-- "index.php?route=product/product&product_id=" — OpenCart pattern
-- inurl:"goods.php?id=" "buy" "cart" — international store pattern
+Target these patterns (mix and vary all {n} dorks):
+1. Injectable product pages: inurl:"product.php?id=" "add to cart" "price" -github -docs
+2. SQL-error-disclosing stores: "mysql_fetch" "add to cart" OR "SQL syntax" inurl:".php?id=" "product"
+3. Legacy cart software: "powered by osCommerce" OR "powered by CubeCart" OR "powered by Zen Cart" "add to cart"
+4. OpenCart/osCommerce params: "index.php?route=product/product&product_id=" -github OR "product_info.php?products_id=" "add to cart"
+5. Exposed Stripe keys on stores: intext:"pk_live_" "add to cart" "price" -github -stripe.com -docs
+6. Regional stores with weak infra: site:.bd OR site:.pk OR site:.ng OR site:.vn inurl:".php?id=" "add to cart"
+7. High-value niches: "jewelry" OR "pharmacy" OR "electronics" inurl:".php?id=" "add to cart" "$" -github
+8. MSSQL/ODBC error stores: "Unclosed quotation mark" "checkout" OR "ODBC" "product" "add to cart"
 
-CRITICAL — Stores already showing SQL errors (proven injectable):
-- "mysql_fetch" "add to cart" "price" — MySQL error on product pages
-- "SQL syntax" "product" "cart" inurl:".php?id=" — syntax error + store
-- "Unclosed quotation mark" "checkout" "price" — MSSQL error on store
-- "ODBC" "product" "add to cart" — ODBC driver error on store
-- "Warning:" "mysql" "product" "price" — PHP warning + store context
-
-REGIONAL STORES — Developing markets (weak security infrastructure):
-- site:.bd inurl:".php?id=" "add to cart" — Bangladesh
-- site:.pk inurl:".php?id=" "add to cart" — Pakistan
-- site:.ng inurl:".php?id=" "add to cart" — Nigeria
-- site:.ke inurl:".php?id=" "add to cart" — Kenya
-- site:.vn inurl:".php?id=" "add to cart" — Vietnam
-- site:.ph inurl:".php?id=" "add to cart" — Philippines
-- site:.id inurl:".php?id=" "add to cart" — Indonesia
-- site:.lk inurl:".php?id=" "add to cart" — Sri Lanka
-- site:.com.br inurl:".php?id=" "comprar" — Brazil
-- site:.com.mx inurl:".php?id=" "agregar" — Mexico
-
-NICHE VERTICALS — High-value merchant categories on weak platforms:
-- "jewelry" OR "watches" inurl:".php?id=" "add to cart" "price" — high ticket
-- "electronics" inurl:".php?id=" "add to cart" "$" — electronics stores
-- "supplements" OR "vitamins" inurl:".php?id=" "add to cart" — health stores
-- "auto parts" OR "car parts" inurl:".php?id=" "add to cart" — auto parts
-- "pharmacy" inurl:".php?id=" "order" "cart" — pharmacy stores
-
-EXPOSED PAYMENT KEYS ON STORES:
-- intext:"pk_live_" "add to cart" "price" -github -stripe.com -docs
-- intext:"pk_live_" "product" "checkout" -github -docs
-- "braintree" "authorization" "add to cart" -github -docs
-- "paypal.com/sdk/js" "client-id" "add to cart" -github
-
-ABANDONED / OUTDATED CART SOFTWARE:
-- "powered by osCommerce" "add to cart" — abandoned CMS
-- "powered by Zen Cart" "add to cart" — osCommerce fork
-- "powered by CubeCart" "add to cart" — known SQLi history
-- "powered by X-Cart" "add to cart" — frequent misconfiguration
-- "powered by AbanteCart" "add to cart" — tiny userbase, no security
-- "powered by LiteCart" "add to cart" — lightweight, weak security
-- "powered by TomatoCart" — abandoned fork
-- "Loaded Commerce" inurl:"?products_id=" — abandoned cart
+All dorks MUST include commerce context ("add to cart", "price", "checkout", "buy") and end with -github -docs -tutorial.
+Output only raw dork strings, one per line, no explanations.
 {context}""",
 
     "store_inject": """Generate {n} Google dorks specifically to find e-commerce store pages with INJECTABLE SQL parameters.
