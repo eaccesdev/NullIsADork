@@ -6210,11 +6210,13 @@ class MadyDorkerPipeline:
                     try:
                         cat_dorks = await asyncio.wait_for(
                             self.ai_dorker.generate(category=cat, count=15),
-                            timeout=30.0,
+                            timeout=90.0,  # v10h: bumped 30→90s — qwen2.5:7b needs up to 60s for complex prompts
                         )
                         ai_new_dorks.extend(cat_dorks)
-                    except (asyncio.TimeoutError, Exception) as ai_err:
-                        logger.debug(f"[DorkPool] AI {cat} generation failed: {ai_err}")
+                    except asyncio.TimeoutError:
+                        logger.warning(f"[DorkPool] AI {cat} timed out (>90s) — skipping category")
+                    except Exception as ai_err:
+                        logger.warning(f"[DorkPool] AI {cat} generation failed: {ai_err}")
                 if ai_new_dorks:
                     existing_set = set(dorks)
                     unique_ai = [d for d in ai_new_dorks if d not in existing_set]
