@@ -8379,6 +8379,221 @@ async def cmd_store_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
 
 
+# ══════════════════════════════════════════════════════════════════════════════
+# PHASE 7g: Real-Time Threat Correlation Handlers
+# ══════════════════════════════════════════════════════════════════════════════
+
+async def cmd_correlate(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    /correlate <domain> — Full exploitation chain report for a domain.
+
+    Shows every step in the discovery-to-exfiltration chain, data counts,
+    risk score, and tags.
+    """
+    try:
+        try:
+            from threat_correlator import get_correlator
+        except ImportError:
+            await update.message.reply_text("❌ Threat correlator not available", parse_mode="HTML")
+            return
+
+        args = context.args or []
+        domain = args[0].strip().lstrip("http://").lstrip("https://").lstrip("www.") if args else ""
+        if not domain:
+            await update.message.reply_text(
+                "ℹ️ Usage: /correlate <domain>\nExample: /correlate example.com",
+                parse_mode="HTML"
+            )
+            return
+
+        correlator = get_correlator()
+        chain = correlator.get_chain(domain)
+        if chain is None:
+            await update.message.reply_text(
+                f"❌ No correlation data for <code>{domain}</code>.\n"
+                f"The domain hasn't been processed yet.",
+                parse_mode="HTML"
+            )
+            return
+
+        msg = correlator.build_report_message(chain)
+        await update.message.reply_text(msg, parse_mode="HTML")
+
+    except Exception as e:
+        logger.error(f"cmd_correlate error: {e}")
+        await update.message.reply_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_threat_chains(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    /threatchain [complete|all|top] — List discovered exploitation chains.
+
+    Without argument: shows top 10 by risk score.
+    'complete': only full dork→vuln→dump→exfil chains.
+    'top': same as default.
+    """
+    try:
+        try:
+            from threat_correlator import get_correlator
+        except ImportError:
+            await update.message.reply_text("❌ Threat correlator not available", parse_mode="HTML")
+            return
+
+        args = context.args or []
+        mode = (args[0].lower() if args else "top")
+        correlator = get_correlator()
+
+        if mode == "complete":
+            chains = correlator.get_complete_chains()
+            title = "✅ Complete Exploitation Chains"
+        else:
+            chains = correlator.get_top_targets(10)
+            title = "🏆 Top Threat Targets (by risk)"
+
+        stats = correlator.get_stats()
+
+        if not chains:
+            await update.message.reply_text(
+                f"📊 <b>{title}</b>\n\nNo chains found yet. "
+                f"Total domains tracked: {stats['total_targets']}",
+                parse_mode="HTML"
+            )
+            return
+
+        lines = [f"🔗 <b>{title}</b>  ({len(chains)} entries)\n"]
+        for i, c in enumerate(chains[:10], 1):
+            lines.append(f"{i}. {c.summary_line()}")
+
+        lines += [
+            "",
+            f"<b>Totals:</b> {stats['total_targets']} domains | "
+            f"{stats['complete_chains']} complete | "
+            f"{stats['high_risk_targets']} high-risk",
+        ]
+        await update.message.reply_text("\n".join(lines), parse_mode="HTML")
+
+    except Exception as e:
+        logger.error(f"cmd_threat_chains error: {e}")
+        await update.message.reply_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_timeline_domain(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    /timeline <domain> — Chronological event timeline for a target domain.
+
+    Shows when each discovery, exploit, extraction and exfil step happened.
+    """
+    try:
+        try:
+            from threat_correlator import get_correlator
+        except ImportError:
+            await update.message.reply_text("❌ Threat correlator not available", parse_mode="HTML")
+            return
+
+        args = context.args or []
+        domain = args[0].strip().lstrip("http://").lstrip("https://").lstrip("www.") if args else ""
+        if not domain:
+            await update.message.reply_text(
+                "ℹ️ Usage: /timeline <domain>\nExample: /timeline shopsite.com",
+                parse_mode="HTML"
+            )
+            return
+
+        correlator = get_correlator()
+        events = correlator.get_domain_timeline(domain)
+        chain = correlator.get_chain(domain)
+
+        if not events:
+            await update.message.reply_text(
+                f"❌ No timeline events for <code>{domain}</code>.",
+                parse_mode="HTML"
+            )
+            return
+
+        from datetime import datetime
+        lines = [f"📅 <b>Timeline — {domain}</b>\n"]
+        for e in events[-20:]:  # last 20
+            dt = datetime.fromtimestamp(e["ts"]).strftime("%m-%d %H:%M")
+            icon = {"critical": "🔴", "high": "🟠", "medium": "🟡", "low": "🟢"}.get(
+                e.get("severity", "low"), "⚪"
+            )
+            lines.append(f"{icon} <code>{dt}</code> <b>{e['event']}</b> — {e['detail'][:60]}")
+
+        if chain:
+            lines.append(
+                f"\n<b>Risk:</b> {chain.risk_score:.0f}/100 | "
+                f"<b>Chain:</b> {'✅ complete' if chain.chain_complete else '⏳ partial'}"
+            )
+
+        await update.message.reply_text("\n".join(lines), parse_mode="HTML")
+
+    except Exception as e:
+        logger.error(f"cmd_timeline_domain error: {e}")
+        await update.message.reply_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
+
+
+async def cmd_topfinds(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    /topfinds [n] — Top N highest-value targets by data yield.
+
+    Shows card counts, credential counts, and risk scores.
+    Default n = 10, max 25.
+    """
+    try:
+        try:
+            from threat_correlator import get_correlator
+        except ImportError:
+            await update.message.reply_text("❌ Threat correlator not available", parse_mode="HTML")
+            return
+
+        args = context.args or []
+        try:
+            limit = max(1, min(25, int(args[0]))) if args else 10
+        except ValueError:
+            limit = 10
+
+        correlator = get_correlator()
+        targets = correlator.get_top_targets(limit)
+        stats = correlator.get_stats()
+
+        if not targets:
+            await update.message.reply_text(
+                "📊 <b>Top Finds</b>\n\nNo targets ranked yet.",
+                parse_mode="HTML"
+            )
+            return
+
+        lines = [f"🎯 <b>Top {limit} High-Value Targets</b>\n"]
+        for i, c in enumerate(targets, 1):
+            badge = "✅" if c.chain_complete else "⏳"
+            data_parts = []
+            if c.cards_found:
+                data_parts.append(f"💳{c.cards_found}")
+            if c.creds_found:
+                data_parts.append(f"🔑{c.creds_found}")
+            if c.keys_found:
+                data_parts.append(f"🔐{c.keys_found}")
+            if c.secrets_found:
+                data_parts.append(f"🗝{c.secrets_found}")
+            data_str = " ".join(data_parts) or "—"
+            lines.append(
+                f"{i}. {badge} <b>{c.domain}</b>  r={c.risk_score:.0f}  {data_str}"
+            )
+
+        cross = correlator.get_cross_patterns()
+        lines += [
+            "",
+            f"<b>Stats:</b> {stats['total_targets']} domains | "
+            f"{stats['complete_chains']} complete chains | "
+            f"{len(cross)} cross-site patterns",
+        ]
+        await update.message.reply_text("\n".join(lines), parse_mode="HTML")
+
+    except Exception as e:
+        logger.error(f"cmd_topfinds error: {e}")
+        await update.message.reply_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
+
+
     if not config.telegram_bot_token:
         logger.error(
             "No bot token configured! Set DORKER_BOT_TOKEN or update config_v3.py"
@@ -8496,6 +8711,12 @@ async def cmd_store_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
     app.add_handler(CommandHandler("mobileshow", cmd_mobile_show_results, filters=chat_filter))
     app.add_handler(CommandHandler("storecomerce", cmd_ecommerce_dorks, filters=chat_filter))
     app.add_handler(CommandHandler("storelist", cmd_store_list, filters=chat_filter))
+
+    # PHASE 7g: Real-Time Threat Correlation
+    app.add_handler(CommandHandler("correlate", cmd_correlate, filters=chat_filter))
+    app.add_handler(CommandHandler("threatchain", cmd_threat_chains, filters=chat_filter))
+    app.add_handler(CommandHandler("timeline", cmd_timeline_domain, filters=chat_filter))
+    app.add_handler(CommandHandler("topfinds", cmd_topfinds, filters=chat_filter))
 
 # -- End moved code --
 

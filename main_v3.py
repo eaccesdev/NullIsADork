@@ -48,7 +48,7 @@ Commands:
     /deepscan <url> — Deep scan a URL (crawl + extract + SQLi)
 """
 
-VERSION = "8.5.0"  # Phase 7f: Mobile app scanning + E-commerce store targeting (real store discovery)
+VERSION = "8.6.0"  # Phase 7g: Real-Time Threat Correlation (exploitation chain tracking)
 
 import os
 import sys
