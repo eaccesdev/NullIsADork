@@ -150,6 +150,14 @@ CC_DISCOVER_PATTERN = re.compile(r'\b(?:6011|64[4-9]\d|65\d{2})[-\s]?\d{4}[-\s]?
 CC_JCB_PATTERN = re.compile(r'\b35(?:2[89]|[3-8]\d)[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b')
 CC_UNIONPAY_PATTERN = re.compile(r'\b62\d{2}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4,7}\b')
 CC_DINERS_PATTERN = re.compile(r'\b3(?:0[0-5]|[68]\d)\d[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{2,4}\b')
+# Maestro: 5018/5020/5038/5893/6304/6759/6761-6763, 12-19 digits
+CC_MAESTRO_PATTERN = re.compile(r'\b(?:5018|5020|5038|5893|6304|6759|676[123])[-\s]?\d{4,6}[-\s]?\d{4,6}[-\s]?\d{0,8}\b')
+# Mir (Russia): 2200-2204, 16 digits
+CC_MIR_PATTERN = re.compile(r'\b220[0-4][-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b')
+# ELO (Brazil): common BIN ranges, 16 digits
+CC_ELO_PATTERN = re.compile(r'\b(?:4011|4312|4389|4514|4576|5041|5066|5067|6277|6362|6363|6516|6550)[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b')
+# Troy (Turkey): 9792 prefix, 16 digits
+CC_TROY_PATTERN = re.compile(r'\b9792[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b')
 
 ALL_CC_PATTERNS = [
     (CC_VISA_PATTERN, 'Visa'),
@@ -159,6 +167,10 @@ ALL_CC_PATTERNS = [
     (CC_JCB_PATTERN, 'JCB'),
     (CC_UNIONPAY_PATTERN, 'UnionPay'),
     (CC_DINERS_PATTERN, 'Diners'),
+    (CC_MAESTRO_PATTERN, 'Maestro'),
+    (CC_MIR_PATTERN, 'Mir'),
+    (CC_ELO_PATTERN, 'ELO'),
+    (CC_TROY_PATTERN, 'Troy'),
 ]
 
 # v5.0: Magnetic stripe Track data patterns
@@ -179,6 +191,15 @@ TRACK2_RAW_PATTERN = re.compile(
 EMV_TAG57_PATTERN = re.compile(
     r'57[0-9A-Fa-f]{2}[0-9A-Fa-f]{26,40}'
 )
+# Pipe-delimited dump format common in plaintext DB exports: PAN|YYMM|CVV
+PIPE_DUMP_PATTERN = re.compile(r'\b\d{13,19}\|\d{4}\|\d{3,4}\b')
+# Colon-delimited: PAN:YYMM:CVV (some CRM/shop exports)
+COLON_DUMP_PATTERN = re.compile(r'\b\d{13,19}:\d{4}:\d{3,4}\b')
+# Space-delimited full row: PAN YYMM CVV
+SPACE_DUMP_PATTERN = re.compile(
+    r'\b(4\d{15}|5[1-5]\d{14}|3[47]\d{13}|6(?:011|5\d{2})\d{12}|220[0-4]\d{12})'
+    r'\s+\d{4}\s+\d{3,4}\b'
+)
 # CVV/CVC/CVV2 in context (adjacent to card numbers)
 CVV_STANDALONE_PATTERN = re.compile(r'\b\d{3,4}\b')
 
@@ -187,6 +208,9 @@ ALL_TRACK_PATTERNS = [
     (TRACK2_PATTERN, 'Track2'),
     (TRACK2_RAW_PATTERN, 'Track2Raw'),
     (EMV_TAG57_PATTERN, 'EMV_Tag57'),
+    (PIPE_DUMP_PATTERN, 'PipeDump'),
+    (COLON_DUMP_PATTERN, 'ColonDump'),
+    (SPACE_DUMP_PATTERN, 'SpaceDump'),
 ]
 
 # v5.0: Card-related column name scoring for priority dump ordering
@@ -868,7 +892,7 @@ class AutoDumper:
                     card_num = ""
                     for v in card_entry.values():
                         s = re.sub(r'[\s\-]', '', str(v))
-                        if re.match(r'^[3-6]\d{12,18}$', s) and _luhn_check(s):
+                        if re.match(r'^[1-9]\d{12,18}$', s) and _luhn_check(s):
                             card_num = s
                             break
                     if card_num:
@@ -1466,7 +1490,7 @@ class AutoDumper:
                     if col_lower in CARD_COLUMNS:
                         # This column is card-related — extract its value as potential card data
                         clean_val = re.sub(r'[\s\-]', '', val_str)
-                        if re.match(r'^[3-6]\d{12,18}$', clean_val) and _luhn_check(clean_val):
+                        if re.match(r'^[1-9]\d{12,18}$', clean_val) and _luhn_check(clean_val):
                             # Full card number found in a card-named column
                             parsed.cards.append({
                                 col: val_str,

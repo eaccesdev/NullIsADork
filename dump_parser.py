@@ -112,11 +112,28 @@ except ImportError:
         (re.compile(r'\b(?:6011|64[4-9]\d|65\d{2})[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b'), 'Discover'),
         (re.compile(r'\b35(?:2[89]|[3-8]\d)[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b'), 'JCB'),
         (re.compile(r'\b62\d{2}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4,7}\b'), 'UnionPay'),
+        # Maestro: 5018/5020/5038/5893/6304/6759/6761-6763, 12-19 digits
+        (re.compile(r'\b(?:5018|5020|5038|5893|6304|6759|676[123])\d{8,15}\b'), 'Maestro'),
+        # Mir (Russia): 2200-2204, 16 digits
+        (re.compile(r'\b220[0-4]\d{12}\b'), 'Mir'),
+        # ELO (Brazil): common BIN ranges, 16 digits
+        (re.compile(r'\b(?:4011|4312|4389|4514|4576|5041|5066|5067|6277|6362|6363|6516|6550)\d{12}\b'), 'ELO'),
+        # Troy (Turkey): 9792 prefix, 16 digits
+        (re.compile(r'\b9792\d{12}\b'), 'Troy'),
     ]
     ALL_TRACK_PATTERNS = [
+        # Standard Track1: %B<PAN>^<NAME>^<YYMM><SVC><DISC>?
         (re.compile(r'%B\d{13,19}\^[A-Z\s/]{2,26}\^\d{4}\d{3}\d*\?', re.I), 'Track1'),
+        # Standard Track2: ;<PAN>=<YYMM><SVC><DISC>?
         (re.compile(r';\d{13,19}=\d{4}\d{3}\d*\?'), 'Track2'),
+        # Raw Track2 (no sentinels): <PAN>=<YYMM><SVC>
         (re.compile(r'\b\d{13,19}[=D]\d{4}\d{3}\d{0,13}\b'), 'Track2Raw'),
+        # Pipe-delimited dump format common in plaintext DB exports: PAN|YYMM|CVV
+        (re.compile(r'\b\d{13,19}\|\d{4}\|\d{3,4}\b'), 'PipeDump'),
+        # Colon-delimited: PAN:YYMM:CVV (some CRM exports)
+        (re.compile(r'\b\d{13,19}:\d{4}:\d{3,4}\b'), 'ColonDump'),
+        # Full plaintext row: PAN YYMM CVV HOLDER (space-separated, e.g. from CSV)
+        (re.compile(r'\b(4\d{15}|5[1-5]\d{14}|3[47]\d{13}|6(?:011|5\d{2})\d{12})\s+\d{4}\s+\d{3,4}\b'), 'SpaceDump'),
     ]
 
     def luhn_check(number: str) -> bool:

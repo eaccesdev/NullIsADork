@@ -589,7 +589,9 @@ def luhn_check(number: str) -> bool:
     digits = re.sub(r'\D', '', str(number))
     if len(digits) < 13 or len(digits) > 19:
         return False
-    if not digits[0] in '3456':
+    # Accept any non-zero first digit — supports Mir (2xxx), MC 2-series, Troy (9xxx),
+    # Visa (4), MC (5), Amex (3), Discover (6), UATP (1), etc.
+    if digits[0] == '0':
         return False
 
     total = 0
@@ -610,7 +612,7 @@ def has_luhn_valid_card(row: Dict) -> bool:
         if not val:
             continue
         s = re.sub(r'[\s\-]', '', str(val))
-        if re.match(r'^[3-6]\d{12,18}$', s) and luhn_check(s):
+        if re.match(r'^[1-9]\d{12,18}$', s) and luhn_check(s):
             return True
     return False
 
@@ -648,8 +650,18 @@ BIN_PATTERNS = {
     "diners": re.compile(r'^(30[0-5]\d{11}|36\d{12}|38\d{12})$'),
     # UnionPay: 62
     "unionpay": re.compile(r'^62\d{14,17}$'),
-    # Maestro: 5018, 5020, 5038, 56-69
-    "maestro": re.compile(r'^(5018|5020|5038|56|57|58|63|67)\d{10,16}$'),
+    # Maestro: 5018, 5020, 5038, 5893, 6304, 6759, 6761-6763 — 12-19 digits
+    "maestro": re.compile(r'^(5018|5020|5038|5893|6304|6759|676[123])\d{8,15}$'),
+    # Mir (Russia): 2200-2204, 16 digits
+    "mir": re.compile(r'^220[0-4]\d{12}$'),
+    # ELO (Brazil): various BIN ranges, 16 digits
+    "elo": re.compile(r'^(4011|4312|4389|4514|4576|5041|5066|5067|6277|6362|6363|6516|6550)\d{12}$'),
+    # Troy (Turkey): 9792 prefix, 16 digits
+    "troy": re.compile(r'^9792\d{12}$'),
+    # Laser (Ireland): 6304, 6706, 6771, 6709 — 16-19 digits
+    "laser": re.compile(r'^(6304|6706|6771|6709)\d{12,15}$'),
+    # UATP (airline/travel): starts with 1, 15 digits
+    "uatp": re.compile(r'^1\d{14}$'),
 }
 
 # Known test/fake card numbers that should be rejected

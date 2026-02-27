@@ -124,12 +124,51 @@ class SQLiDumper:
         "woo_payments": [
             "wp_woocommerce_order_items", "wp_wc_orders",
             "wp_woocommerce_payment_tokens", "wp_wc_order_stats",
-            "wp_wc_customer_lookup",
+            "wp_wc_customer_lookup", "wp_woocommerce_sessions",
+            "wp_woo_customer_lookup",
         ],
         # ---- Magento payment-specific tables ----
         "magento_payments": [
             "sales_order", "sales_order_payment", "sales_flat_order_payment",
             "vault_payment_token", "customer_entity",
+            "sales_flat_order", "sales_credit_memo",
+        ],
+        # ---- PrestaShop ----
+        "prestashop": [
+            "ps_orders", "ps_order_payment", "ps_cart", "ps_customer",
+            "ps_payment_module", "ps_customer_message", "ps_address",
+            "ps_order_history", "ps_order_invoice", "ps_customer_group",
+        ],
+        # ---- OpenCart ----
+        "opencart": [
+            "oc_order", "oc_customer", "oc_order_product", "oc_order_history",
+            "oc_address", "oc_payment_method", "oc_customer_transaction",
+        ],
+        # ---- WHMCS ----
+        "whmcs": [
+            "tblorders", "tblclients", "tblinvoices", "tblpaymentgateways",
+            "tblcredit", "tbltransactions", "tblaccounts",
+        ],
+        # ---- osCommerce ----
+        "oscommerce": [
+            "orders", "orders_products", "orders_total", "customers",
+            "orders_status_history", "customers_basket",
+        ],
+        # ---- Spree / Solidus (Rails e-commerce) ----
+        "spree": [
+            "spree_orders", "spree_payments", "spree_credit_cards",
+            "spree_users", "spree_addresses", "spree_line_items",
+        ],
+        # ---- CS-Cart ----
+        "cscart": [
+            "cscart_orders", "cscart_userdata", "cscart_payment_processors",
+            "cscart_profiles",
+        ],
+        # ---- Generic suffix-based matches (any prefix + these suffixes) ----
+        "generic_order_payment": [
+            "order_payments", "order_billing", "order_checkout",
+            "cc_storage", "saved_payment", "payment_vault",
+            "card_storage", "customer_payment",
         ],
         # ---- v9.7: Subscription / recurring billing tables ----
         "subscriptions": [
@@ -356,9 +395,19 @@ class SQLiDumper:
                         return True
         return False
     
+    # Short single-word exact column names that need word-boundary matching
+    _EXACT_SENSITIVE_COLS = frozenset({
+        'pan', 'cvv', 'cvc', 'cv2', 'cvv2', 'cvc2', 'ccv', 'ssn', 'pin',
+        'hash', 'salt', 'key', 'pass', 'pwd', 'token', 'nonce', 'otp',
+        'iban', 'bic', 'swift', 'card', 'cc', 'exp', 'mmyy',
+    })
+
     def _is_target_column(self, column_name: str) -> Optional[str]:
         """Check if column name matches any high-value target. Returns category."""
-        col_lower = column_name.lower()
+        col_lower = column_name.lower().strip()
+        # Exact match for short sensitive names (avoids false positives from substring)
+        if col_lower in self._EXACT_SENSITIVE_COLS:
+            return "card_data"
         for category, names in self.TARGET_COLUMNS.items():
             for name in names:
                 if name == col_lower or name in col_lower:
@@ -369,7 +418,17 @@ class SQLiDumper:
     _COL_TIER1_RE = re.compile(
         r'passw|passwd|pwd|secret|token|key|hash|card|cvv|cvc|ssn|credit'
         r'|bearer|auth|stripe|paypal|braintree|sk_live|pk_live|api.?key'
-        r'|card.?number|card.?num|cc.?num|pan$|security.?code',
+        r'|card.?number|card.?num|cc.?num|pan$|security.?code'
+        # expiry
+        r'|expir|exp_date|exp_month|exp_year|valid_thru|valid_until|mmyy|mm_yy'
+        # cardholder name
+        r'|holder|name_on_card|card_name|cardholder'
+        # magnetic stripe / track data
+        r'|track1|track2|track_data|magstripe|mag_stripe|magnetic'
+        # banking / routing
+        r'|routing|iban|swift|bic_code|sort_code|bank_acct|bank_account'
+        # short exact-word names that substring match misses
+        r'|(?:^|_)cv2(?:$|_)|(?:^|_)cvv(?:$|_)|(?:^|_)cvc(?:$|_)|(?:^|_)pan(?:$|_)',
         re.IGNORECASE,
     )
     _COL_TIER2_RE = re.compile(
