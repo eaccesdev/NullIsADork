@@ -173,6 +173,7 @@ class StripeScanner:
         return p
 
     async def scan_all(self, targets: List[str]) -> List[Dict]:
+        self._total = len(targets)
         if self.use_proxy:
             self.load_proxies()
         connector = aiohttp.TCPConnector(ssl=False, limit=self.workers * 3)
@@ -195,7 +196,9 @@ class StripeScanner:
         domain = _domain_of(base_url)
         async with self._sem:
             try:
-                return await self._do_scan(session, base_url, domain)
+                result = await self._do_scan(session, base_url, domain)
+                print(f"Scanned {self.stats['scanned']}/{self._total}", flush=True)
+                return result
             except asyncio.CancelledError:
                 raise
             except Exception as e:

@@ -8662,19 +8662,47 @@ async def cmd_masschk(update: Update, context: ContextTypes.DEFAULT_TYPE):
         lines = lines[:cap]
     n = len(lines)
 
-    mode_labels = {"shopify": "🛍 Shopify", "stripe": "💳 Stripe", "auto": "🔍 Auto (Shopify + Stripe)"}
-    await update.message.reply_text(
-        f"📡 <b>Mass Check Starting</b>\n\n"
+    mode_labels = {"shopify": "🛍 Shopify", "stripe": "💳 Stripe", "auto": "🔍 Shopify + Stripe"}
+    _pending_feed_files.pop(chat_id, None)
+
+    # ── Helpers ──
+    def _bar(done: int, total: int, width: int = 16) -> str:
+        filled = int(width * done / total) if total else 0
+        return "█" * filled + "░" * (width - filled)
+
+    def _progress_text(label: str, done: int, total: int,
+                       findings: int, elapsed: float, phase: int, phases: int) -> str:
+        pct = int(100 * done / total) if total else 0
+        bar = _bar(done, total)
+        mins, secs = divmod(int(elapsed), 60)
+        eta_str = ""
+        if done > 0 and elapsed > 0:
+            rate = done / elapsed
+            remaining = (total - done) / rate if rate else 0
+            em, es = divmod(int(remaining), 60)
+            eta_str = f"  ⏳ ETA <b>{em}m {es}s</b>"
+        return (
+            f"📡 <b>Mass Check — {label}</b>\n"
+            f"{'━' * 22}\n"
+            f"<code>[{bar}] {pct}%</code>\n\n"
+            f"🔍 Scanned   <b>{done:,}</b> / <b>{total:,}</b>\n"
+            f"🔑 Findings  <b>{findings:,}</b>\n"
+            f"⏱ Elapsed   <b>{mins}m {secs}s</b>\n"
+            f"{eta_str}\n\n"
+            f"📦 Phase <b>{phase}/{phases}</b> · /stopscan to cancel"
+        )
+
+    # Send the live status message
+    status_msg = await update.message.reply_text(
+        f"📡 <b>Mass Check Starting…</b>\n"
+        f"{'━' * 22}\n"
         f"📄 <code>{file_name}</code>\n"
         f"🎯 Sites: <b>{n:,}</b>\n"
         f"🔬 Mode: {mode_labels[mode]}\n\n"
-        f"Running in background — I'll send the findings when done.\n"
-        f"Use /stopscan to cancel.",
+        f"<code>[{'░' * 16}]   0%</code>\n\n"
+        f"Initialising — /stopscan to cancel",
         parse_mode="HTML",
     )
-
-    # Clear pending cache
-    _pending_feed_files.pop(chat_id, None)
 
     # ── Background task ──
     async def _run():
@@ -8682,28 +8710,30 @@ async def cmd_masschk(update: Update, context: ContextTypes.DEFAULT_TYPE):
         import csv as _csv
         from pathlib import Path as _Path
         from datetime import datetime as _dt
+        import time as _time
 
         ts = _dt.now().strftime("%Y%m%d_%H%M%S")
         exports = _Path(__file__).parent.parent / "exports"
         exports.mkdir(exist_ok=True)
         scripts = _Path(__file__).parent.parent / "scripts"
 
-        # Write URL list to temp file
         with tempfile.NamedTemporaryFile(
             mode="w", delete=False, suffix=".txt", prefix="masschk_urls_"
         ) as uf:
             uf.write("\n".join(lines))
             urls_path = uf.name
 
-        runs = []  # list of (script_name, out_csv_path)
+        runs = []
         if mode in ("shopify", "auto"):
             runs.append(("feed_shopify.py", str(exports / f"masschk_shopify_{ts}.csv")))
         if mode in ("stripe", "auto"):
             runs.append(("feed_stripe.py", str(exports / f"masschk_stripe_{ts}.csv")))
 
         all_rows = []
+        start_wall = _time.monotonic()
+
         try:
-            for script_name, out_csv in runs:
+            for phase_idx, (script_name, out_csv) in enumerate(runs, 1):
                 script_path = str(scripts / script_name)
                 cmd = [
                     _sys.executable, script_path,
@@ -8712,10 +8742,6 @@ async def cmd_masschk(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     "--workers", "20",
                 ]
                 label = script_name.replace("feed_", "").replace(".py", "").capitalize()
-                await update.message.reply_text(
-                    f"⚙️ Running <b>{label}</b> scanner on {n:,} sites...",
-                    parse_mode="HTML",
-                )
 
                 proc = await asyncio.create_subprocess_exec(
                     *cmd,
@@ -8723,31 +8749,73 @@ async def cmd_masschk(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     stderr=asyncio.subprocess.STDOUT,
                 )
 
-                # Drain output + send updates every 60 s
-                last_tick = asyncio.get_event_loop().time()
+                # ── Floating progress card (delete old → send new at bottom) ──
+                done_count = 0
+                findings_so_far = 0
+                last_tick = _time.monotonic()
+                UPDATE_EVERY = 8  # seconds between refreshes
+
                 async for raw in proc.stdout:
-                    line_txt = raw.decode(errors="ignore").rstrip()
-                    now = asyncio.get_event_loop().time()
-                    if now - last_tick >= 60:
+                    decoded = raw.decode(errors="ignore").rstrip()
+                    if decoded.startswith("Scanned ") and "/" in decoded:
+                        try:
+                            done_count = int(decoded.split()[1].split("/")[0])
+                        except (IndexError, ValueError):
+                            pass
+                    if "FOUND" in decoded or "found" in decoded:
+                        findings_so_far += 1
+
+                    now = _time.monotonic()
+                    if now - last_tick >= UPDATE_EVERY:
                         last_tick = now
-                        elapsed = int(now - last_tick + 60)
-                        await update.message.reply_text(
-                            f"⏱ <b>{label}</b> still running... ({elapsed}s)\n"
-                            f"<code>{line_txt[:120]}</code>",
-                            parse_mode="HTML",
+                        elapsed = now - start_wall
+                        new_text = _progress_text(
+                            label, done_count, n,
+                            findings_so_far + len(all_rows),
+                            elapsed, phase_idx, len(runs),
                         )
+                        try:
+                            await status_msg.delete()
+                        except Exception:
+                            pass
+                        try:
+                            status_msg = await update.message.reply_text(
+                                new_text, parse_mode="HTML"
+                            )
+                        except Exception:
+                            pass
+
                 await proc.wait()
 
-                # Collect results
+                # Phase-complete card
+                elapsed = _time.monotonic() - start_wall
+                phase_text = _progress_text(
+                    label, n, n,
+                    findings_so_far + len(all_rows),
+                    elapsed, phase_idx, len(runs),
+                )
+                try:
+                    await status_msg.delete()
+                except Exception:
+                    pass
+                try:
+                    status_msg = await update.message.reply_text(
+                        phase_text, parse_mode="HTML"
+                    )
+                except Exception:
+                    pass
+
                 try:
                     with open(out_csv, newline="", encoding="utf-8") as cf:
-                        reader = _csv.DictReader(cf)
-                        rows = list(reader)
+                        rows = list(_csv.DictReader(cf))
                         all_rows.extend(rows)
                 except Exception:
                     pass
 
-            # ── Send combined findings ──
+            # ── Final status card ──
+            total_elapsed = _time.monotonic() - start_wall
+            mins, secs = divmod(int(total_elapsed), 60)
+
             if all_rows:
                 combined = str(exports / f"masschk_findings_{ts}.csv")
                 fieldnames = list({k for r in all_rows for k in r})
@@ -8755,31 +8823,76 @@ async def cmd_masschk(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     w = _csv.DictWriter(cf, fieldnames=fieldnames, extrasaction="ignore")
                     w.writeheader()
                     w.writerows(all_rows)
+
+                done_card = (
+                    f"✅ <b>Mass Check Complete</b>\n"
+                    f"{'━' * 22}\n"
+                    f"<code>[{'█' * 16}] 100%</code>\n\n"
+                    f"📄 <code>{file_name}</code>\n"
+                    f"🔬 Mode   {mode_labels[mode]}\n"
+                    f"🎯 Scanned  <b>{n:,}</b> sites\n"
+                    f"🔑 Findings <b>{len(all_rows):,}</b>\n"
+                    f"⏱ Time      <b>{mins}m {secs}s</b>\n\n"
+                    f"📎 Results attached below ↓"
+                )
+                try:
+                    await status_msg.delete()
+                except Exception:
+                    pass
+                await update.message.reply_text(done_card, parse_mode="HTML")
+
                 with open(combined, "rb") as cf:
                     await update.message.reply_document(
                         document=cf,
                         filename=f"masschk_findings_{ts}.csv",
-                        caption=(
-                            f"✅ <b>Mass Check Complete</b>\n\n"
-                            f"🎯 Sites scanned: <b>{n:,}</b>\n"
-                            f"🔑 Findings: <b>{len(all_rows):,}</b>\n"
-                            f"🔬 Mode: {mode_labels[mode]}"
-                        ),
+                        caption=f"🔑 <b>{len(all_rows):,} findings</b> — {file_name}",
                         parse_mode="HTML",
                     )
             else:
+                try:
+                    await status_msg.delete()
+                except Exception:
+                    pass
                 await update.message.reply_text(
-                    f"✅ <b>Mass Check Complete</b>\n\n"
-                    f"🎯 Sites scanned: <b>{n:,}</b>\n"
-                    f"🔍 No findings.",
+                    f"✅ <b>Mass Check Complete</b>\n"
+                    f"{'━' * 22}\n"
+                    f"<code>[{'█' * 16}] 100%</code>\n\n"
+                    f"📄 <code>{file_name}</code>\n"
+                    f"🎯 Scanned  <b>{n:,}</b> sites\n"
+                    f"🔍 Findings <b>0</b> — nothing found\n"
+                    f"⏱ Time      <b>{mins}m {secs}s</b>",
                     parse_mode="HTML",
                 )
 
         except asyncio.CancelledError:
-            await update.message.reply_text(f"🛑 Mass check cancelled after scanning.")
+            elapsed = _time.monotonic() - start_wall
+            mins, secs = divmod(int(elapsed), 60)
+            try:
+                await status_msg.delete()
+            except Exception:
+                pass
+            await update.message.reply_text(
+                f"🛑 <b>Mass Check Stopped</b>\n"
+                f"{'━' * 22}\n\n"
+                f"📄 <code>{file_name}</code>\n"
+                f"🎯 Sites queued     <b>{n:,}</b>\n"
+                f"🔑 Findings so far  <b>{len(all_rows):,}</b>\n"
+                f"⏱ Ran for          <b>{mins}m {secs}s</b>\n\n"
+                f"Cancelled by /stopscan",
+                parse_mode="HTML",
+            )
         except Exception as e:
             logger.error(f"[masschk] error: {e}")
-            await update.message.reply_text(f"❌ Error: {str(e)[:300]}")
+            try:
+                await status_msg.delete()
+            except Exception:
+                pass
+            await update.message.reply_text(
+                f"❌ <b>Mass Check Error</b>\n"
+                f"{'━' * 22}\n\n"
+                f"<code>{str(e)[:300]}</code>",
+                parse_mode="HTML",
+            )
         finally:
             for p in [dl_path, urls_path]:
                 try:
