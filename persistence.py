@@ -1128,6 +1128,22 @@ class DorkerDB:
             row = conn.execute("SELECT COUNT(*) as cnt FROM gateway_keys").fetchone()
             return row["cnt"]
 
+    def delete_gateway_key_by_value(self, key_value: str) -> int:
+        """Delete all gateway_keys rows matching key_value. Returns deleted count."""
+        with self._lock:
+            conn = self._get_conn()
+            cur = conn.execute("DELETE FROM gateway_keys WHERE key_value = ?", (key_value,))
+            conn.commit()
+            return cur.rowcount
+
+    def delete_gateway_key_by_id(self, key_id: int) -> bool:
+        """Delete a gateway_keys row by id. Returns True if deleted."""
+        with self._lock:
+            conn = self._get_conn()
+            cur = conn.execute("DELETE FROM gateway_keys WHERE id = ?", (key_id,))
+            conn.commit()
+            return cur.rowcount > 0
+
     # ═══════════════ SECRETS ═══════════════
 
     def add_secret(
@@ -1169,6 +1185,14 @@ class DorkerDB:
             cur = conn.execute("DELETE FROM found_secrets WHERE id = ?", (secret_id,))
             conn.commit()
             return cur.rowcount > 0
+
+    def delete_secret_by_value(self, value: str) -> int:
+        """Delete all found_secrets rows matching value. Returns deleted count."""
+        with self._lock:
+            conn = self._get_conn()
+            cur = conn.execute("DELETE FROM found_secrets WHERE value = ?", (value,))
+            conn.commit()
+            return cur.rowcount
 
     def get_secret_count(self) -> int:
         with self._lock:

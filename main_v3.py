@@ -3167,23 +3167,28 @@ class MadyDorkerPipeline:
                                                 logger.debug(f"Gateway pre-validation failed: {e}")
                                                 is_validated_live = None  # Fallback — treat as unvalidated
 
-                                    # Always store in DB (dead keys = intel)
-                                    self.found_gateways.append(
-                                        {
-                                            "url": url,
-                                            "type": secret.type,
-                                            "value": secret.value,
-                                            "time": datetime.now().isoformat(),
-                                            "is_live": is_validated_live,
-                                        }
-                                    )
-                                    self.db.add_gateway_key(
-                                        url,
-                                        secret.type,
-                                        secret.value,
-                                        source="secret_extraction",
-                                        confidence=secret.confidence,
-                                    )
+                                    # Only store in DB if live or unvalidated — purge dead keys
+                                    if is_validated_live is not False:
+                                        self.found_gateways.append(
+                                            {
+                                                "url": url,
+                                                "type": secret.type,
+                                                "value": secret.value,
+                                                "time": datetime.now().isoformat(),
+                                                "is_live": is_validated_live,
+                                            }
+                                        )
+                                        self.db.add_gateway_key(
+                                            url,
+                                            secret.type,
+                                            secret.value,
+                                            source="secret_extraction",
+                                            confidence=secret.confidence,
+                                        )
+                                    else:
+                                        logger.info(
+                                            f"🗑️ Purged dead gateway key from DB: {secret.type} from {url[:50]}"
+                                        )
 
                                     # v9.1: Only report VALIDATED LIVE keys to Telegram
                                     # (validate_and_report already sent the message for live keys)
@@ -3248,24 +3253,29 @@ class MadyDorkerPipeline:
                                             except Exception as e:
                                                 logger.debug(f"Secret pre-validation failed: {e}")
 
-                                    # Always store in DB
-                                    self.found_secrets.append(
-                                        {
-                                            "url": url,
-                                            "type": secret.type,
-                                            "value": secret.value,
-                                            "time": datetime.now().isoformat(),
-                                            "is_live": is_validated_live,
-                                        }
-                                    )
-                                    self.db.add_secret(
-                                        url,
-                                        secret.type,
-                                        secret.key_name,
-                                        secret.value,
-                                        secret.category,
-                                        secret.confidence,
-                                    )
+                                    # Only store in DB if live or unvalidated — purge dead keys
+                                    if is_validated_live is not False:
+                                        self.found_secrets.append(
+                                            {
+                                                "url": url,
+                                                "type": secret.type,
+                                                "value": secret.value,
+                                                "time": datetime.now().isoformat(),
+                                                "is_live": is_validated_live,
+                                            }
+                                        )
+                                        self.db.add_secret(
+                                            url,
+                                            secret.type,
+                                            secret.key_name,
+                                            secret.value,
+                                            secret.category,
+                                            secret.confidence,
+                                        )
+                                    else:
+                                        logger.info(
+                                            f"🗑️ Purged dead secret from DB: {secret.type} from {url[:50]}"
+                                        )
 
                                     # Post all secrets to Telegram as-is, no threshold, no masking
                                     if is_validated_live is True:
@@ -3482,23 +3492,29 @@ class MadyDorkerPipeline:
                                             "is_live": js_is_live,
                                         }
                                     )
-                                    self.db.add_secret(
-                                        url,
-                                        secret_obj_type,
-                                        secret_key,
-                                        secret_val,
-                                        "js_bundle",
-                                        secret_conf,
-                                    )
-                                    self.found_secrets.append(
-                                        {
-                                            "url": url,
-                                            "type": secret_obj_type,
-                                            "value": secret_val,
-                                            "time": datetime.now().isoformat(),
-                                            "is_live": js_is_live,
-                                        }
-                                    )
+                                    # Only store in DB if live or unvalidated — purge dead JS secrets
+                                    if js_is_live is not False:
+                                        self.db.add_secret(
+                                            url,
+                                            secret_obj_type,
+                                            secret_key,
+                                            secret_val,
+                                            "js_bundle",
+                                            secret_conf,
+                                        )
+                                        self.found_secrets.append(
+                                            {
+                                                "url": url,
+                                                "type": secret_obj_type,
+                                                "value": secret_val,
+                                                "time": datetime.now().isoformat(),
+                                                "is_live": js_is_live,
+                                            }
+                                        )
+                                    else:
+                                        logger.info(
+                                            f"🗑️ Purged dead JS secret from DB: {secret_obj_type} from {url[:50]}"
+                                        )
                                     # v9.1: Only report VALIDATED LIVE JS secrets to Telegram
                                     if js_is_live is True:
                                         pass  # Already reported by validate_and_report
@@ -4068,17 +4084,22 @@ class MadyDorkerPipeline:
                                                             except Exception as e:
                                                                 logger.debug(f"Dump key validation failed: {e}")
 
-                                                    # Always store in memory + DB (dead keys = intel)
-                                                    self.found_gateways.append(
-                                                        {
-                                                            "url": url,
-                                                            "type": _kt,
-                                                            "value": _kv,
-                                                            "source": _src,
-                                                            "time": datetime.now().isoformat(),
-                                                            "is_live": _dump_is_live,
-                                                        }
-                                                    )
+                                                    # Only store in memory + DB if live or unvalidated — purge dead dump keys
+                                                    if _dump_is_live is not False:
+                                                        self.found_gateways.append(
+                                                            {
+                                                                "url": url,
+                                                                "type": _kt,
+                                                                "value": _kv,
+                                                                "source": _src,
+                                                                "time": datetime.now().isoformat(),
+                                                                "is_live": _dump_is_live,
+                                                            }
+                                                        )
+                                                    else:
+                                                        logger.info(
+                                                            f"🗑️ Purged dead dump key from DB: {_kt} from {url[:50]}"
+                                                        )
 
                                                     # Only feed to Mady if validated live
                                                     # (validate_and_report already sent Telegram for live keys)
@@ -9208,22 +9229,26 @@ async def _do_scan(update: Update, url: str):
                     except Exception as e:
                         logger.debug(f"Scan key validation failed: {e}")
 
-            p.found_gateways.append(
-                {
-                    "url": secret.url,
-                    "type": secret.type,
-                    "value": secret.value,
-                    "time": datetime.now().isoformat(),
-                    "is_live": _scan_is_live,
-                }
-            )
-            p.db.add_gateway_key(
-                secret.url,
-                secret.type,
-                secret.value,
-                source="scan_command",
-                confidence=secret.confidence,
-            )
+            # Only store in DB if live or unvalidated — purge dead scan keys
+            if _scan_is_live is not False:
+                p.found_gateways.append(
+                    {
+                        "url": secret.url,
+                        "type": secret.type,
+                        "value": secret.value,
+                        "time": datetime.now().isoformat(),
+                        "is_live": _scan_is_live,
+                    }
+                )
+                p.db.add_gateway_key(
+                    secret.url,
+                    secret.type,
+                    secret.value,
+                    source="scan_command",
+                    confidence=secret.confidence,
+                )
+            else:
+                logger.info(f"🗑️ Purged dead scan key from DB: {secret.type} from {secret.url[:50]}")
             # Only Telegram if validated live (validate_and_report already sent for live)
             if _scan_is_live is True:
                 pass  # Already reported by validate_and_report
