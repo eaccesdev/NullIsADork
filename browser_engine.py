@@ -971,9 +971,24 @@ class BrowserManager:
         self._playwright = None
 
     async def _ensure_started(self):
-        """Start browser if not already running."""
+        """Start browser if not already running. Auto-restart if process died."""
         if not self._started:
             await self.start()
+        else:
+            # Liveness check — browser process may have been killed while
+            # _started stayed True (no callback unsets it on external crash)
+            _dead = False
+            try:
+                if self._context is None or self._browser is None:
+                    _dead = True
+                elif hasattr(self._browser, 'is_connected') and not self._browser.is_connected():
+                    _dead = True
+            except Exception:
+                _dead = True
+            if _dead:
+                logger.warning("[Browser] Dead browser detected — restarting...")
+                await self._cleanup()
+                await self.start()
         if not self._started:
             raise RuntimeError("Browser failed to start")
 
@@ -1070,6 +1085,16 @@ class BrowserManager:
                 
             except Exception as e:
                 self.errors += 1
+                _err = str(e)
+                # If the context/browser died mid-search, mark for restart so
+                # the next _ensure_started() call relaunches cleanly
+                if any(k in _err for k in ("closed", "disconnected", "Target page", "Browser has been")):
+                    logger.warning(f"[Browser] Context died during {engine_name} — scheduling restart")
+                    self._started = False
+                    try:
+                        await self._cleanup()
+                    except Exception:
+                        pass
                 logger.error(f"[Browser] Search error ({engine_name}): {e}")
                 return []
             finally:
@@ -1924,6 +1949,14 @@ class BrowserManager:
                     await asyncio.sleep(delay + random.uniform(0.2, 0.8))
 
         except Exception as e:
+            _err = str(e)
+            if any(k in _err for k in ("closed", "disconnected", "Target page", "Browser has been")):
+                logger.warning("[Browser] Context died during deep_crawl — scheduling restart")
+                self._started = False
+                try:
+                    await self._cleanup()
+                except Exception:
+                    pass
             logger.error(f"[BrowserCrawl] Fatal error: {e}")
         finally:
             if page:
