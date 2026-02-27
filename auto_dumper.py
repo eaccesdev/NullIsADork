@@ -866,6 +866,12 @@ class AutoDumper:
                     "source": "db_dump",
                 })
         
+        # v10h: LLM schema analysis — prioritise tables before deep-parse
+        try:
+            await self._llm_schema_prioritise(dump_data, url)
+        except Exception as e:
+            logger.debug(f"[LLM] Schema prioritise skipped: {e}")
+
         # v9.6: LLM column reclassification before deep-parse
         try:
             await self._llm_remap_columns(dump_data)
@@ -1126,6 +1132,10 @@ class AutoDumper:
             # Deep-parse all rows through secret/PII scanners
             if parsed_from_targeted:
                 try:
+                    await self._llm_schema_prioritise(dump_data, url)
+                except Exception:
+                    pass
+                try:
                     await self._llm_remap_columns(dump_data)
                 except Exception:
                     pass
@@ -1309,6 +1319,120 @@ class AutoDumper:
         PASSWORD_COLUMNS | CARD_COLUMNS | USERNAME_COLUMNS
         | EMAIL_COLUMNS | PHONE_COLUMNS | ADDRESS_COLUMNS
     )
+
+    async def _llm_schema_prioritise(self, dump_data, url: str) -> None:
+        """Send the full discovered schema to Ollama and reorder tables by value.
+
+        Fires after the schema is enumerated but before rows are deep-parsed.
+        Ollama returns a priority-ranked list with a one-line reason per table.
+        The method:
+          1. Reorders dump_data.data so high-value tables are parsed first.
+          2. Posts a compact Telegram message with Ollama's analysis.
+        """
+        try:
+            import llm_client
+        except ImportError:
+            return
+
+        if not await llm_client.is_available():
+            return
+
+        # Build schema map: combine dump_data.tables (col names) with
+        # dump_data.data (actual rows — use headers from first row keys)
+        schema: dict[str, list[str]] = {}
+
+        # Prefer dump_data.tables (information_schema enumeration)
+        if hasattr(dump_data, "tables") and dump_data.tables:
+            for tbl, cols in dump_data.tables.items():
+                schema[tbl] = list(cols) if cols else []
+
+        # Fill any gaps from dumped row keys
+        if hasattr(dump_data, "data") and dump_data.data:
+            for tbl, rows in dump_data.data.items():
+                if tbl not in schema and rows:
+                    schema[tbl] = list(rows[0].keys()) if isinstance(rows[0], dict) else []
+
+        if not schema:
+            return
+
+        # Build compact schema string (max 60 tables to stay within token budget)
+        schema_lines = []
+        for tbl, cols in list(schema.items())[:60]:
+            col_str = ", ".join(cols[:20]) if cols else "(unknown columns)"
+            schema_lines.append(f"- {tbl}: {col_str}")
+        schema_text = "\n".join(schema_lines)
+
+        _SYS = (
+            "You are a penetration tester analyzing a database schema found "
+            "during a security assessment. Your job is to identify which tables "
+            "are most valuable for the engagement."
+        )
+        prompt = (
+            f"Database schema discovered at: {url[:80]}\n\n"
+            f"{schema_text}\n\n"
+            "Rank every table shown above by how likely it contains high-value data "
+            "(payment cards, credentials/passwords, PII, API keys, tokens).\n\n"
+            "Reply with ONLY a JSON array. Each element: "
+            "{\"table\": \"name\", \"priority\": \"high|medium|low\", \"reason\": \"one sentence\"}\n"
+            "Order from highest to lowest priority."
+        )
+
+        raw = await llm_client.ask(prompt, system=_SYS, temperature=0.1, max_tokens=1024)
+        if not raw:
+            return
+
+        # Parse JSON — handle LLM wrapping it in markdown code fences
+        import json as _json
+        import re as _re
+        json_match = _re.search(r'\[.*\]', raw, _re.DOTALL)
+        if not json_match:
+            return
+
+        try:
+            ranked: list[dict] = _json.loads(json_match.group(0))
+        except (_json.JSONDecodeError, ValueError):
+            return
+
+        if not ranked:
+            return
+
+        # Reorder dump_data.data so high-value tables are processed first
+        if hasattr(dump_data, "data") and dump_data.data:
+            priority_order = [r["table"] for r in ranked if isinstance(r, dict) and "table" in r]
+            remaining = [t for t in dump_data.data if t not in priority_order]
+            reordered = {t: dump_data.data[t] for t in priority_order if t in dump_data.data}
+            reordered.update({t: dump_data.data[t] for t in remaining})
+            dump_data.data = reordered
+
+        # Build Telegram summary
+        high   = [r for r in ranked if isinstance(r, dict) and r.get("priority") == "high"]
+        medium = [r for r in ranked if isinstance(r, dict) and r.get("priority") == "medium"]
+
+        lines = [
+            f"🧠 <b>Ollama Schema Analysis</b>",
+            f"🔗 <code>{url[:90]}</code>",
+            f"📊 <b>{len(schema)}</b> tables enumerated  |  "
+            f"<b>{len(high)}</b> high-priority  |  <b>{len(medium)}</b> medium",
+            "",
+        ]
+        if high:
+            lines.append("🔴 <b>HIGH VALUE</b>")
+            for r in high[:8]:
+                lines.append(f"  • <code>{r['table']}</code> — {r.get('reason', '')[:80]}")
+        if medium:
+            lines.append("🟡 <b>MEDIUM VALUE</b>")
+            for r in medium[:5]:
+                lines.append(f"  • <code>{r['table']}</code> — {r.get('reason', '')[:80]}")
+
+        try:
+            await self.reporter._send_message("\n".join(lines))
+        except Exception as _e:
+            logger.debug(f"[LLM] Schema analysis Telegram post failed: {_e}")
+
+        logger.info(
+            f"[LLM] Schema analysis: {len(high)} high / {len(medium)} medium "
+            f"priority tables from {len(schema)} total"
+        )
 
     async def _llm_remap_columns(self, dump_data) -> int:
         """Use LLM to classify unknown column names and inject aliases.
