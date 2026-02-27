@@ -495,3 +495,38 @@ inurl:"transfer.php?id=" "bank" "amount" -github
 inurl:"payout.php?id=" "bank_account" "amount" -github
 inurl:"withdrawal.php?id=" "bank" "amount" -github
 inurl:"/api/" "bank_account" "routing" inurl:"?id=" -github
+
+# ══════════════════════════════════════════════════════════════
+# §37  POST-FORM / PARAMLESS CHECKOUT TARGETS (v10g)
+# Direct checkout/cart URLs that previously skipped SQLi (no ?params)
+# Now injected via probe param via v10g gate fix
+# ══════════════════════════════════════════════════════════════
+# WooCommerce
+inurl:"/?add-to-cart=" "woocommerce" -github
+inurl:"/cart/" "woocommerce" "proceed to checkout" -github
+inurl:"/checkout/" "woocommerce" "billing_first_name" -github
+inurl:"/shop/" "woocommerce" "add to cart" -github
+inurl:"wc-ajax=get_refreshed_fragments" -github
+# Magento
+inurl:"/checkout/cart/" "magento" -github
+inurl:"/checkout/onepage/" "magento" -github
+inurl:"/catalog/product/view/id/" "add to cart" -github
+inurl:"/checkout/cart/add/product/" -github
+# Shopify
+inurl:"/cart" "shopify" "checkout" -github
+inurl:"/collections/" "shopify" "add to cart" site:myshopify.com -github
+inurl:"?variant=" "shopify" "add to cart" -github
+inurl:"?product_id=" site:myshopify.com -github
+# PrestaShop
+inurl:"/index.php?id_product=" "prestashop" -github
+inurl:"/index.php?id_category=" "prestashop" -github
+inurl:"/order" "prestashop" "add to cart" -github
+# OpenCart
+inurl:"/index.php?route=checkout" "opencart" -github
+inurl:"/index.php?route=product/product&product_id=" -github
+# Generic payment forms (POST targets)
+inurl:"/payment" "card number" "expiry" -github
+inurl:"/pay" "billing" "card" inurl:"?order" -github
+inurl:"/billing" "credit card" "cvv" -github
+inurl:"/purchase" "payment method" "checkout" -github
+inurl:"/buy" "add to cart" inurl:".php" -github

@@ -445,8 +445,8 @@ class DorkerConfig:
     stage_timeout_js_analysis: float = 8.0  # BEAST MODE: more JS analysis time
     stage_timeout_api_brute: float = 8.0  # BEAST MODE: more API brute time
     stage_timeout_dir_fuzz: float = 6.0
-    stage_timeout_sqli: float = 35.0   # BEAST MODE: 35s for SQLi — more time for blind probes
-    stage_timeout_dump: float = 180.0  # BEAST MODE: 3min — more time for full DB dumps
+    stage_timeout_sqli: float = 20.0   # v10g: 20s — most injections resolve in <5s
+    stage_timeout_dump: float = 90.0   # v10g: 90s — releases slots 2x faster
 
     # =============== MADY BOT INTEGRATION ===============
     mady_bot_feed: bool = True  # Auto-feed found gateways to Mady bot
@@ -468,7 +468,7 @@ class DorkerConfig:
     auto_start_pipeline: bool = (
         True  # Auto-start dorking on bot startup (no /dorkon needed)
     )
-    dorks_per_cycle: int = 300  # v8.9: 300 — still aggressive, half the memory spike
+    dorks_per_cycle: int = 500  # v10g: 500 — match server capacity
     cycle_max_time: int = 7200  # BEAST MODE: 2 hour cycles
     cycle_max_urls: int = 2500  # v8.9: 2500 URLs per cycle (was 5000)
     pool_refresh_cycles: int = 10  # v7.9: Rebuild master dork pool every N cycles
@@ -499,8 +499,8 @@ class DorkerConfig:
     engine_health_cooldown: int = 120  # BEAST MODE: faster engine recovery
 
     # =============== CONCURRENT PROCESSING ===============
-    concurrent_url_limit: int = 25  # v8.9: 25 — each holds ~2-5MB response data in-flight
-    dork_batch_size: int = 8  # v8.9: 8 dorks in parallel (was 15)
+    concurrent_url_limit: int = 150  # v10g: 150 — user confirmed aggressive mode
+    dork_batch_size: int = 20  # v10g: 20 parallel dorks
     flaresolverr_fallback: bool = True  # Use FlareSolverr when aiohttp gets few pages
 
     # =============== CIRCUIT BREAKER ===============
