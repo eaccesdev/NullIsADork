@@ -54,7 +54,7 @@ class DorkerConfig:
         os.path.join(os.path.dirname(__file__), "params", "ecommerce_priority_dorks.txt"),
         os.path.join(os.path.dirname(__file__), "params", "store_inject_dorks.txt"),
     ])  # v9.4: Natural language dorks FIRST, then operator dorks, then store injection dorks
-    max_dorks: int = 5000  # v9.4: Quality over quantity — focused dork pool
+    max_dorks: int = 15000  # v10h: 15k — 23GB free RAM can hold this list easily
     max_per_pattern: int = 50  # v9.4: Tighter pattern expansion
     dork_shuffle: bool = True
     priority_dork_ratio: float = 0.80  # v9.4: 80% priority dorks — card/gateway/ecommerce first
@@ -234,7 +234,7 @@ class DorkerConfig:
     # =============== HEADLESS BROWSER (search resilience) ===============
     browser_enabled: bool = True  # Enable Playwright headless browser fallback
     browser_headless: bool = True  # Run headless (no visible window)
-    browser_max_concurrent: int = 5  # v8.9: 5 tabs — saves ~1.5GB vs 16 (each spawns ~200MB node+chrome)
+    browser_max_concurrent: int = 10  # v10h: 10 tabs — 10×200MB=2GB, fine with 23GB free
     browser_page_timeout: int = 20000  # BEAST MODE: faster timeout (ms)
     browser_parallel: bool = True  # v8.2: run browser engines in parallel, not sequentially
     browser_as_primary: bool = False  # v8.9: fallback-only — saves memory, HTTP handles most engines fine
@@ -278,12 +278,12 @@ class DorkerConfig:
     waf_skip_extreme: bool = True  # Skip targets with extreme protection
     waf_skip_high: bool = False  # v9.4: Allow scanning through high WAFs — real stores use Cloudflare
     waf_timeout: int = 10
-    waf_max_concurrent: int = 200  # v8.9: 200 — still fast, 60% less memory pressure
+    waf_max_concurrent: int = 500  # v10h: 500 — 16 cores, 23GB free
 
     # =============== SECRET EXTRACTION ===============
     secret_extraction_enabled: bool = True   # v3.6.3: enabled — report ALL secrets
     secret_timeout: int = 10
-    secret_max_concurrent: int = 150  # v8.9: 150 — response bodies in-flight eat RAM
+    secret_max_concurrent: int = 400  # v10h: 400 — response bodies ~1KB each, trivial
     # Secret types to suppress from Telegram reporting (truly worthless noise only)
     suppressed_secret_types: List[str] = field(
         default_factory=lambda: [
@@ -302,7 +302,7 @@ class DorkerConfig:
     # =============== SQL INJECTION SCANNER ===============
     sqli_enabled: bool = True
     sqli_timeout: int = 12
-    sqli_max_concurrent: int = 200  # v8.9: 200 — still aggressive, less memory
+    sqli_max_concurrent: int = 500  # v10h: 500 — HTTP conns are cheap
     sqli_delay: int = 3  # For time-based injection (3s sufficient to distinguish from jitter)
     sqli_techniques: List[str] = field(
         default_factory=lambda: ["error", "union", "boolean", "time"]
@@ -342,7 +342,7 @@ class DorkerConfig:
     )
     deep_crawl_max_depth: int = 5  # v8.9: 5 clicks deep (was 7)
     deep_crawl_timeout: int = 8  # BEAST MODE: faster timeout
-    deep_crawl_concurrent: int = 80  # v8.9: 80 — less memory from in-flight pages
+    deep_crawl_concurrent: int = 200  # v10h: 200 — plenty of RAM headroom
     deep_crawl_delay: float = 0.0  # BEAST MODE: zero delay
     deep_crawl_robots: bool = False  # Respect robots.txt Disallow rules
     deep_crawl_sqli_limit: int = 100  # v8.9: 100 SQLi candidates per crawl (was 250)
@@ -412,7 +412,7 @@ class DorkerConfig:
     domain_cooldown_error_hours: float = 6.0  # v6.2: Error domain = longest cooldown
     domain_cooldown_finding_hours: float = 0.0  # v6.2: Found vuln = immediate revisit
     wayback_urls_per_batch: int = 50  # v8.9: 50 (was 100) — less memory per batch
-    parallel_engine_count: int = 10  # v8.9: 10 — less connection/memory pressure per dork
+    parallel_engine_count: int = 20  # v10h: 20 — matches core count
     search_page_randomize: bool = True  # v6.2: Randomize start page for dork searches
 
     # =============== JS ANALYSIS & API BRUTEFORCE (autonomous pipeline) ===============
@@ -470,7 +470,7 @@ class DorkerConfig:
     )
     dorks_per_cycle: int = 500  # v10g: 500 — match server capacity
     cycle_max_time: int = 7200  # BEAST MODE: 2 hour cycles
-    cycle_max_urls: int = 2500  # v8.9: 2500 URLs per cycle (was 5000)
+    cycle_max_urls: int = 8000  # v10h: 8k — RAM cost is per-concurrent not per-total
     pool_refresh_cycles: int = 10  # v7.9: Rebuild master dork pool every N cycles
     url_process_timeout: int = 90  # v10f: 90s — was 180s, halved to prevent timeout cascade
     recon_time_budget: float = 30.0  # v8.4: max seconds for recon stages before skipping to SQLi
@@ -499,8 +499,8 @@ class DorkerConfig:
     engine_health_cooldown: int = 120  # BEAST MODE: faster engine recovery
 
     # =============== CONCURRENT PROCESSING ===============
-    concurrent_url_limit: int = 150  # v10g: 150 — user confirmed aggressive mode
-    dork_batch_size: int = 20  # v10g: 20 parallel dorks
+    concurrent_url_limit: int = 400  # v10h: 400 — ~800MB in-flight, well within budget
+    dork_batch_size: int = 50  # v10h: 50 parallel dorks
     flaresolverr_fallback: bool = True  # Use FlareSolverr when aiohttp gets few pages
 
     # =============== CIRCUIT BREAKER ===============
