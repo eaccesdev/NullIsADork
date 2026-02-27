@@ -1022,7 +1022,7 @@ class SecretExtractor:
         "dcinside.com", "gall.dcinside.com",
         "shiphype.com", "mysubscriptionaddiction.com",
         "osome.com", "yeongnam.com",
-        "binance.us",
+        "binance.us", "roadmap.hostinger.com",
     })
 
     # URL path segments that indicate editorial/content pages — skip card
