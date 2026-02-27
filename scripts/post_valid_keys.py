@@ -168,16 +168,35 @@ async def send_message(token: str, chat_id: str, text: str, delay: float):
 # ── Main ──────────────────────────────────────────────────────────────────────
 
 async def run(args):
-    # Config
+    # Config — try loading from JSON first, then fall back to env vars
+    token   = ""
+    chat_id = ""
     try:
         import config_v3 as _c
-        cfg = _c.DorkerConfig() if hasattr(_c, "DorkerConfig") else _c.config
-    except Exception:
-        import config as _c
-        cfg = _c.config
+        # Prefer from_json if config.json exists
+        cfg_path = os.path.join(os.path.dirname(__file__), "..", "config.json")
+        cfg_path = os.path.abspath(cfg_path)
+        if hasattr(_c, "DorkerConfig") and hasattr(_c.DorkerConfig, "from_json") and os.path.exists(cfg_path):
+            cfg = _c.DorkerConfig.from_json(cfg_path)
+        elif hasattr(_c, "DorkerConfig"):
+            cfg = _c.DorkerConfig()
+        else:
+            cfg = _c.config
+        token   = getattr(cfg, "telegram_bot_token", "") or ""
+        chat_id = getattr(cfg, "telegram_chat_id", "")   or ""
+    except Exception as e:
+        logger.warning(f"config_v3 load failed: {e}")
+        try:
+            import config as _c
+            cfg = _c.config
+            token   = getattr(cfg, "telegram_bot_token", "") or ""
+            chat_id = getattr(cfg, "telegram_chat_id", "")   or ""
+        except Exception:
+            pass
 
-    token   = os.getenv("TELEGRAM_BOT_TOKEN") or getattr(cfg, "telegram_bot_token", "")
-    chat_id = os.getenv("TELEGRAM_CHAT_ID")   or getattr(cfg, "telegram_chat_id", "")
+    # Allow env var overrides
+    token   = os.getenv("DORKER_BOT_TOKEN")  or os.getenv("TELEGRAM_BOT_TOKEN")  or token
+    chat_id = os.getenv("DORKER_CHAT_ID")    or os.getenv("TELEGRAM_CHAT_ID")    or chat_id
 
     if not token or not chat_id:
         logger.error("TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set.")
