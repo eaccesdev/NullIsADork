@@ -38,6 +38,7 @@ except ImportError:
 # -- Begin moved code from main_v3.py --
 
 scan_tasks: Dict[int, asyncio.Task] = {}  # chat_id -> running scan task
+pipeline: Optional[MadyDorkerPipeline] = None  # module-level singleton
 
 
 def get_pipeline(config: Optional[DorkerConfig] = None) -> MadyDorkerPipeline:
