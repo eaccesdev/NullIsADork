@@ -234,7 +234,7 @@ class DorkerConfig:
     # =============== HEADLESS BROWSER (search resilience) ===============
     browser_enabled: bool = True  # Enable Playwright headless browser fallback
     browser_headless: bool = True  # Run headless (no visible window)
-    browser_max_concurrent: int = 10  # v10h: 10 tabs — 10×200MB=2GB, fine with 23GB free
+    browser_max_concurrent: int = 5   # v10h.1: back to 5 — investigating Playwright crash
     browser_page_timeout: int = 20000  # BEAST MODE: faster timeout (ms)
     browser_parallel: bool = True  # v8.2: run browser engines in parallel, not sequentially
     browser_as_primary: bool = False  # v8.9: fallback-only — saves memory, HTTP handles most engines fine
