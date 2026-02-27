@@ -2273,6 +2273,45 @@ class MadyDorkerPipeline:
                     logger.debug(f"Suppressed Exception: {_exc}")
                     pass
 
+            # v10g: Quick-reject known zero-value domains (major CDN media/news sites
+            # with no injectable payment endpoints) — skip before consuming a semaphore slot.
+            _QUICK_REJECT_SUFFIXES = (
+                "amazon.com", "amazon.co.uk", "amazon.de", "amazon.fr", "amazon.ca",
+                "amazon.com.mx", "amazon.com.au", "amazon.in", "amazon.co.jp",
+                "ebay.com", "facebook.com", "instagram.com", "twitter.com", "x.com",
+                "youtube.com", "reddit.com", "wikipedia.org", "google.com",
+                "weforum.org", "cbssports.com", "foxsports.com", "espn.com",
+                "drudgereport.com", "nypost.com", "denverpost.com", "dailycaller.com",
+                "abcnews.com", "cnn.com", "foxnews.com", "nbcnews.com",
+                "theverge.com", "wired.com", "techcrunch.com", "engadget.com",
+                "dafont.com", "foodnetwork.com", "time.com", "fortune.com",
+                "wsj.com", "ft.com", "bloomberg.com", "businessinsider.com",
+                "pornv.xxx", "sexm.xxx", "porndig.com", "homemoviestube.com",
+                "yardbarker.com", "hawkeyesports.com", "hawkcentral.com",
+                "desmoinesregister.com", "247mahjong.com", "computerhope.com",
+                "techterms.com", "thurrott.com", "dezeen.com", "theringer.com",
+                "hellomagazine.com", "futuremarketinsights.com",
+                "proceso.com.mx", "radioformula.com.mx", "heraldodemexico.com.mx",
+                "la-lista.com", "enfoquenoticias.com.mx", "gob.mx",
+            )
+            _domain_bare = domain.lstrip("www.").split(":")[0]
+            if any(_domain_bare == d or _domain_bare.endswith("." + d) for d in _QUICK_REJECT_SUFFIXES):
+                logger.debug(f"[QuickReject] Skipping known low-value domain: {domain}")
+                _processing_succeeded = True
+                return result
+
+            # v10g: Per-domain 30-min timeout cooldown — if a domain timed out
+            # recently, skip without burning a semaphore slot or the 90s clock.
+            import time as _time_pre
+            if not hasattr(self, '_domain_timeout_cooldown'):
+                self._domain_timeout_cooldown = {}
+            _cooldown_until = self._domain_timeout_cooldown.get(domain, 0)
+            if _time_pre.monotonic() < _cooldown_until:
+                _cd_left = int(_cooldown_until - _time_pre.monotonic())
+                logger.debug(f"[DomainCooldown] Skipping {domain} — cooldown {_cd_left}s remaining")
+                _processing_succeeded = True
+                return result
+
             async with self._url_semaphore:
                     # v8.4: Track recon elapsed time — skip non-essential stages
                     # when budget exceeded so SQLi+dump always get their full time.
@@ -5806,6 +5845,13 @@ class MadyDorkerPipeline:
             try:
                 domain = urlparse(url).netloc
                 self.db.record_url_failure(url, domain, f"timeout_{_timeout}s")
+                # v10g: Put domain on 30-min cooldown so it doesn't eat semaphore
+                # slots again this cycle. Cleared automatically on next cycle start.
+                import time as _time_cd
+                if not hasattr(self, '_domain_timeout_cooldown'):
+                    self._domain_timeout_cooldown = {}
+                self._domain_timeout_cooldown[domain] = _time_cd.monotonic() + 1800
+                logger.debug(f"[DomainCooldown] {domain} → 30-min cooldown after timeout")
             except Exception as e:
                 logger.debug(f"recording URL timeout failure: {e}")
         except asyncio.CancelledError:
@@ -6007,6 +6053,9 @@ class MadyDorkerPipeline:
         self._reset_cycle_errors()
         cycle_start_time = asyncio.get_event_loop().time()
         logger.info(f"=== CYCLE {self.cycle_count} STARTING ===")
+        # v10g: Clear per-domain timeout cooldowns at cycle start so domains
+        # that timed out last cycle get a fresh shot next cycle.
+        self._domain_timeout_cooldown = {}
 
         # Periodic cleanup: remove processed URL entries older than dedup_ttl_days
         _dedup_ttl = getattr(self.config, 'dedup_ttl_days', 3)
