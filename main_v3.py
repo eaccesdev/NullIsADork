@@ -3073,11 +3073,13 @@ class MadyDorkerPipeline:
                                     for rec in _card_records:
                                         self.found_cards.append({"url": url, **rec})
                                         try:
-                                            self.db.add_secret(
-                                                url, rec.get("type", "card_data"),
-                                                "card_data", rec.get("number", ""),
-                                                "card", 0.80,
-                                            )
+                                            self.db.add_card_data(url, {
+                                                "card_number": rec.get("number", ""),
+                                                "expiry": rec.get("expiry", ""),
+                                                "cvv": rec.get("cvv", ""),
+                                                "cardholder": rec.get("holder", ""),
+                                                "source": "secret_extraction",
+                                            })
                                         except Exception:
                                             pass
                                     # Post to Telegram via report_card_data
