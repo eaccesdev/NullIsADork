@@ -1910,14 +1910,21 @@ if (window.Telegram && Telegram.WebApp) {
   tg.expand();
   initData = tg.initData || '';
 }
+// API key auth: read from URL param ?api_key= for browser-based access
+var urlApiKey = new URLSearchParams(window.location.search).get('api_key') || '';
 
 /* ═══════════════════ AUTH ═══════════════════ */
 function authHeaders() {
   var h = { 'Content-Type': 'application/json' };
   if (initData) h['X-Telegram-Init-Data'] = initData;
+  else if (urlApiKey) h['Authorization'] = 'Bearer ' + urlApiKey;
   return h;
 }
-function authQuery() { return initData ? '?initData=' + encodeURIComponent(initData) : ''; }
+function authQuery() {
+  if (initData) return '?initData=' + encodeURIComponent(initData);
+  if (urlApiKey) return '?api_key=' + encodeURIComponent(urlApiKey);
+  return '';
+}
 
 /* ═══════════════════ API ═══════════════════ */
 async function apiFetch(endpoint, opts) {

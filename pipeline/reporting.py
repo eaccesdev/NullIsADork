@@ -3751,18 +3751,21 @@ async def cmd_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         _host = os.getenv("DORKER_PUBLIC_HOST", "150.241.87.65")
         webapp_url = f"https://{_host}:{webapp_port}"
 
-    from telegram import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
+    # Append api_key for browser-based auth (plain URL button works without BotFather domain registration)
+    _api_key = os.getenv("DORKER_WEBAPP_KEY", "")
+    panel_url = f"{webapp_url}?api_key={_api_key}" if _api_key else webapp_url
+
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
     keyboard = InlineKeyboardMarkup([[
         InlineKeyboardButton(
             "🌸 Open Panel",
-            web_app=WebAppInfo(url=webapp_url),
+            url=panel_url,
         )
     ]])
 
     await update.message.reply_text(
         "🌸 <b>MadyDorker Control Panel</b>\n\n"
-        "Tap the button below to open the WebApp dashboard.\n"
-        f"<i>URL: {webapp_url}</i>",
+        "Tap the button below to open the WebApp dashboard.",
         parse_mode="HTML",
         reply_markup=keyboard,
     )
