@@ -95,12 +95,10 @@ _USELESS_INJECTION_PARAMS = frozenset({
     'print', 'pdf', 'embed', 'iframe', 'popup', 'modal', 'ajax',
 })
 
-# Gateway key types that are public/useless — publishable keys, merchant IDs,
-# invoice/charge/customer IDs. Never worth storing or reporting.
-_SKIP_GATEWAY_TYPES = frozenset({
-    "stripe_pk", "stripe_pk_test",   # publishable keys — cannot charge
-    "checkout_pk",                    # Checkout.com publishable
-    "generic_pk",                     # generic publishable
+# Gateway key types that are pure noise — object IDs, merchant numbers.
+# These are SKIPPED entirely: no validation, no Telegram, no DB storage.
+_TRULY_SKIP_TYPES = frozenset({
+    "generic_pk",                     # generic publishable (pattern-matched garbage)
     "generic_merchant",               # just a merchant ID number
     "stripe_invoice",                 # invoice object ID
     "stripe_charge",                  # charge object ID
@@ -112,6 +110,18 @@ _SKIP_GATEWAY_TYPES = frozenset({
     "stripe_acct",                    # account ID (not a secret)
     "paypal_sdk",                     # SDK client config
 })
+
+# Publishable keys — CAN be validated (they ARE live keys), WILL be posted
+# to Telegram, but must NOT be fed to mady (can't charge cards with them).
+_MADY_SKIP_TYPES = frozenset({
+    "stripe_pk", "stripe_pk_test",
+    "checkout_pk",
+})
+
+# Keep old name as union for the 3 "post-as-is" guards (lines that check
+# whether an unvalidated key is worth posting — PK types have validators
+# so they won't reach those branches anyway, but kept for safety).
+_SKIP_GATEWAY_TYPES = _TRULY_SKIP_TYPES | _MADY_SKIP_TYPES
 
 
 def _endpoint_fingerprint(url: str) -> str:
@@ -3141,9 +3151,9 @@ class MadyDorkerPipeline:
                                         logger.debug(f"[ML-PreSend] Error (keeping secret): {_ml_e}")
 
                                 if secret.category == "gateway":
-                                    # Drop useless publishable keys / object IDs immediately
-                                    if secret.type in _SKIP_GATEWAY_TYPES:
-                                        logger.debug(f"[GW-Skip] Dropping useless key type {secret.type} from {url[:60]}")
+                                    # Drop pure-noise types (object IDs, merchant numbers)
+                                    if secret.type in _TRULY_SKIP_TYPES:
+                                        logger.debug(f"[GW-Skip] Dropping noise key type {secret.type} from {url[:60]}")
                                         continue
                                     # ── Pre-validate gateway keys before reporting ──
                                     # If key_validator has a checker for this type,
@@ -3213,7 +3223,8 @@ class MadyDorkerPipeline:
                                     # is_validated_live is False → dead key, skip Telegram
 
                                     # v9.1: Only feed VALIDATED LIVE gateways to Mady (no false positives)
-                                    feed_to_mady = is_validated_live is True
+                                    # PK types (_MADY_SKIP_TYPES) are validated/posted but never fed to mady
+                                    feed_to_mady = is_validated_live is True and secret.type not in _MADY_SKIP_TYPES
                                     if self.mady_feeder and feed_to_mady:
                                         try:
                                             fed = self.mady_feeder.feed_gateway(

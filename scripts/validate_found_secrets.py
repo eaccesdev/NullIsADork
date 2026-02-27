@@ -15,18 +15,35 @@ Run this on the dorker host (where network access and the DB exist).
 import argparse
 import asyncio
 import logging
+import os
+import sys
 from typing import List, Dict
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env"))
+except ImportError:
+    pass
 
 from persistence import DorkerDB
 from key_validator import KeyValidator
+from reporter import TelegramReporter
+from config_v3 import DorkerConfig
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("validate_secrets")
 
 
 async def validate_loop(limit: int, concurrency: int, dry_run: bool):
-    db = DorkerDB()
-    kv = KeyValidator(config=None, reporter=None, db=db)
+    config = DorkerConfig()
+    db = DorkerDB(config.sqlite_db_path)
+    reporter = TelegramReporter(
+        bot_token=config.telegram_bot_token,
+        chat_id=config.telegram_group_id or config.telegram_chat_id,
+    ) if not dry_run else None
+    kv = KeyValidator(config=config, reporter=reporter, db=db)
     kv.concurrent = concurrency
     kv._sem = asyncio.Semaphore(concurrency)
 
@@ -62,27 +79,26 @@ async def validate_loop(limit: int, concurrency: int, dry_run: bool):
         kvalue = item["value"]
         url = item.get("url", "")
         try:
-            res = await kv.validate_key(ktype, kvalue, url)
+            # Use validate_and_report directly — it validates, posts live keys
+            # to Telegram, and persists. Single call avoids _checked dedup issue.
+            res = await kv.validate_and_report(ktype, kvalue, url)
         except Exception as e:
             logger.exception(f"Validate exception for id={sid} type={ktype}: {e}")
             return {"id": sid, "live": False, "error": str(e)}
 
         if res.is_live:
-            logger.info(f"LIVE: id={sid} type={ktype} value={kvalue} (confidence={res.confidence})")
-            # Persist via validate_and_report to ensure DB tables updated
-            if not dry_run:
-                try:
-                    await kv.validate_and_report(ktype, kvalue, url)
-                except Exception as e:
-                    logger.debug(f"persist error: {e}")
+            logger.info(f"LIVE: id={sid} type={ktype} (confidence={res.confidence})")
             return {"id": sid, "live": True, "result": res}
-        else:
+        elif res.is_live is False:
             logger.info(f"DEAD: id={sid} type={ktype}")
             if not dry_run:
                 deleted = db.delete_secret_by_id(sid)
                 if deleted:
                     logger.debug(f"Deleted secret id={sid} from DB")
             return {"id": sid, "live": False}
+        else:
+            logger.debug(f"NO VALIDATOR: id={sid} type={ktype} — keeping")
+            return {"id": sid, "live": None}
 
     # Run checks with concurrency
     sem = asyncio.Semaphore(concurrency)
@@ -95,9 +111,13 @@ async def validate_loop(limit: int, concurrency: int, dry_run: bool):
     results = await asyncio.gather(*tasks)
 
     # Summary
-    live = [r for r in results if r.get("live")]
-    dead = [r for r in results if not r.get("live")]
-    logger.info(f"Validation complete: {len(live)} live, {len(dead)} dead (of {len(results)})")
+    live = [r for r in results if r.get("live") is True]
+    dead = [r for r in results if r.get("live") is False]
+    unknown = [r for r in results if r.get("live") is None]
+    logger.info(
+        f"Validation complete: {len(live)} live, {len(dead)} dead, "
+        f"{len(unknown)} no-validator (of {len(results)})"
+    )
 
     await kv.close()
 
