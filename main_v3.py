@@ -1273,7 +1273,7 @@ class MadyDorkerPipeline:
 
         # v7.0 C.4: Endpoint fingerprint dedup — same host+path+param_names = same endpoint
         self._endpoint_fps: Set[str] = set()
-        self._ENDPOINT_FP_MAX = 200_000  # Cap to avoid unbounded memory
+        self._ENDPOINT_FP_MAX = 100_000  # v10h.2: halved from 200k to cut peak RAM usage
 
         # Report group forwarding (set via /setgroup)
         self._report_chat_id: Optional[int] = None
@@ -2144,11 +2144,16 @@ class MadyDorkerPipeline:
         """Forward a finding to the dedicated report group."""
         if self._bot and self._report_chat_id:
             try:
-                await self._bot.send_message(
-                    chat_id=self._report_chat_id,
-                    text=text,
-                    parse_mode="HTML",
+                await asyncio.wait_for(
+                    self._bot.send_message(
+                        chat_id=self._report_chat_id,
+                        text=text,
+                        parse_mode="HTML",
+                    ),
+                    timeout=15.0,  # v10h.2: hard cap on report group send
                 )
+            except asyncio.TimeoutError:
+                logger.debug("Report group send timed out (>15s) — dropped")
             except Exception as e:
                 logger.debug(f"Report group send failed: {e}")
 
@@ -2156,11 +2161,16 @@ class MadyDorkerPipeline:
         """Send a progress update to the user's chat."""
         if self._bot and self._chat_id:
             try:
-                await self._bot.send_message(
-                    chat_id=self._chat_id,
-                    text=text,
-                    parse_mode="HTML",
+                await asyncio.wait_for(
+                    self._bot.send_message(
+                        chat_id=self._chat_id,
+                        text=text,
+                        parse_mode="HTML",
+                    ),
+                    timeout=15.0,  # v10h.2: hard cap — was hanging indefinitely
                 )
+            except asyncio.TimeoutError:
+                logger.warning("Progress send timed out (>15s) — dropped")
             except Exception as e:
                 logger.error(f"Progress send failed: {e}")
         # Also forward findings (HIT / vuln / secret / dump) to report group
@@ -2208,12 +2218,12 @@ class MadyDorkerPipeline:
                 timeout=_aio.ClientTimeout(total=self.config.validation_timeout),
                 connector=_aio.TCPConnector(
                     ssl=False,
-                    limit=0,              # Unlimited total connections
+                    limit=2000,           # v10h.2: cap at 2000 (was 0/unlimited) prevents FD exhaustion
                     limit_per_host=20,    # v7.0 E.2: 20 per host (was 10)
                     ttl_dns_cache=600,    # v7.0 E.2: 10min DNS cache (was 5min)
                     enable_cleanup_closed=True,
                     force_close=False,    # v7.0 E.2: Reuse connections (keep-alive)
-                    keepalive_timeout=30, # v7.0 E.2: 30s idle keep-alive
+                    keepalive_timeout=15, # v10h.2: 15s idle (was 30) — flush stale sockets faster
                     resolver=_resolver,   # v7.0 E.3
                 ),
                 headers={

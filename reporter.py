@@ -371,6 +371,23 @@ class TelegramReporter:
                     logger.warning(f"Telegram send timed out (attempt {attempt+1}/3): {e}")
                     await asyncio.sleep(2 * (attempt + 1))
                     continue
+                err_str = str(e).lower()
+                # v10h.2: HTML parse error — raw HTML bled into message content.
+                # Strip all tags and retry once as plain text so the message isn't dropped.
+                if parse_mode and ("can't parse entities" in err_str or "unsupported start tag" in err_str or "unclosed tag" in err_str):
+                    logger.warning(f"Telegram HTML parse error, retrying as plain text: {e}")
+                    plain = _re.sub(r"<[^>]+>", "", text)  # strip HTML tags
+                    plain = plain.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"')
+                    try:
+                        if HAS_TELEGRAM:
+                            return await self.bot.send_message(
+                                chat_id=self.chat_id,
+                                text=plain[:4096],
+                                disable_web_page_preview=True,
+                            )
+                    except Exception as e2:
+                        logger.warning(f"Plain-text fallback also failed: {e2}")
+                    return None
                 logger.error(f"Failed to send Telegram message: {e}")
                 self.stats.errors += 1
                 return None
