@@ -1018,6 +1018,24 @@ class SecretExtractor:
         "w3.org", "schema.org", "json-ld.org",
         "umatechnology.org", "lbank.com", "awesomefintech.com",
         "docs.microsoft.com", "learn.microsoft.com", "developer.mozilla.org",
+        # Known card false-positive sites (blog posts mentioning card numbers)
+        "dcinside.com", "gall.dcinside.com",
+        "shiphype.com", "mysubscriptionaddiction.com",
+        "osome.com", "yeongnam.com",
+        "binance.us",
+    })
+
+    # URL path segments that indicate editorial/content pages — skip card
+    # extraction for these (gateway keys + other secrets still extracted)
+    CARD_PATH_BLOCKLIST = frozenset({
+        "/blog/", "/blogs/", "/news/", "/article/", "/articles/",
+        "/forum/", "/forums/", "/board/", "/thread/", "/post/",
+        "/review/", "/reviews/", "/guide/", "/guides/", "/tutorial/",
+        "/help/", "/faq/", "/wiki/", "/docs/", "/documentation/",
+        "/best-", "/top-", "-review", "-guide", "-tutorial",
+        "/press-release", "/press/", "/media/", "/editorial/",
+        "/learn/", "/education/", "/resource/", "/resources/",
+        "/landing/", "/about/", "/industry/", "/insights/",
     })
 
     # Card types that require Luhn validation
@@ -1343,6 +1361,19 @@ class SecretExtractor:
                         'square.com', 'checkout.com', 'github.',
                     )):
                         continue
+                    # v10h: Skip cards from editorial/content URL paths
+                    # (blog posts, reviews, forums mentioning card numbers in text)
+                    if url:
+                        try:
+                            from urllib.parse import urlparse as _cup
+                            _upath = _cup(url).path.lower()
+                            if any(seg in _upath for seg in self.CARD_PATH_BLOCKLIST):
+                                logger.debug(
+                                    f"[SecretExtractor] Skipping card in content URL: {url[:80]}"
+                                )
+                                continue
+                        except Exception:
+                            pass
                     # ── Try to extract adjacent expiry / CVV from context window ──
                     _ctx_text = text[ctx_start:ctx_end]
                     _exp_m = re.search(
