@@ -8532,6 +8532,266 @@ async def cmd_timeline_domain(update: Update, context: ContextTypes.DEFAULT_TYPE
         await update.message.reply_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
 
 
+
+
+# ──────────────── Phase 8b: /masschk ────────────────
+# Per-chat cache of recently uploaded feed files
+_pending_feed_files: dict = {}  # {chat_id: {"file_id": ..., "file_name": ..., "msg_id": ...}}
+
+
+async def _handle_feed_upload(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Cache .txt/.csv document for use by /masschk."""
+    if not await require_owner(update):
+        return
+    doc = update.message.document
+    if not doc:
+        return
+    fname = doc.file_name or "upload.txt"
+    chat_id = update.effective_chat.id
+    _pending_feed_files[chat_id] = {
+        "file_id": doc.file_id,
+        "file_name": fname,
+        "msg_id": update.message.message_id,
+    }
+    await update.message.reply_text(
+        f"📎 <b>File ready:</b> <code>{fname}</code>\n\n"
+        f"Now send <b>/masschk</b> (or reply to this message with it) to mass-check all URLs inside.\n\n"
+        f"<i>Optional flags:</i>\n"
+        f"  <code>/masschk --shopify</code> — Shopify scanner only\n"
+        f"  <code>/masschk --stripe</code>  — Stripe scanner only\n"
+        f"  <i>(default: both)</i>",
+        parse_mode="HTML",
+    )
+
+
+async def cmd_masschk(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /masschk — download an uploaded URL list and mass-scan every site.
+
+    Flow:
+        1. Upload a .txt or .csv file (one URL/domain per line)
+        2. Reply to it (or just send /masschk) → bot background-scans all sites
+        3. Bot responds with a findings CSV when done
+
+    Flags:
+        --shopify   Shopify scanner only
+        --stripe    Stripe deep scanner only
+        (default: both scanners run, file type auto-detected)
+    """
+    if not await require_owner(update):
+        return
+
+    chat_id = update.effective_chat.id
+
+    # Bail if another scan is running
+    existing = scan_tasks.get(chat_id)
+    if existing and not existing.done():
+        await update.message.reply_text("⚠️ A scan is already running. Use /stopscan to cancel first.")
+        return
+
+    # ── Resolve the source file ──
+    file_id = None
+    file_name = "sites.txt"
+
+    # Priority 1: replied-to message
+    if update.message.reply_to_message:
+        rdoc = update.message.reply_to_message.document
+        if rdoc:
+            file_id = rdoc.file_id
+            file_name = rdoc.file_name or "sites.txt"
+
+    # Priority 2: last cached upload for this chat
+    if not file_id:
+        cached = _pending_feed_files.get(chat_id)
+        if cached:
+            file_id = cached["file_id"]
+            file_name = cached["file_name"]
+
+    if not file_id:
+        await update.message.reply_text(
+            "❌ <b>No file found.</b>\n\n"
+            "📎 Upload a <code>.txt</code> or <code>.csv</code> file (one URL/domain per line), "
+            "then send <b>/masschk</b> — or reply directly to the file message.",
+            parse_mode="HTML",
+        )
+        return
+
+    # ── Parse flags ──
+    args = context.args or []
+    if "--shopify" in args:
+        mode = "shopify"
+    elif "--stripe" in args:
+        mode = "stripe"
+    else:
+        # Auto-detect from filename
+        fn_lower = file_name.lower()
+        if "shopify" in fn_lower or "shp" in fn_lower or "myshopify" in fn_lower:
+            mode = "shopify"
+        elif "stripe" in fn_lower:
+            mode = "stripe"
+        else:
+            mode = "auto"
+
+    # ── Download file from Telegram ──
+    import tempfile
+    try:
+        tg_file = await context.bot.get_file(file_id)
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".txt", prefix="masschk_dl_") as tf:
+            await tg_file.download_to_drive(tf.name)
+            dl_path = tf.name
+    except Exception as e:
+        await update.message.reply_text(f"❌ Download failed: {str(e)[:200]}")
+        return
+
+    # ── Count / validate lines ──
+    try:
+        with open(dl_path, encoding="utf-8", errors="ignore") as f:
+            lines = [l.strip() for l in f if l.strip() and not l.startswith("#")]
+    except Exception as e:
+        await update.message.reply_text(f"❌ Could not read file: {str(e)[:200]}")
+        os.unlink(dl_path)
+        return
+
+    if not lines:
+        await update.message.reply_text("❌ File is empty or has no valid lines.")
+        os.unlink(dl_path)
+        return
+
+    cap = 20000
+    if len(lines) > cap:
+        await update.message.reply_text(f"⚠️ {len(lines):,} lines — capping at {cap:,}.", parse_mode="HTML")
+        lines = lines[:cap]
+    n = len(lines)
+
+    mode_labels = {"shopify": "🛍 Shopify", "stripe": "💳 Stripe", "auto": "🔍 Auto (Shopify + Stripe)"}
+    await update.message.reply_text(
+        f"📡 <b>Mass Check Starting</b>\n\n"
+        f"📄 <code>{file_name}</code>\n"
+        f"🎯 Sites: <b>{n:,}</b>\n"
+        f"🔬 Mode: {mode_labels[mode]}\n\n"
+        f"Running in background — I'll send the findings when done.\n"
+        f"Use /stopscan to cancel.",
+        parse_mode="HTML",
+    )
+
+    # Clear pending cache
+    _pending_feed_files.pop(chat_id, None)
+
+    # ── Background task ──
+    async def _run():
+        import sys as _sys
+        import csv as _csv
+        from pathlib import Path as _Path
+        from datetime import datetime as _dt
+
+        ts = _dt.now().strftime("%Y%m%d_%H%M%S")
+        exports = _Path(__file__).parent.parent / "exports"
+        exports.mkdir(exist_ok=True)
+        scripts = _Path(__file__).parent.parent / "scripts"
+
+        # Write URL list to temp file
+        with tempfile.NamedTemporaryFile(
+            mode="w", delete=False, suffix=".txt", prefix="masschk_urls_"
+        ) as uf:
+            uf.write("\n".join(lines))
+            urls_path = uf.name
+
+        runs = []  # list of (script_name, out_csv_path)
+        if mode in ("shopify", "auto"):
+            runs.append(("feed_shopify.py", str(exports / f"masschk_shopify_{ts}.csv")))
+        if mode in ("stripe", "auto"):
+            runs.append(("feed_stripe.py", str(exports / f"masschk_stripe_{ts}.csv")))
+
+        all_rows = []
+        try:
+            for script_name, out_csv in runs:
+                script_path = str(scripts / script_name)
+                cmd = [
+                    _sys.executable, script_path,
+                    "--file", urls_path,
+                    "--out", out_csv,
+                    "--workers", "20",
+                ]
+                label = script_name.replace("feed_", "").replace(".py", "").capitalize()
+                await update.message.reply_text(
+                    f"⚙️ Running <b>{label}</b> scanner on {n:,} sites...",
+                    parse_mode="HTML",
+                )
+
+                proc = await asyncio.create_subprocess_exec(
+                    *cmd,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.STDOUT,
+                )
+
+                # Drain output + send updates every 60 s
+                last_tick = asyncio.get_event_loop().time()
+                async for raw in proc.stdout:
+                    line_txt = raw.decode(errors="ignore").rstrip()
+                    now = asyncio.get_event_loop().time()
+                    if now - last_tick >= 60:
+                        last_tick = now
+                        elapsed = int(now - last_tick + 60)
+                        await update.message.reply_text(
+                            f"⏱ <b>{label}</b> still running... ({elapsed}s)\n"
+                            f"<code>{line_txt[:120]}</code>",
+                            parse_mode="HTML",
+                        )
+                await proc.wait()
+
+                # Collect results
+                try:
+                    with open(out_csv, newline="", encoding="utf-8") as cf:
+                        reader = _csv.DictReader(cf)
+                        rows = list(reader)
+                        all_rows.extend(rows)
+                except Exception:
+                    pass
+
+            # ── Send combined findings ──
+            if all_rows:
+                combined = str(exports / f"masschk_findings_{ts}.csv")
+                fieldnames = list({k for r in all_rows for k in r})
+                with open(combined, "w", newline="", encoding="utf-8") as cf:
+                    w = _csv.DictWriter(cf, fieldnames=fieldnames, extrasaction="ignore")
+                    w.writeheader()
+                    w.writerows(all_rows)
+                with open(combined, "rb") as cf:
+                    await update.message.reply_document(
+                        document=cf,
+                        filename=f"masschk_findings_{ts}.csv",
+                        caption=(
+                            f"✅ <b>Mass Check Complete</b>\n\n"
+                            f"🎯 Sites scanned: <b>{n:,}</b>\n"
+                            f"🔑 Findings: <b>{len(all_rows):,}</b>\n"
+                            f"🔬 Mode: {mode_labels[mode]}"
+                        ),
+                        parse_mode="HTML",
+                    )
+            else:
+                await update.message.reply_text(
+                    f"✅ <b>Mass Check Complete</b>\n\n"
+                    f"🎯 Sites scanned: <b>{n:,}</b>\n"
+                    f"🔍 No findings.",
+                    parse_mode="HTML",
+                )
+
+        except asyncio.CancelledError:
+            await update.message.reply_text(f"🛑 Mass check cancelled after scanning.")
+        except Exception as e:
+            logger.error(f"[masschk] error: {e}")
+            await update.message.reply_text(f"❌ Error: {str(e)[:300]}")
+        finally:
+            for p in [dl_path, urls_path]:
+                try:
+                    os.unlink(p)
+                except Exception:
+                    pass
+            scan_tasks.pop(chat_id, None)
+
+    task = asyncio.create_task(_run())
+    scan_tasks[chat_id] = task
+
+
 async def cmd_topfinds(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """
     /topfinds [n] — Top N highest-value targets by data yield.
@@ -8717,6 +8977,10 @@ async def cmd_topfinds(update: Update, context: ContextTypes.DEFAULT_TYPE):
     app.add_handler(CommandHandler("threatchain", cmd_threat_chains, filters=chat_filter))
     app.add_handler(CommandHandler("timeline", cmd_timeline_domain, filters=chat_filter))
     app.add_handler(CommandHandler("topfinds", cmd_topfinds, filters=chat_filter))
+
+    # PHASE 8b: Mass bulk file checker
+    app.add_handler(MessageHandler(filters.Document.TXT | filters.Document.FileExtension("csv"), _handle_feed_upload))
+    app.add_handler(CommandHandler("masschk", cmd_masschk, filters=chat_filter))
 
 # -- End moved code --
 

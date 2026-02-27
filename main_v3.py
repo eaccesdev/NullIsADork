@@ -162,6 +162,7 @@ try:
         Application,
         CommandHandler,
         CallbackQueryHandler,
+        MessageHandler,
         ContextTypes,
         filters,
     )
@@ -7469,6 +7470,8 @@ from pipeline.reporting import (
     # Command handlers (Phase 7c: Database & Cloud Discovery)
     cmd_dbhunter, cmd_cloudcreds, cmd_s3enum, cmd_dbdump, cmd_metadata_enum, cmd_snowflake_enum, cmd_azure_storage_enum,
     reg_callback,
+    # Phase 8b: Mass bulk checker
+    cmd_masschk, _handle_feed_upload,
     # Global state
     scan_tasks,
     _user_cmd_timestamps, _RATE_LIMIT_SECONDS,
@@ -11933,7 +11936,14 @@ def main(config: DorkerConfig = None):
     app.add_handler(CommandHandler("help", cmd_start))
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu_"))
     app.add_handler(CallbackQueryHandler(reg_callback, pattern=r"^reg_(approve|deny)_"))
-    
+
+    # Phase 8b: Mass bulk file checker
+    app.add_handler(MessageHandler(
+        filters.Document.TXT | filters.Document.FileExtension("csv"),
+        _handle_feed_upload,
+    ))
+    app.add_handler(CommandHandler("masschk", cmd_masschk, filters=chat_filter))
+
     # All other handlers (Phase 1-6) are registered in pipeline/reporting.py
     # to avoid duplicate registrations and maintain single source of truth
 
