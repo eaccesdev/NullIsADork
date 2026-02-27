@@ -45,7 +45,8 @@ def get_pipeline(config: Optional[DorkerConfig] = None) -> MadyDorkerPipeline:
     """Get or create the pipeline instance."""
     global pipeline
     if pipeline is None:
-        pipeline = MadyDorkerPipeline(config)
+        # Fall back to default config if none supplied — avoids DorkerConfig.from_file() crash
+        pipeline = MadyDorkerPipeline(config or DorkerConfig())
     return pipeline
 
 

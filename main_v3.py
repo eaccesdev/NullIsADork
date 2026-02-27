@@ -11952,6 +11952,12 @@ def main(config: DorkerConfig = None):
     _owner_p.db.ensure_owner(config.owner_user_id)
     logger.info(f"Owner user {config.owner_user_id} ensured in registered_users.")
 
+    # CRITICAL: seed reporting.py's pipeline singleton with the same instance
+    # (reporting.py has its own get_pipeline/pipeline global — without this,
+    #  any handler that calls reporting.get_pipeline() with no config crashes)
+    import pipeline.reporting as _rep_module
+    _rep_module.pipeline = _owner_p
+
     # Auto-start pipeline on boot if configured
     if config.auto_start_pipeline:
 
