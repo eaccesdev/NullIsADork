@@ -190,9 +190,7 @@ class DorkerConfig:
             "/home/nulladmin/NullIsADork/proxies.csv",  # Server path (fallback)
         ]
     )
-    proxy_file: str = os.path.join(
-        os.path.dirname(__file__), "proxies.txt"
-    )  # Legacy fallback
+    proxy_file: str = "proxies.txt"  # Legacy fallback
     proxy_rotation_strategy: str = (
         "weighted"  # round_robin, random, least_recently_used, weighted
     )
@@ -463,7 +461,7 @@ class DorkerConfig:
 
     # =============== DAEMON MODE ===============
     continuous: bool = True
-    cycle_delay: int = 2  # BEAST MODE: 2s between cycles — no rest for the wicked
+    cycle_delay: int = 10  # BEAST MODE: minimum 10s (Pydantic validator floor) — no rest for the wicked
     max_cycles: int = 0  # 0 = infinite
     auto_start_pipeline: bool = (
         True  # Auto-start dorking on bot startup (no /dorkon needed)
@@ -483,8 +481,8 @@ class DorkerConfig:
     max_memory_mb: int = 768
 
     # =============== STORAGE ===============
-    found_sites_file: str = os.path.join(os.path.dirname(__file__), "found_sites.json")
-    seen_domains_file: str = os.path.join(os.path.dirname(__file__), "seen_domains.txt")
+    found_sites_file: str = "found_sites.json"
+    seen_domains_file: str = "seen_domains.txt"
     vulnerable_urls_file: str = os.path.join(
         os.path.dirname(__file__), "vulnerable_urls.json"
     )
