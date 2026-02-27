@@ -3166,27 +3166,21 @@ class MadyDorkerPipeline:
                                     if is_validated_live is True:
                                         pass  # Already reported by validate_and_report
                                     elif is_validated_live is None:
-                                        # v10g: High-confidence unvalidated keys → post with warning
-                                        if getattr(secret, "confidence", 0.0) > 0.75 and self.reporter:
+                                        # v10g: Post all unvalidated keys as-is, no threshold, no masking
+                                        if self.reporter:
                                             try:
                                                 await self.reporter.report_secret(
                                                     url,
-                                                    f"⚠️ Unvalidated {secret.type}",
+                                                    secret.type,
                                                     getattr(secret, "key_name", secret.type),
                                                     secret.value,
                                                     secret.category,
                                                 )
                                                 logger.info(
-                                                    f"⚠️ Unvalidated gateway posted (conf={secret.confidence:.0%}): "
-                                                    f"{secret.type} from {url[:50]}"
+                                                    f"🔑 Gateway posted: {secret.type} from {url[:50]}"
                                                 )
                                             except Exception as _rep_e:
-                                                logger.debug(f"Unvalidated gateway report failed: {_rep_e}")
-                                        else:
-                                            logger.info(
-                                                f"⏭️ Unvalidated gateway held back from Telegram: "
-                                                f"{secret.type} ({getattr(secret, 'confidence', 0):.0%}) from {url[:50]}"
-                                            )
+                                                logger.debug(f"Gateway report failed: {_rep_e}")
                                     # is_validated_live is False → dead key, skip Telegram
 
                                     # v9.1: Only feed VALIDATED LIVE gateways to Mady (no false positives)
@@ -3249,31 +3243,24 @@ class MadyDorkerPipeline:
                                         secret.confidence,
                                     )
 
-                                    # v9.1: Only report VALIDATED LIVE secrets to Telegram
+                                    # Post all secrets to Telegram as-is, no threshold, no masking
                                     if is_validated_live is True:
                                         pass  # Already reported by validate_and_report
                                     elif is_validated_live is None:
-                                        # v10g: High-confidence unvalidated secrets → post with warning
-                                        if getattr(secret, "confidence", 0.0) > 0.75 and self.reporter:
+                                        if self.reporter:
                                             try:
                                                 await self.reporter.report_secret(
                                                     url,
-                                                    f"⚠️ Unvalidated {secret.type}",
+                                                    secret.type,
                                                     getattr(secret, "key_name", secret.type),
                                                     secret.value,
                                                     secret.category,
                                                 )
                                                 logger.info(
-                                                    f"⚠️ Unvalidated secret posted (conf={secret.confidence:.0%}): "
-                                                    f"{secret.type} from {url[:50]}"
+                                                    f"🔓 Secret posted: {secret.type} from {url[:50]}"
                                                 )
                                             except Exception as _rep_e:
-                                                logger.debug(f"Unvalidated secret report failed: {_rep_e}")
-                                        else:
-                                            logger.info(
-                                                f"⏭️ Unvalidated secret held back: "
-                                                f"{secret.type} ({getattr(secret, 'confidence', 0):.0%}) from {url[:50]}"
-                                            )
+                                                logger.debug(f"Secret report failed: {_rep_e}")
                                     # is_validated_live is False → dead, skip Telegram
 
                                     # v9.1: Only feed VALIDATED LIVE secrets to Mady (no false positives)
