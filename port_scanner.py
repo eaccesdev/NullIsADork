@@ -129,8 +129,8 @@ PORT_RISK: Dict[int, str] = {
     1521: "critical", 27017: "critical", 6379: "critical",
     9200: "critical", 5984: "critical", 8529: "critical",
     11211: "critical", 9042: "critical",
-    # High — remote access / management
-    22: "high", 23: "high", 3389: "high", 5900: "high",
+    # High — remote access / management / file transfer
+    21: "high", 22: "high", 23: "high", 3389: "high", 5900: "high",
     2082: "high", 2083: "high", 2086: "high", 2087: "high",
     10000: "high", 445: "high", 139: "high",
     # Medium — web admin / proxy
@@ -138,7 +138,7 @@ PORT_RISK: Dict[int, str] = {
     8888: "medium", 8983: "medium", 50000: "medium",
     7001: "medium", 5601: "medium", 15672: "medium",
     # Low — standard services
-    21: "low", 25: "low", 110: "low", 143: "low",
+    25: "low", 110: "low", 143: "low",
     # Info — web/dns/mail
     80: "info", 443: "info", 53: "info", 587: "info",
     993: "info", 995: "info",
@@ -396,6 +396,18 @@ class PortScanner:
 
                 text = "\n".join(lines)
 
+                # Append FTP connection info as text (Telegram can't support ftp:// buttons)
+                ftp_ports = [p for p in all_open if p.port == 21]
+                if ftp_ports:
+                    _ftp_lines = ["\n📁 <b>FTP Access:</b>"]
+                    for _fp in ftp_ports:
+                        _banner = _fp.banner[:80] if _fp.banner else ""
+                        _ftp_lines.append(f"  <code>ftp://{result.ip}:{_fp.port}</code>")
+                        if _banner:
+                            _ftp_lines.append(f"  Banner: <code>{_banner}</code>")
+                        _ftp_lines.append(f"  Attempting anonymous login automatically...")
+                    text += "\n" + "\n".join(_ftp_lines)
+
                 # Build clickable access buttons for browsable ports
                 # HTTP-capable ports get direct links, others get protocol-appropriate URLs
                 HTTP_PORTS = {80, 8000, 8001, 8008, 8080, 8081, 8082, 8180, 8181, 8880, 3000, 5000, 5001, 7001, 8983, 9090, 50000, 50070, 9200, 5601, 5984, 8529, 15672, 28017, 10000}
@@ -414,8 +426,7 @@ class PortScanner:
                         url = f"http://{ip}:{p.port}"
                         buttons.append({"text": f"🔗 {svc} :{p.port}", "url": url})
                     elif p.port in FTP_PORTS:
-                        url = f"ftp://{ip}:{p.port}"
-                        buttons.append({"text": f"📁 FTP :{p.port}", "url": url})
+                        pass  # ftp:// not supported by Telegram buttons — shown in message text above
                     elif p.port == 2082:
                         url = f"http://{ip}:2082"
                         buttons.append({"text": f"🖥 cPanel :{p.port}", "url": url})
@@ -438,8 +449,8 @@ class PortScanner:
                 except Exception as e:
                     logger.debug(f"Port scan report failed: {e}")
 
-        # ── Auto-exploit high-value ports (databases, Redis, ES, Memcached) ──
-        exploitable = result.database_ports  # MySQL, PG, Mongo, Redis, ES, etc.
+        # ── Auto-exploit high-value ports (databases, Redis, ES, Memcached, FTP, SSH, etc.) ──
+        exploitable = result.high_value_ports  # critical DB ports + high remote-access (FTP/SSH/RDP/SMB/etc.)
         if exploitable and result.ip:
             try:
                 exploit_report = await self.exploiter.auto_exploit(

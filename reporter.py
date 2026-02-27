@@ -867,11 +867,20 @@ class TelegramReporter:
         
         # Show open ports in message
         if port_data:
+            from urllib.parse import urlparse as _up
+            _host = _up(url).hostname or url
             text += f"\n<b>🔌 Open Ports ({len(port_data)}):</b>\n"
             for pd in port_data[:15]:
                 _p = pd.get('port', 0)
                 _svc = pd.get('service', 'unknown')
-                text += f"  • :{_p} ({_svc})\n"
+                if _p == 21:
+                    _banner = pd.get('banner', '')
+                    text += f"  • 📁 :{_p} FTP — <code>ftp://{_host}:{_p}</code>"
+                    text += f" (anonymous login in progress)\n"
+                    if _banner:
+                        text += f"    Banner: <code>{html.escape(_banner[:80])}</code>\n"
+                else:
+                    text += f"  • :{_p} ({_svc})\n"
         
         text += (
             f"\n<b>Time:</b> {datetime.now().strftime('%H:%M:%S')}\n"

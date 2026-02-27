@@ -222,8 +222,10 @@ class MadyFeeder:
     }
     
     # Gateway types that Mady bot can test
+    # NOTE: publishable keys (stripe_pk, checkout_pk) intentionally excluded —
+    # they cannot charge and are useless for payment testing.
     SUPPORTED_GATEWAYS = [
-        'stripe_pk', 'stripe_sk', 'stripe_rk', 'stripe_webhook', 'stripe_acct',
+        'stripe_sk', 'stripe_rk', 'stripe_webhook', 'stripe_acct',
         'braintree_token', 'braintree_merchant', 'braintree',
         'paypal_client', 'paypal_secret', 'paypal',
         'square_token', 'square_secret', 'square',
@@ -232,7 +234,7 @@ class MadyFeeder:
         'mollie_live', 'mollie_test', 'mollie',
         'klarna', 'affirm', 'afterpay', 'sezzle',
         'authnet_login', 'authnet_key', 'authorize',
-        'checkout_pk', 'checkout_sk', 'checkout',
+        'checkout_sk',  # sk only — checkout_pk excluded
         'worldpay', 'nmi', '2checkout', 'payu',
         'cybersource', 'firstdata', 'globalpay',
         'paysafe', 'skrill', 'gocardless', 'recurly',
