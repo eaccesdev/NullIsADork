@@ -1617,7 +1617,7 @@ class AutoDumper:
                         if re.match(r'^[1-9]\d{12,18}$', clean_val) and _luhn_check(clean_val):
                             # Full card number found in a card-named column
                             parsed.cards.append({
-                                col: val_str,
+                                'number': val_str,
                                 '_source': f'card_col_{table_name}',
                                 '_column': col,
                             })

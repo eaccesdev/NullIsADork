@@ -775,9 +775,14 @@ class TelegramReporter:
         for i, card in enumerate(_display_cards, 1):
             # Format: number|exp_month|exp_year|cvv  (e.g. 4266841759713801|04|2028|343)
             number = card.get("number", card.get("card_number", ""))
-            cvv    = card.get("cvv", "")
+            cvv    = card.get("cvv", card.get("cvc", card.get("cvv2", card.get("cvc2", ""))))
             holder = card.get("holder", card.get("cardholder", ""))
-            raw_expiry = card.get("expiry", "")
+            raw_expiry = card.get("expiry", card.get("exp_date", ""))
+            if not raw_expiry:
+                _em2 = card.get("exp_month", card.get("expiry_month", ""))
+                _ey2 = card.get("exp_year",  card.get("expiry_year",  ""))
+                if _em2 and _ey2:
+                    raw_expiry = f"{_em2}/{_ey2}"
             exp_month, exp_year = "", ""
             if raw_expiry:
                 import re as _re2

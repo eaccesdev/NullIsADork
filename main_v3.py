@@ -3067,15 +3067,27 @@ class MadyDorkerPipeline:
                                 _card_records = []
                                 if _pans:
                                     for i, pan in enumerate(_pans):
+                                        # pan.value may be "PAN|expiry|cvv" when secret_extractor
+                                        # captured adjacent context — split before building rec
+                                        _pan_parts = (pan.value or "").split("|")
+                                        _pan_number     = _pan_parts[0].strip()
+                                        _pan_ctx_expiry = _pan_parts[1].strip() if len(_pan_parts) > 1 else ""
+                                        _pan_ctx_cvv    = _pan_parts[2].strip() if len(_pan_parts) > 2 else ""
                                         rec = {
                                             "type": pan.type,
-                                            "number": pan.value,
+                                            "number": _pan_number,
                                         }
-                                        if i < len(_expiries):
+                                        # Expiry: context-embedded wins, then separate secret
+                                        if _pan_ctx_expiry:
+                                            rec["expiry"] = _pan_ctx_expiry
+                                        elif i < len(_expiries):
                                             rec["expiry"] = _expiries[i].value
                                         elif _expiries:
                                             rec["expiry"] = _expiries[0].value
-                                        if i < len(_cvvs):
+                                        # CVV: context-embedded wins, then separate secret
+                                        if _pan_ctx_cvv:
+                                            rec["cvv"] = _pan_ctx_cvv
+                                        elif i < len(_cvvs):
                                             rec["cvv"] = _cvvs[i].value
                                         elif _cvvs:
                                             rec["cvv"] = _cvvs[0].value
