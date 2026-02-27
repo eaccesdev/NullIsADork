@@ -168,6 +168,20 @@ async def send_message(token: str, chat_id: str, text: str, delay: float):
 # ── Main ──────────────────────────────────────────────────────────────────────
 
 async def run(args):
+    # Load .env file first (systemd service uses EnvironmentFile)
+    _env_path = os.path.join(os.path.dirname(__file__), "..", ".env")
+    _env_path = os.path.abspath(_env_path)
+    if os.path.exists(_env_path):
+        with open(_env_path) as _ef:
+            for _line in _ef:
+                _line = _line.strip()
+                if not _line or _line.startswith("#") or "=" not in _line:
+                    continue
+                _k, _, _v = _line.partition("=")
+                _k = _k.strip()
+                _v = _v.strip().strip('"').strip("'")
+                os.environ.setdefault(_k, _v)
+
     # Config — try loading from JSON first, then fall back to env vars
     token   = ""
     chat_id = ""
