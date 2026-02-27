@@ -11988,9 +11988,10 @@ def main(config: DorkerConfig = None):
     # Global error handler — logs unhandled exceptions but keeps running
     async def _error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
         err_msg = str(context.error) if context.error else "unknown"
-        # Suppress transient Telegram API errors (502, 504, network hiccups)
+        # Log but don't crash on transient Telegram API errors (502, 504, network hiccups)
         if any(s in err_msg.lower() for s in ("bad gateway", "gateway timeout", "timed out", "connection reset")):
-            logger.warning(f"Transient Telegram error (suppressed): {err_msg}")
+            cmd = getattr(getattr(update, "message", None), "text", "?") if update else "?"
+            logger.warning(f"Transient Telegram error for [{cmd}]: {err_msg}")
             return
         logger.error(f"Unhandled exception: {context.error}", exc_info=context.error)
     app.add_error_handler(_error_handler)

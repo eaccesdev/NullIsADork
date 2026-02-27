@@ -8577,6 +8577,7 @@ async def cmd_masschk(update: Update, context: ContextTypes.DEFAULT_TYPE):
         --stripe    Stripe deep scanner only
         (default: both scanners run, file type auto-detected)
     """
+    logger.info(f"[masschk] Invoked by user {update.effective_user.id} in chat {update.effective_chat.id}")
     if not await require_owner(update):
         return
 
@@ -8607,12 +8608,20 @@ async def cmd_masschk(update: Update, context: ContextTypes.DEFAULT_TYPE):
             file_name = cached["file_name"]
 
     if not file_id:
-        await update.message.reply_text(
-            "❌ <b>No file found.</b>\n\n"
-            "📎 Upload a <code>.txt</code> or <code>.csv</code> file (one URL/domain per line), "
-            "then send <b>/masschk</b> — or reply directly to the file message.",
-            parse_mode="HTML",
-        )
+        logger.info(f"[masschk] No file in cache or reply — prompting user {chat_id}")
+        for _attempt in range(3):
+            try:
+                await update.message.reply_text(
+                    "❌ <b>No file found.</b>\n\n"
+                    "📎 Upload a <code>.txt</code> or <code>.csv</code> file (one URL/domain per line), "
+                    "then send <b>/masschk</b> — or <b>reply directly to the file message</b>.",
+                    parse_mode="HTML",
+                )
+                break
+            except Exception as _e:
+                logger.warning(f"[masschk] reply attempt {_attempt+1} failed: {_e}")
+                if _attempt < 2:
+                    await asyncio.sleep(2)
         return
 
     # ── Parse flags ──
