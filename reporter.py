@@ -896,7 +896,7 @@ class TelegramReporter:
                     elif _p in _HTTP:
                         _btns.append(InlineKeyboardButton(f"🔗 {_svc} :{_p}", url=f"http://{_base}:{_p}"))
                     elif _p == 21:
-                        _btns.append(InlineKeyboardButton(f"📁 FTP :{_p}", url=f"ftp://{_base}:{_p}"))
+                        pass  # FTP: ftp:// not supported by Telegram buttons — shown in message text only
                     elif _p == 2082:
                         _btns.append(InlineKeyboardButton(f"⚙️ cPanel", url=f"http://{_base}:2082"))
                     elif _p == 2083:
