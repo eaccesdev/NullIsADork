@@ -9050,6 +9050,7 @@ async def cmd_topfinds(update: Update, context: ContextTypes.DEFAULT_TYPE):
     app.add_handler(CommandHandler("dorkgen", cmd_dorkgen, filters=chat_filter))
     
     # PHASE 5: Intelligence & Reporting
+    app.add_handler(CommandHandler("panel", cmd_panel, filters=chat_filter))
     app.add_handler(CommandHandler("exportjson", cmd_exportjson, filters=chat_filter))
     app.add_handler(CommandHandler("webhooks", cmd_webhooks, filters=chat_filter))
     app.add_handler(CommandHandler("chains", cmd_chains, filters=chat_filter))
