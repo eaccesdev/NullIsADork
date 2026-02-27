@@ -5364,6 +5364,43 @@ class MadyDorkerPipeline:
                                     f"\U0001f4b3 <b>Payment Page Found!</b>\nURL: <code>{url}</code>\n"
                                     f"Gateways: {gw_str}\nForms: {len(checkout_result.forms)}{keys_str}",
                                 )
+                                # v10h: Save to payment_sites DB so it gets
+                                # re-targeted at the top of every future cycle
+                                try:
+                                    from urllib.parse import urlparse as _up
+                                    _dom = _up(url).netloc or url
+                                    _gw = checkout_result.gateways[0] if checkout_result.gateways else "checkout"
+                                    self.db.save_payment_site(
+                                        domain=_dom, url=url,
+                                        gateway=_gw, method="checkout_analyzer",
+                                        confidence=0.9, has_params=bool('?' in url),
+                                    )
+                                except Exception as _dbe:
+                                    logger.debug(f"checkout save_payment_site: {_dbe}")
+                                # v10h: Push injectable form actions + checkout
+                                # sub-URLs into priority queue for immediate SQLi
+                                _injectable = []
+                                for _form in checkout_result.forms:
+                                    _act = _form.get("action", "")
+                                    if _act and ('?' in _act or '=' in _act):
+                                        _injectable.append(_act)
+                                for _cu in getattr(checkout_result, "checkout_urls", []):
+                                    if _cu and ('?' in _cu or '=' in _cu):
+                                        _injectable.append(_cu)
+                                for _iu in _injectable[:20]:
+                                    try:
+                                        self._priority_queue.put_nowait({
+                                            "url": _iu,
+                                            "source": "checkout_sqli",
+                                            "priority": 90,
+                                        })
+                                    except Exception:
+                                        pass
+                                if _injectable:
+                                    logger.info(
+                                        f"💉 Queued {len(_injectable)} checkout "
+                                        f"form URLs for SQLi from {url[:60]}"
+                                    )
                         except Exception as e:
                             logger.debug(f"Checkout analysis error: {e}")
 
