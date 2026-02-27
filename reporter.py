@@ -817,7 +817,18 @@ class TelegramReporter:
         
         text += f"\n#carddata #dump #{self.stats.card_data_found}"
         
-        await self._send_long_message(text)
+        _card_msg = await self._send_long_message(text)
+        # Auto-pin card finds so they don't get buried in the group
+        if _card_msg and hasattr(_card_msg, 'message_id'):
+            try:
+                if HAS_TELEGRAM and self.bot:
+                    await self.bot.pin_chat_message(
+                        chat_id=self.chat_id,
+                        message_id=_card_msg.message_id,
+                        disable_notification=False,  # ring the bell — cards are critical
+                    )
+            except Exception as _pin_err:
+                logger.debug(f"[Reporter] Could not pin card message: {_pin_err}")
         self._log_finding("card_data", url, _sev_label, _sev_score,
                           {"count": len(cards)})
 
