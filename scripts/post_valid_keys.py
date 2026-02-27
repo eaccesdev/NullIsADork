@@ -28,32 +28,55 @@ logger = logging.getLogger("post_valid_keys")
 
 # ── Noise types — never post ─────────────────────────────────────────────────
 NOISE_TYPES = {
-    "dom_xss_sink_source", "dangerous_pattern", "wp_nonce", "wp_ajax_url",
-    "wc_ajax_url", "wc_checkout_nonce", "mapbox_token", "env_var",
-    "stripe_pmc", "stripe_pi", "stripe_acct",
+    # Gateway junk: publishable keys, object IDs, merchant IDs
+    "stripe_pk", "stripe_pk_test", "checkout_pk", "generic_pk",
+    "generic_merchant", "stripe_invoice", "stripe_charge",
+    "stripe_cus_token", "stripe_pm_token", "stripe_price",
+    "stripe_pmc", "stripe_pi", "stripe_acct", "paypal_sdk",
+    # JS noise
+    "dom_xss_sink_source", "dangerous_pattern", "nested_json_secret",
+    "generic_secret", "debug_trace", "env_var_leak", "wp_nonce",
+    "wp_ajax_url", "wc_ajax_url", "wc_checkout_nonce", "env_var",
+    "api_key", "entropy_hex", "webpack_chunk_pattern", "amplitude_key",
+    "firebase_api_key",  # public browser keys
+    # Generic info-disclosure
     "Stack Trace / Debug Info", "WP AJAX URL", "WC AJAX URL",
-    "Internal IP Address", "Hardcoded Password",
+    "Internal IP Address", "Hardcoded Password", "mapbox_token",
 }
 
 # ── High-value types — always post ───────────────────────────────────────────
 HIGH_VALUE_TYPES = {
-    "stripe_sk", "stripe_pk", "stripe_rk", "razorpay_live", "razorpay_test",
+    # Payment gateway SECRET keys
+    "stripe_sk", "stripe_rk", "generic_sk",
+    "razorpay_live", "razorpay_test",
     "braintree_token", "paypal_client", "square_token", "adyen_client",
     "twilio_sid", "twilio_key", "sendgrid_key", "mailgun_key",
-    "aws_access_key", "aws_secret", "gcp_service_account", "gcp_oauth",
-    "github_token", "gitlab_token", "jwt_token", "sanity_token",
-    "shopify_token", "mercadopago_key",
-    "US SSN", "UK NINO", "US EIN",
-    "Visa Card Number", "Mastercard Number", "Amex Card Number",
+    # Cloud / infra
+    "aws_access_key", "aws_access", "aws_secret",
+    "gcp_service_account", "gcp_oauth", "gcp_oauth_client",
+    "firebase_storage", "firebase_db_url",
+    "github_token", "gitlab_token",
+    # Tokens
+    "jwt_token", "jwt", "sanity_token", "shopify_token",
+    "entropy_token",  # high-entropy bearer tokens
+    "discord_bot", "discord_bot_token",
+    "okta_api_token",
+    "mercadopago_key",
+    # PII
+    "US SSN", "ssn", "UK NINO", "US EIN", "ein",
+    # Cards & financial
+    "Visa Card Number", "visa_pan",
+    "Mastercard Number", "Amex Card Number",
     "Discover Card Number", "JCB Card Number", "Diners Club Card",
     "CVV/CVC in Content", "Card Expiry Date", "Card + CVV JSON",
-    "Card Holder Name", "IBAN (International)",
-    "Email + Password",
-    "Stripe Publishable Key", "Stripe Secret Key", "Stripe Restricted Key",
-    "Razorpay Live Key", "Razorpay Test Key", "Paypal Client ID",
+    "Card Holder Name", "IBAN (International)", "iban", "swift_bic",
+    # Credentials
+    "Email + Password", "email_password", "password",
+    # Named key variants (from reporter)
+    "Stripe Secret Key", "Stripe Restricted Key",
+    "Razorpay Live Key", "Razorpay Test Key",
     "GCP Service Account", "GCP OAuth Client ID",
-    "JWT Token", "Merchant ID (Generic)",
-    "Mapbox Access Token",
+    "JWT Token",
 }
 
 GOOD_CATEGORIES = {"card", "pii", "gateway", "cloud", "database", "credentials"}
@@ -136,8 +159,11 @@ def should_post(row: dict) -> bool:
     if val.lower() in ("password", "password1", "secret", "changeme", "", "true", "false", "null"):
         return False
     # Drop very short non-PII values
-    if len(val) < 6 and cat not in ("pii",):
+    if len(val) < 8 and cat not in ("pii", "card", "financial"):
         return False
+    # js_bundle category is almost always noise — only pass known HIGH_VALUE types
+    if cat == "js_bundle":
+        return st in HIGH_VALUE_TYPES
     if st in HIGH_VALUE_TYPES:
         return True
     if cat in GOOD_CATEGORIES:

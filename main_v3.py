@@ -95,6 +95,24 @@ _USELESS_INJECTION_PARAMS = frozenset({
     'print', 'pdf', 'embed', 'iframe', 'popup', 'modal', 'ajax',
 })
 
+# Gateway key types that are public/useless — publishable keys, merchant IDs,
+# invoice/charge/customer IDs. Never worth storing or reporting.
+_SKIP_GATEWAY_TYPES = frozenset({
+    "stripe_pk", "stripe_pk_test",   # publishable keys — cannot charge
+    "checkout_pk",                    # Checkout.com publishable
+    "generic_pk",                     # generic publishable
+    "generic_merchant",               # just a merchant ID number
+    "stripe_invoice",                 # invoice object ID
+    "stripe_charge",                  # charge object ID
+    "stripe_cus_token",               # customer token
+    "stripe_pm_token",                # payment method token
+    "stripe_price",                   # price/product ID
+    "stripe_pmc",                     # payment method config
+    "stripe_pi",                      # payment intent ID
+    "stripe_acct",                    # account ID (not a secret)
+    "paypal_sdk",                     # SDK client config
+})
+
 
 def _endpoint_fingerprint(url: str) -> str:
     """v7.0 C.4: Structural endpoint fingerprint for cross-cycle dedup.
@@ -3123,6 +3141,10 @@ class MadyDorkerPipeline:
                                         logger.debug(f"[ML-PreSend] Error (keeping secret): {_ml_e}")
 
                                 if secret.category == "gateway":
+                                    # Drop useless publishable keys / object IDs immediately
+                                    if secret.type in _SKIP_GATEWAY_TYPES:
+                                        logger.debug(f"[GW-Skip] Dropping useless key type {secret.type} from {url[:60]}")
+                                        continue
                                     # ── Pre-validate gateway keys before reporting ──
                                     # If key_validator has a checker for this type,
                                     # validate first and only report if live.
