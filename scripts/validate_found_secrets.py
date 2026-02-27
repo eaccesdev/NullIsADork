@@ -47,6 +47,9 @@ async def validate_loop(limit: int, concurrency: int, dry_run: bool):
     kv.concurrent = concurrency
     kv._sem = asyncio.Semaphore(concurrency)
 
+    # Types that have proper validators and are worth checking
+    VALIDATABLE_TYPES = set(kv._validators.keys())
+
     secrets = db.get_secrets(limit=limit)
     logger.info(f"Loaded {len(secrets)} secrets (limit={limit})")
 
@@ -55,23 +58,18 @@ async def validate_loop(limit: int, concurrency: int, dry_run: bool):
         sid = s.get("id")
         val = s.get("value", "")
         url = s.get("url", "")
-        # Detect types from value
-        detected = kv.detect_keys(val)
-        if not detected:
-            # Try using the DB secret_type as hint
-            st = s.get("secret_type", "")
-            if st:
-                detected = [{"type": st, "value": val}]
-        if not detected:
-            logger.debug(f"No key patterns detected for id={sid} url={url}")
-            # Consider these low-confidence; skip deletion unless user agrees
+        # Use DB secret_type directly — do NOT use detect_keys() here because
+        # vague regex patterns (pagerduty, datadog etc.) would accidentally
+        # match noise values and cause false-positive deletions.
+        st = s.get("secret_type", "")
+        if not st or st not in VALIDATABLE_TYPES:
+            # No validator for this type — skip (keep as-is)
             continue
-        for d in detected:
-            ktype = d.get("type")
-            kvalue = d.get("value")
-            to_check.append({"id": sid, "type": ktype, "value": kvalue, "url": url})
+        if not val or len(val.strip()) < 8:
+            continue
+        to_check.append({"id": sid, "type": st, "value": val, "url": url})
 
-    logger.info(f"Prepared {len(to_check)} candidate key checks")
+    logger.info(f"Prepared {len(to_check)} candidate key checks (validatable types only)")
 
     async def _check_item(item):
         sid = item["id"]
