@@ -48,7 +48,7 @@ Commands:
     /deepscan <url> — Deep scan a URL (crawl + extract + SQLi)
 """
 
-VERSION = "8.4.0"  # Phase 7e: Autonomous data exfiltration via DNS/HTTP/OOB
+VERSION = "8.5.0"  # Phase 7f: Mobile app scanning + E-commerce store targeting (real store discovery)
 
 import os
 import sys
