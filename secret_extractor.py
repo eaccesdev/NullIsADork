@@ -1343,6 +1343,28 @@ class SecretExtractor:
                         'square.com', 'checkout.com', 'github.',
                     )):
                         continue
+                    # ── Try to extract adjacent expiry / CVV from context window ──
+                    _ctx_text = text[ctx_start:ctx_end]
+                    _exp_m = re.search(
+                        r'(?:expir\w*|exp(?:iry|iration)?|valid(?:ity|thru)?|mm[/\-]yy)'
+                        r'["\s:=|,]*'
+                        r'((?:0[1-9]|1[0-2])[/\-]\d{2,4})',
+                        _ctx_text, re.I,
+                    )
+                    if not _exp_m:
+                        # Bare MM/YY with no label
+                        _exp_m = re.search(
+                            r'(?<![\d/\-])((?:0[1-9]|1[0-2])[/\-](?:2[0-9]|\d{4}))(?![\d/\-])',
+                            _ctx_text,
+                        )
+                    _cvv_m = re.search(
+                        r'(?:cvv2?|cvc2?|security.?code)["\s:=|,]*(\d{3,4})',
+                        _ctx_text, re.I,
+                    )
+                    _card_expiry = _exp_m.group(1) if _exp_m else ""
+                    _card_cvv = _cvv_m.group(1) if _cvv_m else ""
+                    if _card_expiry or _card_cvv:
+                        value = f"{value}|{_card_expiry}|{_card_cvv}"
                 
                 # Dedup (LRU-bounded to _SEEN_VALUES_MAX)
                 if value in self._seen_values:
