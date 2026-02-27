@@ -1069,6 +1069,7 @@ body.dark-mode .data-filter-btn {
     <button class="tab-btn" data-tab="scanner">🔍 Scanner</button>
     <button class="tab-btn" data-tab="keychecker">🔐 Key Check</button>
     <button class="tab-btn" data-tab="controls">🎮 Controls</button>
+    <button class="tab-btn" data-tab="chains">🔗 Chains <span class="tab-badge" id="badgeChains">0</span></button>
   </div>
   <div class="live-bar">
     <span class="ws-dot" id="wsDot"></span>
@@ -1585,6 +1586,88 @@ body.dark-mode .data-filter-btn {
     </div>
   </div>
 
+  <!-- ══════════ CHAINS (Phase 8) ══════════ -->
+  <div class="page" id="page-chains">
+    <!-- Stats row -->
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+      <div class="stat-card" style="flex:1;min-width:110px;text-align:center">
+        <div class="stat-val" id="chainTotal" style="font-size:28px">—</div>
+        <div class="stat-lbl">Total Targets</div>
+      </div>
+      <div class="stat-card" style="flex:1;min-width:110px;text-align:center">
+        <div class="stat-val" id="chainComplete" style="font-size:28px;color:#4caf50">—</div>
+        <div class="stat-lbl">Complete Chains</div>
+      </div>
+      <div class="stat-card" style="flex:1;min-width:110px;text-align:center">
+        <div class="stat-val" id="chainHighRisk" style="font-size:28px;color:#e91e63">—</div>
+        <div class="stat-lbl">High Risk (&gt;70)</div>
+      </div>
+      <div class="stat-card" style="flex:1;min-width:110px;text-align:center">
+        <div class="stat-val" id="chainPatternsStat" style="font-size:28px;color:#ff9800">—</div>
+        <div class="stat-lbl">Cross-Site Patterns</div>
+      </div>
+    </div>
+
+    <!-- Filter bar -->
+    <div style="display:flex;gap:8px;margin-bottom:10px;align-items:center;flex-wrap:wrap">
+      <input type="text" id="chainSearch" placeholder="Filter by domain..." oninput="renderChainTable()" style="flex:1;min-width:160px;padding:7px 11px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:inherit;font-size:13px">
+      <select id="chainFilter" onchange="renderChainTable()" style="padding:7px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:inherit;font-size:13px">
+        <option value="all">All Chains</option>
+        <option value="complete">Complete Only</option>
+        <option value="high">High Risk (&gt;70)</option>
+        <option value="cards">Has Cards</option>
+      </select>
+      <button onclick="loadChains()" style="padding:7px 12px;border-radius:8px;background:var(--pink,#e91e8c);color:#fff;border:none;cursor:pointer;font-size:13px">↻ Refresh</button>
+    </div>
+
+    <!-- Target table -->
+    <div class="data-section">
+      <div class="data-header">
+        <span class="data-title">🎯 Threat Targets</span>
+        <span class="data-count" id="chainTableCount">—</span>
+      </div>
+      <div style="overflow-x:auto">
+        <table style="width:100%;border-collapse:collapse;font-size:12px">
+          <thead>
+            <tr style="background:var(--bg-card);text-align:left">
+              <th style="padding:7px 10px;border-bottom:1px solid var(--border)">Domain</th>
+              <th style="padding:7px 10px;border-bottom:1px solid var(--border)">Risk</th>
+              <th style="padding:7px 10px;border-bottom:1px solid var(--border)">Chain</th>
+              <th style="padding:7px 10px;border-bottom:1px solid var(--border)">💳</th>
+              <th style="padding:7px 10px;border-bottom:1px solid var(--border)">🔑</th>
+              <th style="padding:7px 10px;border-bottom:1px solid var(--border)">🔐</th>
+              <th style="padding:7px 10px;border-bottom:1px solid var(--border)">Steps</th>
+              <th style="padding:7px 10px;border-bottom:1px solid var(--border)">Updated</th>
+            </tr>
+          </thead>
+          <tbody id="chainTableBody">
+            <tr><td colspan="8" style="text-align:center;padding:20px;color:var(--text-muted,#888)">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Timeline drawer -->
+    <div class="data-section" id="chainTimelineSection" style="display:none;margin-top:12px">
+      <div class="data-header">
+        <span class="data-title" id="chainTimelineTitle">📅 Timeline</span>
+        <button onclick="document.getElementById('chainTimelineSection').style.display='none'" style="background:none;border:none;cursor:pointer;color:var(--text-muted,#888);font-size:18px">✕</button>
+      </div>
+      <div id="chainTimelineBody" style="font-size:12px;line-height:1.8;padding:8px 0"></div>
+    </div>
+
+    <!-- Cross-site patterns -->
+    <div class="data-section" style="margin-top:12px">
+      <div class="data-header">
+        <span class="data-title">🔁 Cross-Site Patterns</span>
+        <span class="data-count" id="chainPatternCount">—</span>
+      </div>
+      <div id="chainPatternsBody" style="font-size:12px;padding:8px 0">
+        <div class="loading"><div class="loading-spinner"></div><span>Loading patterns...</span></div>
+      </div>
+    </div>
+  </div>
+
 </div>
 
 <script>
@@ -1815,7 +1898,118 @@ function loadTabData(tab) {
     case 'scanner': initScanner(); break;
     case 'keychecker': initKeyChecker(); break;
     case 'controls': loadControlsPage(); break;
+    case 'chains': loadChains(); break;
   }
+}
+
+/* ═══════════════════ CHAINS (Phase 8) ═══════════════════ */
+var _chainsCache = [];
+
+function _esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+async function loadChains() {
+  // Stats
+  var stats = await apiFetch('/api/chains/stats');
+  if (stats && stats.available !== false) {
+    setText('chainTotal', fmtK(stats.total_targets || 0));
+    setText('chainComplete', fmtK(stats.complete_chains || 0));
+    setText('chainHighRisk', fmtK(stats.high_risk_targets || 0));
+    setText('chainPatternsStat', fmtK(stats.cross_site_patterns || 0));
+    setText('badgeChains', stats.complete_chains || 0);
+  }
+  // Top chains
+  var data = await apiFetch('/api/chains/top?n=100');
+  if (data && data.chains) {
+    _chainsCache = data.chains;
+    renderChainTable();
+  } else {
+    var tb = document.getElementById('chainTableBody');
+    if (tb) tb.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:20px;color:var(--text-muted,#888)">Correlation engine not available — run a scan first.</td></tr>';
+  }
+  // Cross-site patterns
+  var pdata = await apiFetch('/api/chains/patterns?min_domains=2');
+  var pbody = document.getElementById('chainPatternsBody');
+  if (pbody) {
+    if (pdata && pdata.patterns && pdata.patterns.length) {
+      setText('chainPatternCount', pdata.patterns.length);
+      pbody.innerHTML = pdata.patterns.map(function(p) {
+        return '<div style="padding:5px 0;border-bottom:1px solid var(--border)">' +
+          '<span style="background:rgba(233,30,140,.15);color:#e91e8c;padding:2px 7px;border-radius:10px;font-size:11px;margin-right:8px">' + _esc(p.type) + '</span>' +
+          '<code>' + _esc(p.value_preview) + '</code>' +
+          ' &mdash; seen on <b>' + p.domain_count + '</b> domains: ' +
+          p.domains.slice(0,5).map(_esc).join(', ') +
+          (p.domains.length > 5 ? ', ...' : '') +
+          '</div>';
+      }).join('');
+    } else {
+      pbody.innerHTML = '<div style="color:var(--text-muted,#888);padding:8px">No cross-site patterns detected yet.</div>';
+      setText('chainPatternCount', 0);
+    }
+  }
+}
+
+function renderChainTable() {
+  var search = (document.getElementById('chainSearch') || {}).value || '';
+  var filter = (document.getElementById('chainFilter') || {}).value || 'all';
+  var data = _chainsCache.slice();
+  if (search) {
+    var q = search.toLowerCase();
+    data = data.filter(function(c) { return c.domain.toLowerCase().indexOf(q) >= 0; });
+  }
+  if (filter === 'complete') data = data.filter(function(c) { return c.chain_complete; });
+  else if (filter === 'high') data = data.filter(function(c) { return c.risk_score >= 70; });
+  else if (filter === 'cards') data = data.filter(function(c) { return c.cards_found > 0; });
+  setText('chainTableCount', data.length);
+  var tbody = document.getElementById('chainTableBody');
+  if (!tbody) return;
+  if (!data.length) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:20px;color:var(--text-muted,#888)">No chains match this filter.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = data.map(function(c) {
+    var riskStyle = c.risk_score >= 80 ? 'color:#e91e63;font-weight:bold' : c.risk_score >= 60 ? 'color:#ff9800;font-weight:bold' : c.risk_score >= 40 ? 'color:#ffc107' : 'color:#4caf50';
+    var chainBadge = c.chain_complete ? '✅' : '⏳';
+    var tags = (c.tags || []).slice(0,3).map(function(t) {
+      return '<span style="background:rgba(233,30,140,.15);color:#e91e8c;padding:1px 5px;border-radius:8px;font-size:10px;margin-right:2px">' + _esc(t) + '</span>';
+    }).join('');
+    return '<tr style="border-bottom:1px solid var(--border);cursor:pointer" onclick="loadChainTimeline(\'' + _esc(c.domain).replace(/'/g, "\\'") + '\')">' +
+      '<td style="padding:7px 10px"><b>' + _esc(c.domain) + '</b>' + (tags ? '<br><span>' + tags + '</span>' : '') + '</td>' +
+      '<td style="padding:7px 10px;' + riskStyle + '">' + c.risk_score.toFixed(0) + '</td>' +
+      '<td style="padding:7px 10px;text-align:center">' + chainBadge + '</td>' +
+      '<td style="padding:7px 10px">' + (c.cards_found || '—') + '</td>' +
+      '<td style="padding:7px 10px">' + (c.creds_found || '—') + '</td>' +
+      '<td style="padding:7px 10px">' + (c.keys_found || '—') + '</td>' +
+      '<td style="padding:7px 10px">' + (c.steps_count || 0) + '</td>' +
+      '<td style="padding:7px 10px;color:var(--text-muted,#888);font-size:11px">' + _esc(c.last_updated_str || '') + '</td>' +
+      '</tr>';
+  }).join('');
+}
+
+async function loadChainTimeline(domain) {
+  var section = document.getElementById('chainTimelineSection');
+  var title = document.getElementById('chainTimelineTitle');
+  var body = document.getElementById('chainTimelineBody');
+  if (!section || !body) return;
+  if (title) title.textContent = '📅 Timeline — ' + domain;
+  body.innerHTML = '<div class="loading"><div class="loading-spinner"></div><span>Loading timeline...</span></div>';
+  section.style.display = '';
+  section.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  var data = await apiFetch('/api/chains/' + encodeURIComponent(domain) + '/timeline');
+  if (!data || !data.events || !data.events.length) {
+    body.innerHTML = '<div style="color:var(--text-muted,#888);padding:8px">No events recorded for this domain yet.</div>';
+    return;
+  }
+  var sevIcon = { critical: '🔴', high: '🟠', medium: '🟡', low: '🟢' };
+  body.innerHTML = data.events.map(function(e) {
+    var icon = sevIcon[e.severity] || '⚪';
+    return '<div style="padding:4px 0;border-bottom:1px solid var(--border)">' +
+      icon + ' <code style="color:var(--text-muted,#888);font-size:11px">' + _esc(e.ts_str || '') + '</code>' +
+      ' <b>' + _esc(e.event || '') + '</b>' +
+      ' — <span>' + _esc(e.detail || '') + '</span>' +
+      '</div>';
+  }).join('');
 }
 
 /* ═══════════════════ DASHBOARD ═══════════════════ */

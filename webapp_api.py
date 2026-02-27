@@ -141,6 +141,15 @@ class MadyWebApp:
         r.add_post("/api/validate-key", self._api_validate_key)
         r.add_get("/api/key-types", self._api_key_types)
 
+        # Phase 8: Threat Correlation (Phase 7g data)
+        r.add_get("/api/chains", self._api_chains)
+        r.add_get("/api/chains/top", self._api_chains_top)
+        r.add_get("/api/chains/complete", self._api_chains_complete)
+        r.add_get("/api/chains/stats", self._api_chains_stats)
+        r.add_get("/api/chains/patterns", self._api_chains_patterns)
+        r.add_get("/api/chains/{domain:.*}/timeline", self._api_chain_timeline)
+        r.add_get("/api/chains/{domain:.*}", self._api_chain_detail)
+
         # WebSocket live feed
         r.add_get("/ws/live", self._ws_handler)
 
@@ -1498,6 +1507,175 @@ class MadyWebApp:
             })
 
         return web.json_response({"types": types})
+
+    # ──────────────── Phase 8: Threat Chain API ────────────────
+
+    def _chain_to_dict(self, chain) -> dict:
+        """Serialise an ExploitChain to a JSON-safe dict."""
+        from datetime import datetime
+        return {
+            "domain": chain.domain,
+            "chain_id": chain.chain_id,
+            "risk_score": round(chain.risk_score, 1),
+            "chain_complete": chain.chain_complete,
+            "cards_found": chain.cards_found,
+            "creds_found": chain.creds_found,
+            "secrets_found": chain.secrets_found,
+            "keys_found": chain.keys_found,
+            "data_exfiltrated": chain.data_exfiltrated,
+            "tags": chain.tags,
+            "steps_count": len(chain.steps),
+            "first_seen": chain.first_seen,
+            "first_seen_str": datetime.fromtimestamp(chain.first_seen).strftime("%Y-%m-%d %H:%M"),
+            "last_updated": chain.last_updated,
+            "last_updated_str": datetime.fromtimestamp(chain.last_updated).strftime("%Y-%m-%d %H:%M"),
+            "steps": [
+                {
+                    "phase": s.phase,
+                    "action": s.action,
+                    "timestamp": s.timestamp,
+                    "age_str": s.age_str(),
+                    "detail": s.detail,
+                    "severity": s.severity,
+                    "data_extracted": s.data_extracted,
+                }
+                for s in chain.steps[-20:]  # last 20 steps
+            ],
+        }
+
+    async def _api_chains(self, request: web.Request):
+        """GET /api/chains — All chains sorted by risk score (paginated)."""
+        try:
+            from threat_correlator import get_correlator
+        except ImportError:
+            return web.json_response({"chains": [], "total": 0, "error": "Correlation module not loaded"})
+        try:
+            correlator = get_correlator()
+            page = int(request.query.get("page", 0))
+            limit = min(int(request.query.get("limit", 50)), 200)
+            all_chains = sorted(correlator.get_all_chains(),
+                                key=lambda c: c.risk_score, reverse=True)
+            total = len(all_chains)
+            sliced = all_chains[page * limit:(page + 1) * limit]
+            return web.json_response({
+                "chains": [self._chain_to_dict(c) for c in sliced],
+                "total": total,
+                "page": page,
+                "limit": limit,
+            })
+        except Exception as e:
+            return web.json_response({"error": str(e)}, status=500)
+
+    async def _api_chains_top(self, request: web.Request):
+        """GET /api/chains/top?n=10 — Top N highest-value targets."""
+        try:
+            from threat_correlator import get_correlator
+        except ImportError:
+            return web.json_response({"chains": [], "error": "Correlation module not loaded"})
+        try:
+            n = min(int(request.query.get("n", 10)), 50)
+            correlator = get_correlator()
+            top = correlator.get_top_targets(n)
+            return web.json_response({"chains": [self._chain_to_dict(c) for c in top]})
+        except Exception as e:
+            return web.json_response({"error": str(e)}, status=500)
+
+    async def _api_chains_complete(self, request: web.Request):
+        """GET /api/chains/complete — Only complete exploitation chains."""
+        try:
+            from threat_correlator import get_correlator
+        except ImportError:
+            return web.json_response({"chains": [], "error": "Correlation module not loaded"})
+        try:
+            correlator = get_correlator()
+            complete = sorted(correlator.get_complete_chains(),
+                              key=lambda c: c.risk_score, reverse=True)
+            return web.json_response({
+                "chains": [self._chain_to_dict(c) for c in complete],
+                "total": len(complete),
+            })
+        except Exception as e:
+            return web.json_response({"error": str(e)}, status=500)
+
+    async def _api_chains_stats(self, request: web.Request):
+        """GET /api/chains/stats — Correlator aggregate statistics."""
+        try:
+            from threat_correlator import get_correlator
+        except ImportError:
+            return web.json_response({"available": False})
+        try:
+            correlator = get_correlator()
+            return web.json_response({"available": True, **correlator.get_stats()})
+        except Exception as e:
+            return web.json_response({"error": str(e)}, status=500)
+
+    async def _api_chains_patterns(self, request: web.Request):
+        """GET /api/chains/patterns — Cross-site reuse patterns."""
+        try:
+            from threat_correlator import get_correlator
+        except ImportError:
+            return web.json_response({"patterns": []})
+        try:
+            min_domains = int(request.query.get("min_domains", 2))
+            correlator = get_correlator()
+            patterns = correlator.get_cross_patterns(min_domains)
+            return web.json_response({
+                "patterns": [
+                    {
+                        "type": p.pattern_type,
+                        "value_preview": p.value_preview,
+                        "domains": p.domains[:20],
+                        "domain_count": len(p.domains),
+                        "count": p.count,
+                        "first_seen": p.first_seen,
+                    }
+                    for p in patterns
+                ],
+                "total": len(patterns),
+            })
+        except Exception as e:
+            return web.json_response({"error": str(e)}, status=500)
+
+    async def _api_chain_detail(self, request: web.Request):
+        """GET /api/chains/{domain} — Full chain detail for one domain."""
+        try:
+            from threat_correlator import get_correlator
+        except ImportError:
+            return web.json_response({"error": "Correlation module not loaded"}, status=503)
+        domain = request.match_info["domain"].lstrip("http://").lstrip("https://").lstrip("www.")
+        try:
+            correlator = get_correlator()
+            chain = correlator.get_chain(domain)
+            if chain is None:
+                return web.json_response({"error": f"No chain for domain: {domain}"}, status=404)
+            return web.json_response(self._chain_to_dict(chain))
+        except Exception as e:
+            return web.json_response({"error": str(e)}, status=500)
+
+    async def _api_chain_timeline(self, request: web.Request):
+        """GET /api/chains/{domain}/timeline — Event timeline for a domain."""
+        try:
+            from threat_correlator import get_correlator
+        except ImportError:
+            return web.json_response({"events": [], "error": "Correlation module not loaded"})
+        domain = request.match_info["domain"].lstrip("http://").lstrip("https://").lstrip("www.")
+        try:
+            from datetime import datetime
+            correlator = get_correlator()
+            events = correlator.get_domain_timeline(domain)
+            return web.json_response({
+                "domain": domain,
+                "events": [
+                    {
+                        **e,
+                        "ts_str": datetime.fromtimestamp(e["ts"]).strftime("%m-%d %H:%M"),
+                    }
+                    for e in events[-50:]  # last 50
+                ],
+                "total": len(events),
+            })
+        except Exception as e:
+            return web.json_response({"error": str(e)}, status=500)
 
     # ──────────────── WebSocket Live Feed ────────────────
 
