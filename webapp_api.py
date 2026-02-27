@@ -86,6 +86,8 @@ class MadyWebApp:
         self._ws_clients: list = []
         self._log_buffer: collections.deque = collections.deque(maxlen=500)
         self._log_id = 0
+        self._feed_jobs: dict = {}          # job_id → job_meta dict
+        self._feed_job_counter = 0
         self._setup_routes()
         self._runner = None
         self._broadcast_task = None
@@ -149,6 +151,12 @@ class MadyWebApp:
         r.add_get("/api/chains/patterns", self._api_chains_patterns)
         r.add_get("/api/chains/{domain:.*}/timeline", self._api_chain_timeline)
         r.add_get("/api/chains/{domain:.*}", self._api_chain_detail)
+
+        # Phase 8b: Direct Site Feeder (Shopify + Stripe bulk scanners)
+        r.add_post("/api/feed/shopify", self._api_feed_shopify)
+        r.add_post("/api/feed/stripe", self._api_feed_stripe)
+        r.add_get("/api/feed/status", self._api_feed_status)
+        r.add_delete("/api/feed/{job_id}", self._api_feed_cancel)
 
         # WebSocket live feed
         r.add_get("/ws/live", self._ws_handler)
@@ -1676,6 +1684,171 @@ class MadyWebApp:
             })
         except Exception as e:
             return web.json_response({"error": str(e)}, status=500)
+
+    # ──────────────── Phase 8b: Site Feeder ────────────────
+
+    def _next_feed_job_id(self) -> str:
+        self._feed_job_counter += 1
+        return f"feed_{int(__import__('time').time())}_{self._feed_job_counter}"
+
+    async def _run_feed_script(self, job_id: str, script: str,
+                                urls: list, extra_args: list):
+        """Run a feed script in a subprocess; track job state."""
+        import tempfile, subprocess, sys as _sys
+        job = self._feed_jobs[job_id]
+        job["status"] = "running"
+        job["started"] = __import__('datetime').datetime.utcnow().isoformat()
+        job["processed"] = 0
+        job["findings"] = 0
+
+        # Write URLs to a temp file
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".txt",
+                                         delete=False, prefix="mady_feed_") as tf:
+            tf.write("\n".join(urls))
+            tmp_path = tf.name
+
+        ts = __import__('datetime').datetime.now().strftime("%Y%m%d_%H%M%S")
+        out_csv = str(__import__('pathlib').Path(__file__).parent /
+                      "exports" / f"{script.replace('feed_','').replace('.py','')}_{ts}.csv")
+
+        cmd = [_sys.executable, str(__import__('pathlib').Path(__file__).parent / "scripts" / script),
+               "--file", tmp_path,
+               "--out", out_csv,
+               "--workers", "20",
+               ] + extra_args
+        job["command"] = " ".join(cmd)
+        job["out_csv"] = out_csv
+
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT,
+            )
+            job["pid"] = proc.pid
+            stdout_lines = []
+            while True:
+                line = await proc.stdout.readline()
+                if not line:
+                    break
+                decoded = line.decode(errors="ignore").rstrip()
+                stdout_lines.append(decoded)
+                # Parse progress hints from output
+                if "Scanned" in decoded or "scanned" in decoded:
+                    job["log_tail"] = decoded
+            await proc.wait()
+            job["returncode"] = proc.returncode
+            job["status"] = "complete" if proc.returncode == 0 else "error"
+            job["log_tail"] = stdout_lines[-5:] if stdout_lines else []
+            # Count findings from output CSV
+            try:
+                import csv as _csv
+                with open(out_csv, newline="") as f:
+                    job["findings"] = sum(1 for _ in _csv.reader(f)) - 1
+            except Exception:
+                job["findings"] = -1
+        except Exception as e:
+            job["status"] = "error"
+            job["error"] = str(e)
+        finally:
+            try:
+                __import__('os').unlink(tmp_path)
+            except Exception:
+                pass
+        job["finished"] = __import__('datetime').datetime.utcnow().isoformat()
+
+    def _parse_feed_body(self, body: dict) -> tuple[list, str]:
+        """Extract URL list and optional note from request body."""
+        urls = body.get("urls", [])
+        if isinstance(urls, str):
+            # Newline-separated text
+            urls = [u.strip() for u in urls.splitlines() if u.strip()]
+        elif not isinstance(urls, list):
+            urls = []
+        note = str(body.get("note", ""))
+        return urls, note
+
+    async def _api_feed_shopify(self, request: web.Request):
+        """POST /api/feed/shopify — Queue a list of Shopify stores for scanning.
+        Body: {"urls": ["https://shop1.com", ...], "note": "optional"}
+        OR:   {"urls": "https://shop1.com\\nhttps://shop2.com\\n..."}
+        """
+        if not request.get("is_owner"):
+            return web.json_response({"error": "Owner only"}, status=403)
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"error": "Invalid JSON"}, status=400)
+
+        urls, note = self._parse_feed_body(body)
+        if not urls:
+            return web.json_response({"error": "No URLs provided"}, status=400)
+        if len(urls) > 20000:
+            return web.json_response({"error": "Max 20,000 URLs per job"}, status=400)
+
+        job_id = self._next_feed_job_id()
+        extra = []
+        if body.get("proxy"):
+            extra.append("--proxy")
+        self._feed_jobs[job_id] = {
+            "id": job_id, "type": "shopify", "note": note,
+            "total": len(urls), "status": "queued",
+            "submitted": __import__('datetime').datetime.utcnow().isoformat(),
+        }
+        asyncio.create_task(self._run_feed_script(job_id, "feed_shopify.py", urls, extra))
+        return web.json_response({
+            "job_id": job_id, "queued": len(urls),
+            "message": f"Queued {len(urls)} Shopify targets",
+        })
+
+    async def _api_feed_stripe(self, request: web.Request):
+        """POST /api/feed/stripe — Queue a list of Stripe sites for deep scanning.
+        Body: {"urls": [...], "validate_keys": true/false}
+        """
+        if not request.get("is_owner"):
+            return web.json_response({"error": "Owner only"}, status=403)
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"error": "Invalid JSON"}, status=400)
+
+        urls, note = self._parse_feed_body(body)
+        if not urls:
+            return web.json_response({"error": "No URLs provided"}, status=400)
+        if len(urls) > 5000:
+            return web.json_response({"error": "Max 5,000 URLs per Stripe job"}, status=400)
+
+        job_id = self._next_feed_job_id()
+        extra = []
+        if body.get("proxy"):
+            extra.append("--proxy")
+        if body.get("validate_keys"):
+            extra.append("--validate")
+
+        self._feed_jobs[job_id] = {
+            "id": job_id, "type": "stripe", "note": note,
+            "total": len(urls), "status": "queued",
+            "submitted": __import__('datetime').datetime.utcnow().isoformat(),
+        }
+        asyncio.create_task(self._run_feed_script(job_id, "feed_stripe.py", urls, extra))
+        return web.json_response({
+            "job_id": job_id, "queued": len(urls),
+            "message": f"Queued {len(urls)} Stripe targets",
+        })
+
+    async def _api_feed_status(self, request: web.Request):
+        """GET /api/feed/status — All feed job statuses."""
+        jobs = sorted(self._feed_jobs.values(),
+                      key=lambda j: j.get("submitted", ""), reverse=True)
+        return web.json_response({"jobs": jobs, "total": len(jobs)})
+
+    async def _api_feed_cancel(self, request: web.Request):
+        """DELETE /api/feed/{job_id} — Remove a completed/errored job from list."""
+        job_id = request.match_info.get("job_id", "")
+        if job_id not in self._feed_jobs:
+            return web.json_response({"error": "Job not found"}, status=404)
+        job = self._feed_jobs.pop(job_id)
+        return web.json_response({"removed": job_id, "was_status": job.get("status")})
 
     # ──────────────── WebSocket Live Feed ────────────────
 

@@ -1070,6 +1070,7 @@ body.dark-mode .data-filter-btn {
     <button class="tab-btn" data-tab="keychecker">🔐 Key Check</button>
     <button class="tab-btn" data-tab="controls">🎮 Controls</button>
     <button class="tab-btn" data-tab="chains">🔗 Chains <span class="tab-badge" id="badgeChains">0</span></button>
+    <button class="tab-btn" data-tab="feeder">📡 Feeder <span class="tab-badge" id="badgeFeeder">0</span></button>
   </div>
   <div class="live-bar">
     <span class="ws-dot" id="wsDot"></span>
@@ -1668,6 +1669,89 @@ body.dark-mode .data-filter-btn {
     </div>
   </div>
 
+  <!-- ═══ FEEDER PAGE ═══ -->
+  <div class="page" id="page-feeder">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+      <div class="stat-card" style="flex:1;min-width:120px;text-align:center">
+        <div class="stat-val" id="feederJobCount" style="font-size:28px">—</div>
+        <div class="stat-lbl">Jobs Queued</div>
+      </div>
+      <div class="stat-card" style="flex:1;min-width:120px;text-align:center">
+        <div class="stat-val" id="feederRunning" style="font-size:28px;color:#4caf50">—</div>
+        <div class="stat-lbl">Running</div>
+      </div>
+      <div class="stat-card" style="flex:1;min-width:120px;text-align:center">
+        <div class="stat-val" id="feederFindings" style="font-size:28px;color:#e91e63">—</div>
+        <div class="stat-lbl">Total Findings</div>
+      </div>
+    </div>
+
+    <!-- Shopify Feed -->
+    <div class="data-section" style="margin-bottom:16px">
+      <div class="data-header">
+        <span class="data-title">🛍️ Shopify Bulk Scanner</span>
+        <span style="font-size:11px;color:var(--text-muted,#888)">Max 20,000 targets / job</span>
+      </div>
+      <div style="padding:10px 0">
+        <textarea id="shopifyUrlsInput" placeholder="Paste shop domains/URLs — one per line&#10;https://shop1.com&#10;shop2.myshopify.com&#10;..." style="width:100%;height:140px;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:inherit;font-size:12px;font-family:monospace;resize:vertical"></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+          <button onclick="submitFeed('shopify')" style="padding:8px 18px;border-radius:8px;background:var(--pink,#e91e8c);color:#fff;border:none;cursor:pointer;font-size:13px;font-weight:600">🚀 Scan Shopify Sites</button>
+          <label style="font-size:12px;color:var(--text-muted,#888)">
+            <input type="checkbox" id="shopifyProxy" style="margin-right:4px">Use proxy
+          </label>
+          <span id="shopifySubmitMsg" style="font-size:12px;color:#4caf50"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stripe Feed -->
+    <div class="data-section" style="margin-bottom:16px">
+      <div class="data-header">
+        <span class="data-title">💳 Stripe Deep Scanner</span>
+        <span style="font-size:11px;color:var(--text-muted,#888)">Max 5,000 targets / job</span>
+      </div>
+      <div style="padding:10px 0">
+        <textarea id="stripeUrlsInput" placeholder="Paste Stripe-using shop URLs — one per line&#10;https://shop1.com&#10;https://shop2.com&#10;..." style="width:100%;height:120px;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:inherit;font-size:12px;font-family:monospace;resize:vertical"></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+          <button onclick="submitFeed('stripe')" style="padding:8px 18px;border-radius:8px;background:#6c47ff;color:#fff;border:none;cursor:pointer;font-size:13px;font-weight:600">🔍 Deep Scan Stripe Sites</button>
+          <label style="font-size:12px;color:var(--text-muted,#888)">
+            <input type="checkbox" id="stripeProxy" style="margin-right:4px">Use proxy
+          </label>
+          <label style="font-size:12px;color:var(--text-muted,#888)">
+            <input type="checkbox" id="stripeValidate" checked style="margin-right:4px">Validate keys
+          </label>
+          <span id="stripeSubmitMsg" style="font-size:12px;color:#4caf50"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Job list -->
+    <div class="data-section">
+      <div class="data-header">
+        <span class="data-title">📋 Feed Jobs</span>
+        <button onclick="loadFeeder()" style="padding:5px 10px;border-radius:6px;background:var(--pink,#e91e8c);color:#fff;border:none;cursor:pointer;font-size:12px">↻ Refresh</button>
+      </div>
+      <div style="overflow-x:auto">
+        <table style="width:100%;border-collapse:collapse;font-size:12px">
+          <thead>
+            <tr style="background:var(--bg-card);text-align:left">
+              <th style="padding:6px 10px;border-bottom:1px solid var(--border)">Job ID</th>
+              <th style="padding:6px 10px;border-bottom:1px solid var(--border)">Type</th>
+              <th style="padding:6px 10px;border-bottom:1px solid var(--border)">Targets</th>
+              <th style="padding:6px 10px;border-bottom:1px solid var(--border)">Status</th>
+              <th style="padding:6px 10px;border-bottom:1px solid var(--border)">Findings</th>
+              <th style="padding:6px 10px;border-bottom:1px solid var(--border)">Started</th>
+              <th style="padding:6px 10px;border-bottom:1px solid var(--border)">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="feederJobsBody">
+            <tr><td colspan="7" style="text-align:center;padding:20px;color:var(--text-muted,#888)">No jobs yet</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
 </div>
 
 <script>
@@ -1899,7 +1983,78 @@ function loadTabData(tab) {
     case 'keychecker': initKeyChecker(); break;
     case 'controls': loadControlsPage(); break;
     case 'chains': loadChains(); break;
+    case 'feeder': loadFeeder(); break;
   }
+}
+
+/* ═══════════════════ FEEDER (Phase 8b) ═══════════════════ */
+var _feederCache = [];
+
+async function loadFeeder() {
+  var data = await apiFetch('/api/feed/status');
+  if (!data) return;
+  var jobs = data.jobs || [];
+  _feederCache = jobs;
+  // Stats
+  var running = jobs.filter(function(j){return j.status==='running';}).length;
+  var findings = jobs.reduce(function(s,j){return s+(j.findings||0);},0);
+  setText('feederJobCount', jobs.length);
+  setText('feederRunning', running);
+  setText('feederFindings', findings);
+  setText('badgeFeeder', running || 0);
+  // Table
+  var tb = document.getElementById('feederJobsBody');
+  if (!tb) return;
+  if (!jobs.length) {
+    tb.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:20px;color:var(--text-muted,#888)">No jobs yet</td></tr>';
+    return;
+  }
+  var statusColors = {running:'#4caf50', complete:'#2196f3', error:'#f44336', queued:'#ff9800', cancelled:'#9e9e9e'};
+  tb.innerHTML = jobs.map(function(j) {
+    var sc = statusColors[j.status] || '#aaa';
+    var ts = j.started ? j.started.replace('T',' ').slice(0,19) : j.submitted ? j.submitted.replace('T',' ').slice(0,19) : '—';
+    return '<tr>' +
+      '<td style="padding:6px 10px;font-family:monospace;font-size:11px">' + _esc(j.id||'') + '</td>' +
+      '<td style="padding:6px 10px">' + (j.type==='shopify'?'🛍️':'💳') + ' ' + _esc(j.type||'') + '</td>' +
+      '<td style="padding:6px 10px">' + (j.total||'?') + '</td>' +
+      '<td style="padding:6px 10px"><span style="color:'+sc+';font-weight:600">' + _esc(j.status||'') + '</span></td>' +
+      '<td style="padding:6px 10px">' + (j.findings!=null?j.findings:'—') + '</td>' +
+      '<td style="padding:6px 10px;font-size:11px">' + ts + '</td>' +
+      '<td style="padding:6px 10px">' +
+        (j.status!=='running'?'<button onclick="cancelFeedJob(\'' + _esc(j.id) + '\')" style="padding:3px 8px;border-radius:4px;background:#f44336;color:#fff;border:none;cursor:pointer;font-size:11px">✕ Remove</button>':'<span style="color:#4caf50;font-size:11px">● Running...</span>') +
+      '</td>' +
+    '</tr>';
+  }).join('');
+}
+
+async function submitFeed(type) {
+  var ta = document.getElementById(type==='shopify'?'shopifyUrlsInput':'stripeUrlsInput');
+  var msgEl = document.getElementById(type==='shopify'?'shopifySubmitMsg':'stripeSubmitMsg');
+  if (!ta) return;
+  var raw = ta.value.trim();
+  if (!raw) { msgEl.textContent='⚠ No URLs entered'; return; }
+  var urls = raw.split('\n').map(function(u){return u.trim();}).filter(Boolean);
+  if (!urls.length) { msgEl.textContent='⚠ No valid URLs'; return; }
+  msgEl.textContent = 'Submitting ' + urls.length + ' targets...';
+  var body = {urls: urls};
+  if (type==='shopify' && document.getElementById('shopifyProxy') && document.getElementById('shopifyProxy').checked) body.proxy = true;
+  if (type==='stripe') {
+    if (document.getElementById('stripeProxy') && document.getElementById('stripeProxy').checked) body.proxy = true;
+    if (document.getElementById('stripeValidate') && document.getElementById('stripeValidate').checked) body.validate_keys = true;
+  }
+  var resp = await apiFetch('/api/feed/' + type, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  if (resp && resp.job_id) {
+    msgEl.textContent = '✓ Job ' + resp.job_id + ' queued';
+    ta.value = '';
+    setTimeout(loadFeeder, 1000);
+  } else {
+    msgEl.textContent = '✗ Error: ' + JSON.stringify(resp);
+  }
+}
+
+async function cancelFeedJob(jobId) {
+  await apiFetch('/api/feed/' + jobId, {method:'DELETE'});
+  await loadFeeder();
 }
 
 /* ═══════════════════ CHAINS (Phase 8) ═══════════════════ */
