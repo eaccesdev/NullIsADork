@@ -136,6 +136,29 @@ class EngineHealth:
     def is_available(self, engine: str) -> bool:
         return time.time() >= self._cooldown_until.get(engine, 0)
 
+    def reset_for_new_cycle(self):
+        """Clear stale block states carried over from the previous search cycle.
+
+        Engines whose cooldown has already expired get their failure/block counters
+        reset so they start the new cycle fresh.  Engines still inside their active
+        cooldown window are left untouched — they genuinely need the remaining time.
+        """
+        now = time.time()
+        to_clear = [
+            eng for eng, until in list(self._cooldown_until.items())
+            if now >= until  # cooldown window already expired — state is stale
+        ]
+        for eng in to_clear:
+            del self._cooldown_until[eng]
+            self._status.pop(eng, None)
+            self._consecutive_fail[eng] = 0
+            self._block_count[eng] = 0
+        if to_clear:
+            logger.debug(
+                f"[EngineHealth] Cleared stale block state for "
+                f"{len(to_clear)} engines at cycle start: {to_clear}"
+            )
+
     def success_rate(self, engine: str) -> float:
         total = self._success[engine] + self._failure[engine]
         return self._success[engine] / total if total else 1.0
@@ -522,6 +545,78 @@ class DuckDuckGoSearch(SearchEngine):
             return []
 
 
+# ── DuckDuckGo regional factory (v9.7) ──
+# DDG supports locale-biased result ranking via &kl= parameter.
+# Different region codes shift result ranking toward local content while
+# keeping the same crawler index — effectively 35 independent rate-limit slots.
+
+class DDGRegionalSearch(DuckDuckGoSearch):
+    """Base for DuckDuckGo regional variants."""
+    kl: str = "wt-wt"  # neutral/worldwide
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://html.duckduckgo.com/html/?q={quote(query)}&kl={self.kl}"
+        if page > 0:
+            url += f"&s={page * 30}"
+        try:
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                async with session.get(url, headers=self.headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results = []
+                    for link in soup.find_all("a", class_="result__a"):
+                        href = link.get("href", "")
+                        if href and not href.startswith("/"):
+                            if "uddg=" in href:
+                                m = re.search(r'uddg=([^&]+)', href)
+                                if m:
+                                    from urllib.parse import unquote as _unquote
+                                    href = _unquote(m.group(1))
+                            results.append(href)
+                            if len(results) >= num_results:
+                                break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[{self.name}] Search error: {e}")
+            return []
+
+
+_DDG_REGIONS = {
+    "de": ("Germany", "de-de"), "fr": ("France", "fr-fr"), "jp": ("Japan", "jp-jp"),
+    "ru": ("Russia", "ru-ru"), "cn": ("China", "cn-zh"), "in": ("India", "in-en"),
+    "br": ("Brazil", "br-pt"), "es": ("Spain", "es-es"), "it": ("Italy", "it-it"),
+    "nl": ("Netherlands", "nl-nl"), "pl": ("Poland", "pl-pl"), "kr": ("South Korea", "kr-kr"),
+    "au": ("Australia", "au-en"), "gb": ("United Kingdom", "uk-en"), "ca": ("Canada", "ca-en"),
+    "se": ("Sweden", "se-sv"), "tr": ("Turkey", "tr-tr"), "ar": ("Argentina", "ar-es"),
+    "mx": ("Mexico", "mx-es"), "ua": ("Ukraine", "ua-uk"), "th": ("Thailand", "th-th"),
+    "vn": ("Vietnam", "vn-vi"), "id": ("Indonesia", "id-id"), "no": ("Norway", "no-no"),
+    "fi": ("Finland", "fi-fi"), "dk": ("Denmark", "da-dk"), "pt": ("Portugal", "pt-pt"),
+    "cz": ("Czech Republic", "cs-cz"), "ro": ("Romania", "ro-ro"), "hu": ("Hungary", "hu-hu"),
+    "sk": ("Slovakia", "sk-sk"), "gr": ("Greece", "gr-el"), "bg": ("Bulgaria", "bg-bg"),
+    "hr": ("Croatia", "hr-hr"), "sa": ("Saudi Arabia", "xa-ar"), "ae": ("UAE", "xa-ar"),
+    "il": ("Israel", "il-he"),
+}
+
+_DDG_REGIONAL_CLASSES = {}
+for _ddg_cc, (_ddg_country, _ddg_kl) in _DDG_REGIONS.items():
+    _dcls_name = f"DDG{_ddg_cc.upper()}Search"
+    _dengine_name = f"ddg_{_ddg_cc}"
+    _dcls = type(_dcls_name, (DDGRegionalSearch,), {"name": _dengine_name, "kl": _ddg_kl})
+    _dcls.__doc__ = f"DuckDuckGo — {_ddg_country} ({_ddg_cc.upper()})"
+    _DDG_REGIONAL_CLASSES[_dengine_name] = _dcls
+    globals()[_dcls_name] = _dcls
+
+
 class BingSearch(SearchEngine):
     name = "bing"
 
@@ -754,6 +849,67 @@ class QwantSearch(SearchEngine):
         except Exception as e:
             logger.error(f"[Qwant] Search error: {e}")
             return []
+
+
+# ── Qwant regional factory (v9.7) ──
+# Qwant API supports locale= parameter, giving different regional result rankings.
+
+class QwantRegionalSearch(QwantSearch):
+    """Base for Qwant regional variants using locale= parameter."""
+    locale: str = "en_US"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        offset = page * num_results
+        url = f"https://api.qwant.com/v3/search/web?q={quote(query)}&count={min(num_results, 10)}&locale={self.locale}&offset={offset}"
+        try:
+            headers = self.headers.copy()
+            headers["Accept"] = "application/json"
+            session = await self._get_session()
+            own = session is not self._session
+            try:
+                async with session.get(url, headers=headers, proxy=self.proxy, ssl=False) as resp:
+                    if resp.status != 200:
+                        return []
+                    data = await resp.json()
+                    results = []
+                    items = data.get("data", {}).get("result", {}).get("items", {}).get("mainline", [])
+                    for group in items:
+                        for item in group.get("items", []):
+                            u = item.get("url", "")
+                            if u and u.startswith("http"):
+                                results.append(u)
+                                if len(results) >= num_results:
+                                    return results
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[{self.name}] Search error: {e}")
+            return []
+
+
+_QWANT_REGIONS = {
+    "de": ("Germany", "de_DE"), "fr": ("France", "fr_FR"), "es": ("Spain", "es_ES"),
+    "it": ("Italy", "it_IT"), "nl": ("Netherlands", "nl_NL"), "pt": ("Portugal", "pt_PT"),
+    "pl": ("Poland", "pl_PL"), "jp": ("Japan", "ja_JP"), "ru": ("Russia", "ru_RU"),
+    "br": ("Brazil", "pt_BR"), "kr": ("South Korea", "ko_KR"), "sa": ("Saudi Arabia", "ar_SA"),
+    "tr": ("Turkey", "tr_TR"), "se": ("Sweden", "sv_SE"), "no": ("Norway", "nb_NO"),
+    "fi": ("Finland", "fi_FI"), "dk": ("Denmark", "da_DK"), "cz": ("Czech Republic", "cs_CZ"),
+    "ar": ("Argentina", "es_AR"), "mx": ("Mexico", "es_MX"), "cn": ("China", "zh_CN"),
+    "in": ("India", "en_IN"), "id": ("Indonesia", "id_ID"), "vn": ("Vietnam", "vi_VN"),
+}
+
+_QWANT_REGIONAL_CLASSES = {}
+for _qcc, (_qcountry, _qlocale) in _QWANT_REGIONS.items():
+    _qcls_name = f"Qwant{_qcc.upper()}Search"
+    _qengine_name = f"qwant_{_qcc}"
+    _qcls = type(_qcls_name, (QwantRegionalSearch,), {"name": _qengine_name, "locale": _qlocale})
+    _qcls.__doc__ = f"Qwant — {_qcountry} ({_qcc.upper()})"
+    _QWANT_REGIONAL_CLASSES[_qengine_name] = _qcls
+    globals()[_qcls_name] = _qcls
 
 
 class BraveSearch(SearchEngine):
@@ -1089,6 +1245,77 @@ SEARXNG_INSTANCES = [
     "https://searx.catfluori.de",
     "https://searx.petitbe.st",
     "https://searx.lunar.icu",
+    # ── Wave 5: Groups 14-27 (56 instances, v9.7 engine pool expansion) ──
+    # Group 14 — Community EU
+    "https://searxng.site",
+    "https://search.smnz.de",
+    "https://tok.sx",
+    "https://search.citw.lgbt",
+    # Group 15 — US/Global
+    "https://search.unlocked.link",
+    "https://nyc1.sx.ggtyler.dev",
+    "https://search.0w0.ink",
+    "https://searxng.net",
+    # Group 16 — Privacy/Decentralized
+    "https://search.datura.network",
+    "https://xo.wtf",
+    "https://search.nerdvpn.de",
+    "https://searx.fube.link",
+    # Group 17 — Community Dev
+    "https://searx.coopcloud.tech",
+    "https://sx.null.hackclub.app",
+    "https://search.incogniweb.net",
+    "https://search.lxuan.net",
+    # Group 18 — EU Independent
+    "https://www.gruble.de",
+    "https://search.zzls.xyz",
+    "https://searx.ninja",
+    "https://search.decensored.net",
+    # Group 19 — Hobby/Personal
+    "https://search.blahaj.zone",
+    "https://searx.frux.ovh",
+    "https://searx.roflcopter.fr",
+    "https://searx.ifthenelse.at",
+    # Group 20 — Niche/Alternative
+    "https://searx.haxxor.net",
+    "https://searxng.soc.li",
+    "https://searx.pofilo.fr",
+    "https://search.openblaze.org",
+    # Group 21 — Dev/Tech
+    "https://searx.zackptg5.com",
+    "https://searx.mxchange.org",
+    "https://search.beehopper.net",
+    "https://searxng.neshweb.net",
+    # Group 22 — Nordic/Baltic
+    "https://searx.seli.re",
+    "https://searx.roboportal.eu",
+    "https://searx.io.lol",
+    "https://searx.cc.lv",
+    # Group 23 — Misc Global
+    "https://search.pablasso.com",
+    "https://searx.beroal.pp.ua",
+    "https://searx.rawrr.dev",
+    "https://searxng.nohost.me",
+    # Group 24 — EU Portal
+    "https://searx1.eu",
+    "https://searx.nz",
+    "https://haku.lelux.fi",
+    "https://searxng.de",
+    # Group 25 — Asia/Pacific
+    "https://search.pikonet.org",
+    "https://searxng.hoon.li",
+    "https://searxng.damienrobertson.de",
+    "https://search.itforwhat.com",
+    # Group 26 — Privacy EU
+    "https://searx.totallyevilrobot.com",
+    "https://searx.freiheit.social",
+    "https://searx.wegeeks.eu",
+    "https://searx.nakaya.fr",
+    # Group 27 — Supplemental
+    "https://searxng.myshows.eu",
+    "https://search.gnosia.cz",
+    "https://searx.notrack.de",
+    "https://searx.xlez.de",
 ]
 
 # Split instances into groups for parallel querying
@@ -1109,6 +1336,21 @@ SEARXNG_GROUPS = [
     SEARXNG_INSTANCES[44:48],  # Group 11
     SEARXNG_INSTANCES[48:52],  # Group 12
     SEARXNG_INSTANCES[52:56],  # Group 13
+    # v9.7: Wave 5 — groups 14-27 (56 more instances)
+    SEARXNG_INSTANCES[56:60],  # Group 14
+    SEARXNG_INSTANCES[60:64],  # Group 15
+    SEARXNG_INSTANCES[64:68],  # Group 16
+    SEARXNG_INSTANCES[68:72],  # Group 17
+    SEARXNG_INSTANCES[72:76],  # Group 18
+    SEARXNG_INSTANCES[76:80],  # Group 19
+    SEARXNG_INSTANCES[80:84],  # Group 20
+    SEARXNG_INSTANCES[84:88],  # Group 21
+    SEARXNG_INSTANCES[88:92],  # Group 22
+    SEARXNG_INSTANCES[92:96],  # Group 23
+    SEARXNG_INSTANCES[96:100], # Group 24
+    SEARXNG_INSTANCES[100:104],# Group 25
+    SEARXNG_INSTANCES[104:108],# Group 26
+    SEARXNG_INSTANCES[108:112],# Group 27
 ]
 
 
@@ -1228,6 +1470,21 @@ SearXNG11Search = _make_searxng_variant(10, "11")
 SearXNG12Search = _make_searxng_variant(11, "12")
 SearXNG13Search = _make_searxng_variant(12, "13")
 SearXNG14Search = _make_searxng_variant(13, "14")
+# v9.7: Wave 5 — groups 14-27
+SearXNG15Search = _make_searxng_variant(14, "15")
+SearXNG16Search = _make_searxng_variant(15, "16")
+SearXNG17Search = _make_searxng_variant(16, "17")
+SearXNG18Search = _make_searxng_variant(17, "18")
+SearXNG19Search = _make_searxng_variant(18, "19")
+SearXNG20Search = _make_searxng_variant(19, "20")
+SearXNG21Search = _make_searxng_variant(20, "21")
+SearXNG22Search = _make_searxng_variant(21, "22")
+SearXNG23Search = _make_searxng_variant(22, "23")
+SearXNG24Search = _make_searxng_variant(23, "24")
+SearXNG25Search = _make_searxng_variant(24, "25")
+SearXNG26Search = _make_searxng_variant(25, "26")
+SearXNG27Search = _make_searxng_variant(26, "27")
+SearXNG28Search = _make_searxng_variant(27, "28")
 
 
 # ────────────────────────── YOU.COM ENGINE ──────────────────────────
@@ -1682,6 +1939,14 @@ _BING_REGIONS = {
     "co": "Colombia", "pe": "Peru", "ua": "Ukraine", "ro": "Romania",
     "cz": "Czech Republic", "hu": "Hungary", "il": "Israel", "ae": "UAE",
     "sg": "Singapore", "hk": "Hong Kong", "pk": "Pakistan", "bd": "Bangladesh",
+    # v9.7: Additional EU + Central/South Asia
+    "gr": "Greece", "sk": "Slovakia", "hr": "Croatia", "bg": "Bulgaria",
+    "ie": "Ireland", "lu": "Luxembourg", "is": "Iceland", "lt": "Lithuania",
+    "lv": "Latvia", "ee": "Estonia", "mt": "Malta", "cy": "Cyprus",
+    "kz": "Kazakhstan", "np": "Nepal", "lk": "Sri Lanka", "ma": "Morocco",
+    "dz": "Algeria", "tn": "Tunisia", "qa": "Qatar", "kw": "Kuwait",
+    "bh": "Bahrain", "om": "Oman", "jo": "Jordan", "tz": "Tanzania",
+    "gh": "Ghana", "et": "Ethiopia", "ug": "Uganda", "ci": "Ivory Coast",
 }
 
 _BING_REGIONAL_CLASSES = {}
@@ -6043,6 +6308,19 @@ _BRAVE_REGIONS = {
     "mx": ("Mexico", "es"), "ar": ("Argentina", "es"), "id": ("Indonesia", "id"),
     "th": ("Thailand", "th"), "vn": ("Vietnam", "vi"), "tr": ("Turkey", "tr"),
     "tw": ("Taiwan", "zh"), "za": ("South Africa", "en"), "ng": ("Nigeria", "en"),
+    # v9.7: More national coverage
+    "no": ("Norway", "no"), "fi": ("Finland", "fi"), "pt": ("Portugal", "pt"),
+    "cz": ("Czech Republic", "cs"), "hu": ("Hungary", "hu"), "ro": ("Romania", "ro"),
+    "gr": ("Greece", "el"), "ua": ("Ukraine", "uk"), "sg": ("Singapore", "en"),
+    "hk": ("Hong Kong", "zh"), "sa": ("Saudi Arabia", "ar"), "ae": ("UAE", "ar"),
+    "il": ("Israel", "he"), "dk": ("Denmark", "da"), "at": ("Austria", "de"),
+    "ch": ("Switzerland", "de"), "be": ("Belgium", "fr"), "cl": ("Chile", "es"),
+    "co": ("Colombia", "es"), "ph": ("Philippines", "en"), "my": ("Malaysia", "ms"),
+    "sk": ("Slovakia", "sk"), "bg": ("Bulgaria", "bg"), "hr": ("Croatia", "hr"),
+    "lt": ("Lithuania", "lt"), "lv": ("Latvia", "lv"), "ee": ("Estonia", "et"),
+    "pk": ("Pakistan", "ur"), "bd": ("Bangladesh", "bn"), "np": ("Nepal", "ne"),
+    "ke": ("Kenya", "sw"), "eg": ("Egypt", "ar"), "ma": ("Morocco", "ar"),
+    "nz": ("New Zealand", "en"), "kz": ("Kazakhstan", "ru"), "pe": ("Peru", "es"),
 }
 
 _BRAVE_REGIONAL_CLASSES = {}
@@ -6113,6 +6391,16 @@ _ECOSIA_REGIONS = {
     "jp": ("Japan", "ja"), "kr": ("South Korea", "ko"), "in": ("India", "en"),
     "au": ("Australia", "en"), "gb": ("United Kingdom", "en"),
     "ca": ("Canada", "en"), "mx": ("Mexico", "es"),
+    # v9.7: More regions
+    "tr": ("Turkey", "tr"), "ar": ("Argentina", "es"), "id": ("Indonesia", "id"),
+    "vn": ("Vietnam", "vi"), "th": ("Thailand", "th"), "sg": ("Singapore", "en"),
+    "hk": ("Hong Kong", "zh"), "tw": ("Taiwan", "zh"), "my": ("Malaysia", "ms"),
+    "ph": ("Philippines", "en"), "ua": ("Ukraine", "uk"), "ro": ("Romania", "ro"),
+    "hu": ("Hungary", "hu"), "gr": ("Greece", "el"), "be": ("Belgium", "fr"),
+    "za": ("South Africa", "en"), "ng": ("Nigeria", "en"), "sa": ("Saudi Arabia", "ar"),
+    "ae": ("UAE", "ar"), "nz": ("New Zealand", "en"), "cl": ("Chile", "es"),
+    "co": ("Colombia", "es"), "ru": ("Russia", "ru"), "il": ("Israel", "he"),
+    "sk": ("Slovakia", "sk"), "bg": ("Bulgaria", "bg"), "hr": ("Croatia", "hr"),
 }
 
 _ECOSIA_REGIONAL_CLASSES = {}
@@ -7387,6 +7675,253 @@ class IzItoESSearch(SearchEngine):
             return []
 
 
+# ── v9.8: New unique search engines ──────────────────────────────────
+
+class BingCNSearch(SearchEngine):
+    """cn.bing.com — China Bing with localized Chinese index."""
+    name = "bing_cn"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        offset = page * num_results
+        url = (
+            f"https://cn.bing.com/search?q={quote(query)}"
+            f"&count={num_results}&first={offset + 1}&cc=CN&setlang=ZH"
+        )
+        headers = {**self._get_headers(), "Accept-Language": "zh-CN,zh;q=0.9"}
+        session, own = await self._get_or_create_session()
+        try:
+            try:
+                async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=15)) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results: List[str] = []
+                    for li in soup.find_all("li", class_="b_algo"):
+                        a = li.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http"):
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[BingCN] Search error: {e}")
+            return []
+
+
+class SputnikSearch(SearchEngine):
+    """Sputnik.ru — Rostelecom's independent Russian search engine."""
+    name = "sputnik"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://www.sputnik.ru/search/web?query={quote(query)}&page={page + 1}"
+        headers = {**self._get_headers(), "Accept-Language": "ru-RU,ru;q=0.9"}
+        session, own = await self._get_or_create_session()
+        try:
+            try:
+                async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=15)) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results: List[str] = []
+                    for div in soup.find_all("div", class_=re.compile(r"search-result|result|item")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "sputnik.ru" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[Sputnik] Search error: {e}")
+            return []
+
+
+class MwmblSearch(SearchEngine):
+    """Mwmbl — open-source non-profit community search index."""
+    name = "mwmbl"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://mwmbl.org/api/v1/search/?query={quote(query)}"
+        headers = {**self._get_headers(), "Accept": "application/json"}
+        session, own = await self._get_or_create_session()
+        try:
+            try:
+                async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=15)) as resp:
+                    if resp.status != 200:
+                        return []
+                    data = await resp.json(content_type=None)
+                    results: List[str] = []
+                    if isinstance(data, list):
+                        items = data
+                    elif isinstance(data, dict):
+                        items = data.get("results", data.get("items", []))
+                    else:
+                        items = []
+                    for item in items:
+                        if isinstance(item, dict):
+                            href = item.get("url") or item.get("link", "")
+                            if href.startswith("http"):
+                                results.append(href)
+                        if len(results) >= num_results:
+                            break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[Mwmbl] Search error: {e}")
+            return []
+
+
+class PeekierSearch(SearchEngine):
+    """Peekier — privacy-focused search engine with visual previews."""
+    name = "peekier"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://peekier.com/#!{quote(query)}"
+        # Peekier loads results via JS; fall back to their API endpoint
+        api_url = f"https://peekier.com/api/search?q={quote(query)}&page={page + 1}"
+        headers = {**self._get_headers(), "Accept": "application/json, text/html;q=0.9"}
+        session, own = await self._get_or_create_session()
+        try:
+            try:
+                async with session.get(api_url, headers=headers, timeout=aiohttp.ClientTimeout(total=15)) as resp:
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, api_url)
+                    results: List[str] = []
+                    # Try JSON parse first
+                    try:
+                        data = json.loads(html)
+                        for item in (data if isinstance(data, list) else data.get("results", [])):
+                            href = (item.get("url") or item.get("link", "")) if isinstance(item, dict) else ""
+                            if href.startswith("http"):
+                                results.append(href)
+                            if len(results) >= num_results:
+                                break
+                    except (json.JSONDecodeError, ValueError):
+                        soup = BeautifulSoup(html, "html.parser")
+                        for div in soup.find_all("div", class_=re.compile(r"result|card|item|site")):
+                            a = div.find("a", href=True)
+                            if a:
+                                href = a["href"]
+                                if href.startswith("http") and "peekier.com" not in href:
+                                    results.append(href)
+                                    if len(results) >= num_results:
+                                        break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[Peekier] Search error: {e}")
+            return []
+
+
+class StractSearch(SearchEngine):
+    """Stract — independent open-source search engine with its own index."""
+    name = "stract"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        api_url = f"https://stract.com/beta/api/search?q={quote(query)}&page={page}"
+        headers = {**self._get_headers(), "Accept": "application/json"}
+        session, own = await self._get_or_create_session()
+        try:
+            try:
+                async with session.get(api_url, headers=headers, timeout=aiohttp.ClientTimeout(total=15)) as resp:
+                    text = await resp.text()
+                    self._detect_captcha_in_response(resp.status, text, api_url)
+                    results: List[str] = []
+                    try:
+                        data = json.loads(text)
+                        pages = data.get("webpages") or data.get("results") or data.get("hits") or []
+                        for item in pages:
+                            href = (item.get("url") or item.get("link", "")) if isinstance(item, dict) else ""
+                            if href.startswith("http"):
+                                results.append(href)
+                            if len(results) >= num_results:
+                                break
+                    except (json.JSONDecodeError, ValueError):
+                        # Fall back to HTML scrape
+                        html_url = f"https://stract.com/search?q={quote(query)}&p={page}"
+                        async with session.get(html_url, headers=headers, timeout=aiohttp.ClientTimeout(total=15)) as r2:
+                            html = await r2.text()
+                            soup = BeautifulSoup(html, "html.parser")
+                            for div in soup.find_all("div", class_=re.compile(r"result|item|webpage")):
+                                a = div.find("a", href=True)
+                                if a:
+                                    href = a["href"]
+                                    if href.startswith("http") and "stract.com" not in href:
+                                        results.append(href)
+                                        if len(results) >= num_results:
+                                            break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[Stract] Search error: {e}")
+            return []
+
+
+class FreespokeSearch(SearchEngine):
+    """Freespoke — US privacy-focused search with its own index."""
+    name = "freespoke"
+
+    async def search(self, query: str, num_results: int = 10, page: int = 0) -> List[str]:
+        url = f"https://freespoke.com/search/web?q={quote(query)}&p={page + 1}"
+        headers = {**self._get_headers(), "Accept-Language": "en-US,en;q=0.9"}
+        session, own = await self._get_or_create_session()
+        try:
+            try:
+                async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=15)) as resp:
+                    if resp.status != 200:
+                        return []
+                    html = await resp.text()
+                    self._detect_captcha_in_response(resp.status, html, url)
+                    soup = BeautifulSoup(html, "html.parser")
+                    results: List[str] = []
+                    for div in soup.find_all("div", class_=re.compile(r"result|item|search|card")):
+                        a = div.find("a", href=True)
+                        if a:
+                            href = a["href"]
+                            if href.startswith("http") and "freespoke.com" not in href:
+                                results.append(href)
+                                if len(results) >= num_results:
+                                    break
+                    return results
+            finally:
+                if own:
+                    await session.close()
+        except RateLimitError:
+            raise
+        except Exception as e:
+            logger.error(f"[Freespoke] Search error: {e}")
+            return []
+
+
 # ────────────────────────── ENGINE REGISTRY ──────────────────────────
 
 ENGINE_REGISTRY = {
@@ -7501,6 +8036,21 @@ ENGINE_REGISTRY = {
     "searxng_12": SearXNG12Search,
     "searxng_13": SearXNG13Search,
     "searxng_14": SearXNG14Search,
+    # ── v9.7: SearXNG Wave 5 — groups 14-27 (56 new instances) ──
+    "searxng_15": SearXNG15Search,
+    "searxng_16": SearXNG16Search,
+    "searxng_17": SearXNG17Search,
+    "searxng_18": SearXNG18Search,
+    "searxng_19": SearXNG19Search,
+    "searxng_20": SearXNG20Search,
+    "searxng_21": SearXNG21Search,
+    "searxng_22": SearXNG22Search,
+    "searxng_23": SearXNG23Search,
+    "searxng_24": SearXNG24Search,
+    "searxng_25": SearXNG25Search,
+    "searxng_26": SearXNG26Search,
+    "searxng_27": SearXNG27Search,
+    "searxng_28": SearXNG28Search,
     # ── v9.6: Meta-search aggregators (different endpoints, different rate limits) ──
     "metacrawler": MetacrawlerSearch,       # US — System1/InfoSpace meta-search
     "webcrawler": WebCrawlerSearch,         # US — System1/InfoSpace meta-search
@@ -7549,14 +8099,24 @@ ENGINE_REGISTRY = {
     "givewater": GiveWaterSearch,           # Germany — charity search
     "rightdao_v2": RightDaoV2Search,        # US — independent index (retry)
     # ── v9.5: Dead/broken engines kept as classes but removed from registry ──
-    # rightdao (503), stract (JS), freespoke (403), ahrefs_ws (auth),
-    # gab (DNS), searx_be (DNS instance), goo123 (disconnect), yahoo_tw2 (500),
-    # ninetail (DNS), phind (403), yaani (DNS), yep_news (403),
+    # rightdao (503), ahrefs_ws (auth), gab (DNS), searx_be (DNS instance),
+    # goo123 (disconnect), yahoo_tw2 (500), yaani (DNS), yep_news (403),
     # naver_academic (JS), naver_shop (JS), daum_shop (JS), naver_cafe (JS),
     # baidu_zhidao (JS), sogou_wx (JS), araby (JS), lablab (DNS),
     # yahoo_kr (500), zure (DNS), infotiger (timeout), boardreader (JS),
     # excite_us (dead), lycos (JS), infospace (403), zaba (DNS),
     # alltheinternet (redirect), entireweb (403), mojeek_fr (403), mojeek_de (403)
+    # ── v9.7: New unique engines ──
+    "bing_cn": BingCNSearch,                # China Bing (cn.bing.com) — different index
+    "sputnik": SputnikSearch,               # Russia #3 — Rostelecom independent SE
+    "mwmbl": MwmblSearch,                   # Open-source community index
+    "peekier": PeekierSearch,               # Privacy SE with own crawler
+    "stract": StractSearch,                 # Independent index, hacker/dev search
+    "freespoke": FreespokeSearch,           # US privacy SE — fresh attempt
+    # ── v9.7: DDG regional variants (37 countries) ──
+    **_DDG_REGIONAL_CLASSES,
+    # ── v9.7: Qwant regional variants (24 locales) ──
+    **_QWANT_REGIONAL_CLASSES,
 }
 
 
@@ -7903,8 +8463,39 @@ class MultiSearch:
                     _operator_eligible.append(name)
             # Operator engines first, then non-operator engines as supplemental
             _eligible = _operator_eligible + _nonop_eligible
-            
-            # v9.5c: Warn on engine starvation — all engines filtered out
+
+            # v9.7: Starvation rescue — pure-operator dorks (e.g. site:X filetype:env) strip
+            # to empty for ALL non-operator engines, leaving 0 eligible. Extract a keyword
+            # from the operators themselves so non-operator engines still run something useful.
+            _starvation_fallback_query = None
+            if not _eligible and available:
+                import re as _re
+                _fallback = _re.sub(r'\b\w+:\S+', '', query).strip()
+                if not _fallback:
+                    _parts = []
+                    for _pat, _grp in [
+                        (r'\bsite:(\S+)', 1),
+                        (r'\binurl:"?([^"\s]+)"?', 1),
+                        (r'\bintitle:"([^"]+)"', 1),
+                        (r'\bintext:"([^"]+)"', 1),
+                    ]:
+                        _m = _re.search(_pat, query, _re.I)
+                        if _m:
+                            _parts.append(_m.group(_grp)[:40])
+                    _fallback = ' '.join(_parts[:2]).strip()
+                if _fallback:
+                    _starvation_fallback_query = _fallback
+                    for _sname in available:
+                        if _sname not in ("firecrawl", "google_pse", "bing_api", "you_api") \
+                                and _sname not in _nonop_eligible:
+                            _nonop_eligible.append(_sname)
+                    _eligible = list(dict.fromkeys(_nonop_eligible))
+                    logger.info(
+                        f"SEARCH | Starvation rescue: keyword '{_fallback[:40]}' "
+                        f"→ {len(_eligible)} non-op engines"
+                    )
+
+            # v9.5c/9.7: Warn on engine starvation — even rescue failed
             if not _eligible:
                 logger.warning(
                     f"SEARCH | ENGINE STARVATION: 0 eligible engines for '{query[:40]}' — "
@@ -7982,8 +8573,12 @@ class MultiSearch:
 
                     engine_query = self._sanitize_query_for_engine(query, name)
                     if not engine_query:
-                        # v8.3: Sanitization stripped everything — skip this engine
-                        return (name, [], None)
+                        # v9.7: Use starvation fallback keyword if rescue computed one
+                        if _starvation_fallback_query:
+                            engine_query = _starvation_fallback_query
+                        else:
+                            # v8.3: Sanitization stripped everything — skip this engine
+                            return (name, [], None)
                     results = []
                     for pg in range(_start_page, _start_page + self.max_pages):
                         try:

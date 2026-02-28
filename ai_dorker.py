@@ -41,7 +41,10 @@ class AIDorkConfig:
 
     # Ollama settings
     ollama_url: str = os.getenv("OLLAMA_URL", "http://localhost:11434")
-    ollama_model: str = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")  # llama3.1:8b refuses security prompts
+    # Use a dedicated smaller model for dork generation (fast CPU inference).
+    # OLLAMA_DORK_MODEL overrides independently of the main LLM model so we
+    # can run qwen2.5:1.5b (~1GB, ~15 tok/s) while the main LLM uses 7b.
+    ollama_model: str = os.getenv("OLLAMA_DORK_MODEL", os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b"))
 
     # OpenAI settings
     openai_api_key: str = os.getenv("OPENAI_API_KEY", "")
@@ -50,10 +53,13 @@ class AIDorkConfig:
 
     # Generation settings
     temperature: float = 0.8
-    max_tokens: int = 2048
-    dorks_per_request: int = 30
+    # 10 dorks × ~25 tok/dork ≈ 250 tokens needed. 300 gives headroom.
+    # Old value was 2048 — at 3-5 tok/s on 7b that was 7-10 min per category.
+    # With qwen2.5:1.5b at ~15 tok/s, 300 tokens ≈ 20s per category.
+    max_tokens: int = 300
+    dorks_per_request: int = 10  # was 30 — match count=8-10 passed from main
     max_retries: int = 2
-    request_timeout: float = 60.0
+    request_timeout: float = 30.0  # was 60 — 1.5b at 15 tok/s × 300 tok = 20s
 
     # Quality settings
     min_dork_length: int = 15

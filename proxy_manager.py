@@ -433,6 +433,23 @@ class ProxyPool:
     def dead_count(self) -> int:
         return sum(1 for p in self._proxies if not p.alive and not p.is_banned)
 
+    def flush_by_port(self, port: int) -> int:
+        """Mark all live proxies on *port* as dead so they won't be selected.
+
+        Useful for bulk-disabling broken proxy tiers (e.g. port-8800 SearXNG
+        instances that return 503/404) without permanently removing them — the
+        health checker can revive any that actually start responding.
+        Returns the count of proxies that were flushed.
+        """
+        count = 0
+        for p in self._proxies:
+            if p.port == port and p.alive:
+                p.alive = False
+                count += 1
+        if count:
+            logger.info(f"[ProxyPool] Flushed {count} proxies on port {port} (marked dead)")
+        return count
+
     def add_proxies(self, proxies: List[ProxyInfo]) -> int:
         """Add proxies to the pool, deduplicating by address."""
         added = 0

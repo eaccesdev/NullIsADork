@@ -2163,7 +2163,18 @@ class MadyDorkerPipeline:
                 logger.debug(f"Report group send failed: {e}")
 
     async def _send_progress(self, text: str):
-        """Send a progress update to the user's chat."""
+        """Send a progress update to the user's chat.
+
+        Rate-limited to 1 message per 2 seconds to avoid Telegram flood-control
+        errors that occur when rapid back-to-back cycle-start messages fire.
+        """
+        # Enforce ≥2s between sends (Telegram flood control)
+        _now = asyncio.get_event_loop().time()
+        _gap = _now - getattr(self, '_last_tg_send', 0.0)
+        if _gap < 2.0:
+            await asyncio.sleep(2.0 - _gap)
+        self._last_tg_send = asyncio.get_event_loop().time()
+
         if self._bot and self._chat_id:
             try:
                 await asyncio.wait_for(
@@ -6221,15 +6232,19 @@ class MadyDorkerPipeline:
             try:
                 categories = ["sqli", "secrets", "gateways", "admin", "cards", "checkout", "ecommerce", "store_finder", "store_inject"]
                 ai_new_dorks: List[str] = []
+                # v10k: serial loop — Ollama is single-threaded so parallel gather
+                # causes later categories to time out while waiting in queue.
+                # 1.5b model generates ~15 tok/s × 300 max_tokens ≈ 20-35s per cat;
+                # 75s timeout gives 2× headroom without blocking indefinitely.
                 for cat in categories:
                     try:
                         cat_dorks = await asyncio.wait_for(
-                            self.ai_dorker.generate(category=cat, count=15),
-                            timeout=40.0,  # v10j: 40s — enough for Ollama@CPUQuota=400%; 9 cats×40s=6min max
+                            self.ai_dorker.generate(category=cat, count=8),
+                            timeout=75.0,  # was 40s — too tight for 7b; 1.5b@300tok≈35s
                         )
                         ai_new_dorks.extend(cat_dorks)
                     except asyncio.TimeoutError:
-                        logger.warning(f"[DorkPool] AI {cat} timed out (>40s) — skipping category")
+                        logger.warning(f"[DorkPool] AI {cat} timed out (>75s) — skipping category")
                     except Exception as ai_err:
                         logger.warning(f"[DorkPool] AI {cat} generation failed: {ai_err}")
                 if ai_new_dorks:
@@ -6280,6 +6295,12 @@ class MadyDorkerPipeline:
         # v10g: Clear per-domain timeout cooldowns at cycle start so domains
         # that timed out last cycle get a fresh shot next cycle.
         self._domain_timeout_cooldown = {}
+
+        # v10k: Reset stale engine block states from the previous cycle.
+        # Engines whose cooldown has already expired kept their BLOCKED/COOLDOWN
+        # status indefinitely — causing 9 engines to appear blocked on cycle start.
+        if hasattr(self.searcher, 'health'):
+            self.searcher.health.reset_for_new_cycle()
 
         # Periodic cleanup: remove processed URL entries older than dedup_ttl_days
         _dedup_ttl = getattr(self.config, 'dedup_ttl_days', 3)
@@ -7051,6 +7072,15 @@ class MadyDorkerPipeline:
                 logger.info(
                     f"🔄 Proxies: {self.proxy_manager.alive_count}/{self.proxy_manager.total} alive"
                 )
+                # v10k: Flush port-8800 proxies — they appear "Alive" in the CSV but
+                # return 503/404 in practice (dead SearXNG-style endpoints).
+                # The health checker can revive any that start responding later.
+                flushed_8800 = self.proxy_manager.pool.flush_by_port(8800)
+                if flushed_8800:
+                    logger.info(
+                        f"[Proxy] Flushed {flushed_8800} dead :8800 proxies "
+                        f"({self.proxy_manager.alive_count}/{self.proxy_manager.total} alive remaining)"
+                    )
 
         # v7.9: All startup work inside try block to prevent silent death
         status_task = None
