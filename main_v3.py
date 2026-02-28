@@ -7072,15 +7072,6 @@ class MadyDorkerPipeline:
                 logger.info(
                     f"🔄 Proxies: {self.proxy_manager.alive_count}/{self.proxy_manager.total} alive"
                 )
-                # v10k: Flush port-8800 proxies — they appear "Alive" in the CSV but
-                # return 503/404 in practice (dead SearXNG-style endpoints).
-                # The health checker can revive any that start responding later.
-                flushed_8800 = self.proxy_manager.pool.flush_by_port(8800)
-                if flushed_8800:
-                    logger.info(
-                        f"[Proxy] Flushed {flushed_8800} dead :8800 proxies "
-                        f"({self.proxy_manager.alive_count}/{self.proxy_manager.total} alive remaining)"
-                    )
 
         # v7.9: All startup work inside try block to prevent silent death
         status_task = None
