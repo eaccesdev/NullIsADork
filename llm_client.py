@@ -27,16 +27,46 @@ import aiohttp
 logger = logging.getLogger("llm_client")
 
 # ═══════════════════════════════════════════════════════════════
+#   CIRCUIT BREAKER
+# ═══════════════════════════════════════════════════════════════
+
+_cb_failures: int = 0          # consecutive timeout/error count
+_cb_open_until: float = 0.0    # monotonic time until circuit re-closes
+_CB_THRESHOLD: int = 3         # failures before opening circuit
+_CB_COOLDOWN: float = 90.0     # seconds to skip LLM after threshold hit
+
+
+def _cb_record_failure() -> None:
+    global _cb_failures, _cb_open_until
+    _cb_failures += 1
+    if _cb_failures >= _CB_THRESHOLD:
+        _cb_open_until = time.monotonic() + _CB_COOLDOWN
+        logger.warning(
+            f"[LLM] Circuit breaker OPEN — skipping LLM for {_CB_COOLDOWN:.0f}s "
+            f"after {_cb_failures} consecutive failures"
+        )
+
+
+def _cb_record_success() -> None:
+    global _cb_failures
+    _cb_failures = 0
+
+
+def _cb_is_open() -> bool:
+    return time.monotonic() < _cb_open_until
+
+
+# ═══════════════════════════════════════════════════════════════
 #   CONFIG
 # ═══════════════════════════════════════════════════════════════
 
 OLLAMA_URL: str = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
 MAX_RETRIES: int = 1
-REQUEST_TIMEOUT: float = 20.0        # v10j: 90→20s — matches wait_for(25s) in dork pool; avoids zombie connections
-RATE_LIMIT_RPM: int = 30             # max requests/minute to avoid CPU contention
+REQUEST_TIMEOUT: float = 55.0        # v10k: 20→55s — qwen2.5:7b on 4 CPU cores takes 30-45s/request under load
+RATE_LIMIT_RPM: int = 6              # v10k: 30→6 RPM — Ollama CPU capacity ~1-2 req/min; 6 RPM = 1 every 10s, avoids queue buildup
 DEFAULT_TEMPERATURE: float = 0.3     # low creativity for classification tasks
-DEFAULT_MAX_TOKENS: int = 512
+DEFAULT_MAX_TOKENS: int = 128        # v10k: 512→128 — most callers need yes/no or short verdicts only
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -115,6 +145,12 @@ async def ask(
     Returns:
         Generated text, or empty string on failure.
     """
+    # Circuit breaker — bail immediately if Ollama has been repeatedly timing out
+    if _cb_is_open():
+        remaining = _cb_open_until - time.monotonic()
+        logger.debug(f"[LLM] Circuit breaker open, skipping ({remaining:.0f}s remaining)")
+        return ""
+
     await _limiter.acquire()
 
     session = await _get_session()
@@ -139,6 +175,7 @@ async def ask(
                     data = await resp.json()
                     text = data.get("response", "").strip()
                     if text:
+                        _cb_record_success()
                         logger.debug(
                             f"LLM OK ({len(text)} chars, "
                             f"{data.get('eval_count', '?')} tok, "
@@ -151,10 +188,13 @@ async def ask(
                         f"LLM API error (attempt {attempt + 1}/{MAX_RETRIES + 1}): "
                         f"{resp.status} — {error[:200]}"
                     )
+                    _cb_record_failure()
         except asyncio.TimeoutError:
             logger.warning(f"LLM timeout (attempt {attempt + 1}/{MAX_RETRIES + 1})")
+            _cb_record_failure()
         except aiohttp.ClientError as e:
             logger.warning(f"LLM connection error (attempt {attempt + 1}/{MAX_RETRIES + 1}): {e}")
+            _cb_record_failure()
 
         if attempt < MAX_RETRIES:
             await asyncio.sleep(2 ** attempt)
