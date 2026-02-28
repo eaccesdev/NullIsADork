@@ -32,8 +32,8 @@ logger = logging.getLogger("llm_client")
 
 OLLAMA_URL: str = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
-MAX_RETRIES: int = 2
-REQUEST_TIMEOUT: float = 90.0        # seconds — generous for 7B on CPU
+MAX_RETRIES: int = 1
+REQUEST_TIMEOUT: float = 20.0        # v10j: 90→20s — matches wait_for(25s) in dork pool; avoids zombie connections
 RATE_LIMIT_RPM: int = 30             # max requests/minute to avoid CPU contention
 DEFAULT_TEMPERATURE: float = 0.3     # low creativity for classification tasks
 DEFAULT_MAX_TOKENS: int = 512

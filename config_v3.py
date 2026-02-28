@@ -230,7 +230,9 @@ class DorkerConfig:
     you_api_key: str = os.getenv("YOU_API_KEY", "")  # Comma-separated for key rotation ($100 credits/key)
 
     # =============== HEADLESS BROWSER (search resilience) ===============
-    browser_enabled: bool = True  # Enable Playwright headless browser fallback
+    # v10j: DISABLED — Playwright Connection.run() tasks leak ~172k coroutines/hr → OOM
+    # With 418 HTTP engines, browser fallback is not needed for search coverage.
+    browser_enabled: bool = False  # v10j: disabled — OOM root cause (leaked Connection tasks)
     browser_headless: bool = True  # Run headless (no visible window)
     browser_max_concurrent: int = 5   # v10h.1: back to 5 — investigating Playwright crash
     browser_page_timeout: int = 20000  # BEAST MODE: faster timeout (ms)
@@ -247,7 +249,7 @@ class DorkerConfig:
     )  # v8.9: Trimmed to 5 — fewer Playwright processes, less memory
 
     # v7.0: Camoufox / BrowserForge evasion
-    use_camoufox: bool = os.getenv("USE_CAMOUFOX", "true").lower() in ("true", "1", "yes")
+    use_camoufox: bool = False  # v10j: disabled alongside browser_enabled — same leak source
     browserforge_rotate: bool = os.getenv("BROWSERFORGE_ROTATE", "true").lower() in ("true", "1", "yes")
     camoufox_geoip: bool = os.getenv("CAMOUFOX_GEOIP", "false").lower() in ("true", "1", "yes")
 
@@ -410,7 +412,7 @@ class DorkerConfig:
     domain_cooldown_error_hours: float = 6.0  # v6.2: Error domain = longest cooldown
     domain_cooldown_finding_hours: float = 0.0  # v6.2: Found vuln = immediate revisit
     wayback_urls_per_batch: int = 50  # v8.9: 50 (was 100) — less memory per batch
-    parallel_engine_count: int = 20  # v10h: 20 — matches core count
+    parallel_engine_count: int = 16  # v10i: 12 → 16 — Ollama CPU-capped, bot is I/O bound
     search_page_randomize: bool = True  # v6.2: Randomize start page for dork searches
 
     # =============== JS ANALYSIS & API BRUTEFORCE (autonomous pipeline) ===============
@@ -498,8 +500,8 @@ class DorkerConfig:
     engine_health_cooldown: int = 120  # BEAST MODE: faster engine recovery
 
     # =============== CONCURRENT PROCESSING ===============
-    concurrent_url_limit: int = 600  # v10h.2: 600 — 16-core server, 23GB RAM, wider pipeline
-    dork_batch_size: int = 75  # v10h.2: 75 parallel dorks (was 50)
+    concurrent_url_limit: int = 80   # v10j: 600 → 80 — OOM fix: 500 workers×scan state = 18GB leak
+    dork_batch_size: int = 40  # v10i: 20 → 40 — Ollama capped, bot I/O bound not CPU
     flaresolverr_fallback: bool = True  # Use FlareSolverr when aiohttp gets few pages
 
     # =============== CIRCUIT BREAKER ===============

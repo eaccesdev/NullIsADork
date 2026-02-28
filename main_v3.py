@@ -855,9 +855,13 @@ class MadyDorkerPipeline:
             logger.info(f"🔍 You.com API engine enabled ({_n_keys} key{'s' if _n_keys > 1 else ''}, $100 credits each)")
 
         # v7.0: Configure Google Stealth (Playwright) engine
-        # Always available — uses residential proxies when available, no API key needed
-        if "google_stealth" not in self.searcher.engine_names:
-            self.searcher.engine_names.append("google_stealth")
+        # v10j: Only add when browser_enabled=True — spawns a node process per search call
+        if self.config.browser_enabled:
+            if "google_stealth" not in self.searcher.engine_names:
+                self.searcher.engine_names.append("google_stealth")
+        else:
+            # Purge it in case it got in via the engines config list
+            self.searcher.engine_names = [e for e in self.searcher.engine_names if e != "google_stealth"]
 
         # Captcha solver (Phase 1)
         self.captcha_solver = None
@@ -910,6 +914,7 @@ class MadyDorkerPipeline:
             batch_size=self.config.reporter_batch_size,
             discord_webhook=getattr(self.config, "discord_webhook", ""),
             slack_webhook=getattr(self.config, "slack_webhook", ""),
+            findings_group_id=getattr(self.config, "mady_feed_channel_id", "-1003720958643"),
         )
 
         # SQLite persistence
@@ -6220,11 +6225,11 @@ class MadyDorkerPipeline:
                     try:
                         cat_dorks = await asyncio.wait_for(
                             self.ai_dorker.generate(category=cat, count=15),
-                            timeout=90.0,  # v10h: bumped 30→90s — qwen2.5:7b needs up to 60s for complex prompts
+                            timeout=40.0,  # v10j: 40s — enough for Ollama@CPUQuota=400%; 9 cats×40s=6min max
                         )
                         ai_new_dorks.extend(cat_dorks)
                     except asyncio.TimeoutError:
-                        logger.warning(f"[DorkPool] AI {cat} timed out (>90s) — skipping category")
+                        logger.warning(f"[DorkPool] AI {cat} timed out (>40s) — skipping category")
                     except Exception as ai_err:
                         logger.warning(f"[DorkPool] AI {cat} generation failed: {ai_err}")
                 if ai_new_dorks:
@@ -6435,7 +6440,7 @@ class MadyDorkerPipeline:
         # Start persistent consumer workers that pull URLs from a shared queue.
         # The dork search loop (producer) feeds URLs into the queue.
         # Consumers process URLs concurrently — search never blocks on slow dump operations.
-        _num_consumers = min(self.config.concurrent_url_limit, 500)
+        _num_consumers = min(self.config.concurrent_url_limit, 80)  # v10j: hard cap 500 → 80 — OOM fix
         _url_queue = asyncio.Queue(maxsize=_num_consumers * 4)  # backpressure
         _consumer_counter = []  # track how many URLs consumers processed
         _dork_url_map_cycle = {}  # shared across batches for outcome scoring
@@ -11162,46 +11167,8 @@ async def cmd_apifuzz(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 # ═══════════════════════ WEBAPP PANEL ═══════════════════════
 
-async def cmd_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle /panel — open the WebApp control panel."""
-    if not await require_owner(update):
-        return
-
-    p = get_pipeline()
-    webapp_port = int(os.getenv("DORKER_WEBAPP_PORT", "8443"))
-    webapp_host = os.getenv("DORKER_WEBAPP_HOST", "0.0.0.0")
-
-    if not HAS_WEBAPP:
-        await update.message.reply_text(
-            "❌ WebApp module not available.\n"
-            "Check that <code>webapp_api.py</code> exists.",
-            parse_mode="HTML",
-        )
-        return
-
-    # Build the webapp URL — uses the public server IP/domain
-    # If DORKER_WEBAPP_URL is set, use it; otherwise construct from host:port
-    webapp_url = os.getenv("DORKER_WEBAPP_URL", "")
-    if not webapp_url:
-        # Detect public URL
-        _host = os.getenv("DORKER_PUBLIC_HOST", "150.241.87.65")
-        webapp_url = f"https://{_host}:{webapp_port}"
-
-    from telegram import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
-    keyboard = InlineKeyboardMarkup([[
-        InlineKeyboardButton(
-            "🌸 Open Panel",
-            web_app=WebAppInfo(url=webapp_url),
-        )
-    ]])
-
-    await update.message.reply_text(
-        "🌸 <b>MadyDorker Control Panel</b>\n\n"
-        "Tap the button below to open the WebApp dashboard.\n"
-        f"<i>URL: {webapp_url}</i>",
-        parse_mode="HTML",
-        reply_markup=keyboard,
-    )
+# cmd_panel is defined and registered in pipeline/reporting.py
+# (removed duplicate here to prevent namespace confusion)
 
 
 async def cmd_keys(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -12302,8 +12269,9 @@ def main(config: DorkerConfig = None):
     ))
     app.add_handler(CommandHandler("masschk", cmd_masschk, filters=chat_filter))
 
-    # All other handlers (Phase 1-6) are registered in pipeline/reporting.py
-    # to avoid duplicate registrations and maintain single source of truth
+    # Register all Phase 1-8b command handlers from pipeline/reporting.py
+    import pipeline.reporting as _rep_module
+    _rep_module.register_handlers(app, chat_filter)
 
     # Ensure owner is always registered & activated
     _owner_p = get_pipeline(config)
@@ -12313,13 +12281,27 @@ def main(config: DorkerConfig = None):
     # CRITICAL: seed reporting.py's pipeline singleton with the same instance
     # (reporting.py has its own get_pipeline/pipeline global — without this,
     #  any handler that calls reporting.get_pipeline() with no config crashes)
-    import pipeline.reporting as _rep_module
     _rep_module.pipeline = _owner_p
 
     # Auto-start pipeline on boot if configured
     if config.auto_start_pipeline:
 
         async def post_init(application: Application) -> None:
+            # Suppress known-harmless asyncio Future noise from Playwright/subprocess GC
+            _IGNORED_FUTURE_MSGS = (
+                "TargetClosedError",
+                "Target page, context or browser has been closed",
+                "BaseSubprocessTransport",
+            )
+            def _asyncio_exc_handler(loop, ctx):
+                exc = ctx.get("exception")
+                msg = ctx.get("message", "")
+                exc_str = repr(exc) if exc else ""
+                if any(s in exc_str or s in msg for s in _IGNORED_FUTURE_MSGS):
+                    return  # silently drop known cleanup noise
+                loop.default_exception_handler(ctx)
+            asyncio.get_event_loop().set_exception_handler(_asyncio_exc_handler)
+
             global pipeline_task
             p = get_pipeline(config)
             # Send progress to the channel; fall back to owner DM

@@ -45,16 +45,16 @@ class SessionPool:
     def __init__(self, 
                  proxy: Optional[str] = None,
                  timeout: int = 30,
-                 connector_limit: int = 100,
-                 connector_limit_per_host: int = 30):
+                 connector_limit: int = 1000,
+                 connector_limit_per_host: int = 8):
         """
         Initialize session pool.
         
         Args:
             proxy: Optional proxy URL (http://proxy:port or socks5://proxy:port)
             timeout: Request timeout in seconds
-            connector_limit: Total connection limit
-            connector_limit_per_host: Connection limit per host
+            connector_limit: Total connection limit (1000 — supports 418 engines × 40 batch)
+            connector_limit_per_host: Per-host limit (8 — spread load, avoid hammering single engine)
         """
         self.proxy = proxy
         self.timeout = aiohttp.ClientTimeout(total=timeout)
@@ -117,8 +117,9 @@ class SessionPool:
             connector = aiohttp.TCPConnector(
                 limit=self.connector_limit,
                 limit_per_host=self.connector_limit_per_host,
-                ttl_dns_cache=300,  # 5 minute DNS cache
+                ttl_dns_cache=600,  # 10 minute DNS cache — reduce lookup overhead
                 enable_cleanup_closed=True,  # Auto-cleanup closed connections
+                force_close=False,  # Reuse keep-alive connections
             )
             
             # Create session
@@ -334,6 +335,7 @@ async def cleanup_all_pools():
         for pool in SessionPool._instances.values()
     ]
     
+    results = []
     if tasks:
         results = await asyncio.gather(*tasks, return_exceptions=True)
         for i, result in enumerate(results):
