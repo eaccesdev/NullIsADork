@@ -6783,6 +6783,10 @@ class MadyDorkerPipeline:
 
 # ==================== TELEGRAM BOT HANDLERS ====================
 # CRITICAL FIX #7: Import command handlers and auth from pipeline.reporting
+# Handler imports and bot setup moved to entry.py (Step 7).
+# The bulk import below is kept so that existing code referencing
+# these symbols at module level (e.g. pipeline.reporting seeding,
+# get_pipeline) continues to work without modification.
 
 from pipeline.reporting import (
     # Auth/permission checks
@@ -6833,162 +6837,22 @@ pipeline_task: Optional[asyncio.Task] = None
 
 
 def get_pipeline(config: DorkerConfig = None) -> MadyDorkerPipeline:
-    """Get or create the pipeline instance."""
+    """Get or create the pipeline instance.
+
+    NOTE: The canonical entry point is now entry.py.  This function
+    remains so that internal callers (pipeline.reporting, tests) can
+    still import it from main_v3 without changes.
+    """
     global pipeline
     if pipeline is None:
         pipeline = MadyDorkerPipeline(config)
     return pipeline
 
 
-# ═══════════════════════════ USER AUTH SYSTEM ═══════════════════════════
-
-
-# All command handlers and menu_callback moved to pipeline.reporting (CRITICAL FIX #7)
-
-# menu_callback is now imported from pipeline.reporting (CRITICAL FIX #7)
-
-# ================== REGISTRATION & AUTH COMMANDS ==================
-# All moved to pipeline.reporting (CRITICAL FIX #7)
-# Imports at the top handle these functions via:
-# from pipeline.reporting import (cmd_register, cmd_activate, cmd_deactivate, 
-#                                  cmd_users, cmd_myid, reg_callback, ...)
-  # ==================== ENTRY POINT ==
-
-
-def main(config: DorkerConfig = None):
-    """Main entry point. Pass a config to override defaults."""
-    config = config or DorkerConfig()
-
-    if not config.telegram_bot_token:
-        logger.error(
-            "No bot token configured! Set DORKER_BOT_TOKEN or update config_v3.py"
-        )
-        sys.exit(1)
-
-    if not HAS_PTB:
-        logger.warning(
-            "python-telegram-bot not installed, running pipeline without bot interface"
-        )
-        # Run pipeline directly
-        global pipeline
-        pipeline = MadyDorkerPipeline(config)
-        try:
-            asyncio.run(pipeline.start())
-        finally:
-            # CRITICAL FIX #5: Cleanup all session pools at exit
-            asyncio.run(cleanup_all_pools())
-        return
-
-    logger.info(f"Starting MadyDorker v{VERSION} Telegram Bot...")
-
-    # SIGHUP handler for hot-reload from command line (kill -HUP <pid>)
-    def _sighup_handler(signum, frame):
-        logger.info("[SIGHUP] Received — triggering hot reload...")
-        try:
-            p = get_pipeline()
-            results = p.hot_reload()
-            logger.info(f"[SIGHUP] Hot reload results: {results}")
-        except Exception as e:
-            logger.error(f"[SIGHUP] Hot reload failed: {e}")
-
-    signal.signal(signal.SIGHUP, _sighup_handler)
-
-    app = Application.builder().token(config.telegram_bot_token).build()
-
-    # Register handlers (work in both DM and group chats)
-    chat_filter = (
-        filters.ChatType.PRIVATE | filters.ChatType.GROUP | filters.ChatType.SUPERGROUP
-    )
-
-    # /start and /help work everywhere (no chat_filter) — needed for registration flow
-    app.add_handler(CommandHandler("start", cmd_start))
-    app.add_handler(CommandHandler("help", cmd_start))
-    app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu_"))
-    app.add_handler(CallbackQueryHandler(reg_callback, pattern=r"^reg_(approve|deny)_"))
-
-    # Phase 8b: Mass bulk file checker
-    app.add_handler(MessageHandler(
-        filters.Document.TXT | filters.Document.FileExtension("csv"),
-        _handle_feed_upload,
-    ))
-    app.add_handler(CommandHandler("masschk", cmd_masschk, filters=chat_filter))
-
-    # Register all Phase 1-8b command handlers from pipeline/reporting.py
-    import pipeline.reporting as _rep_module
-    _rep_module.register_handlers(app, chat_filter)
-
-    # Ensure owner is always registered & activated
-    _owner_p = get_pipeline(config)
-    _owner_p.db.ensure_owner(config.owner_user_id)
-    logger.info(f"Owner user {config.owner_user_id} ensured in registered_users.")
-
-    # CRITICAL: seed reporting.py's pipeline singleton with the same instance
-    # (reporting.py has its own get_pipeline/pipeline global — without this,
-    #  any handler that calls reporting.get_pipeline() with no config crashes)
-    _rep_module.pipeline = _owner_p
-
-    # Auto-start pipeline on boot if configured
-    if config.auto_start_pipeline:
-
-        async def post_init(application: Application) -> None:
-            # Suppress known-harmless asyncio Future noise from Playwright/subprocess GC
-            _IGNORED_FUTURE_MSGS = (
-                "TargetClosedError",
-                "Target page, context or browser has been closed",
-                "BaseSubprocessTransport",
-            )
-            def _asyncio_exc_handler(loop, ctx):
-                exc = ctx.get("exception")
-                msg = ctx.get("message", "")
-                exc_str = repr(exc) if exc else ""
-                if any(s in exc_str or s in msg for s in _IGNORED_FUTURE_MSGS):
-                    return  # silently drop known cleanup noise
-                loop.default_exception_handler(ctx)
-            asyncio.get_event_loop().set_exception_handler(_asyncio_exc_handler)
-
-            global pipeline_task
-            p = get_pipeline(config)
-            # Send progress to the channel; fall back to owner DM
-            _auto_chat = int(config.telegram_group_id or config.telegram_chat_id)
-            p.set_telegram_context(application.bot, _auto_chat, report_group_id=_auto_chat)
-            logger.info("Auto-starting pipeline (auto_start_pipeline=True)...")
-            pipeline_task = asyncio.create_task(p.start())
-
-            # v8.4.2: Start WebApp server alongside bot
-            if HAS_WEBAPP and getattr(config, 'webapp_enabled', True):
-                try:
-                    _wp = getattr(config, 'webapp_port', 8443)
-                    _wh = getattr(config, 'webapp_host', '0.0.0.0')
-                    _wk = getattr(config, 'webapp_api_key', '')
-                    p._webapp = MadyWebApp(p, host=_wh, port=_wp, api_key=_wk)
-                    await p._webapp.start()
-                except Exception as e:
-                    logger.error(f"WebApp server failed to start: {e}")
-
-        app.post_init = post_init
-
-    # CRITICAL FIX #5: Cleanup all session pools at shutdown
-    async def post_shutdown(application: Application) -> None:
-        logger.info("[Shutdown] Cleaning up session pools...")
-        await cleanup_all_pools()
-        logger.info("[Shutdown] Session pools cleaned up")
-
-    app.post_shutdown = post_shutdown
-
-    # Global error handler — logs unhandled exceptions but keeps running
-    async def _error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
-        err_msg = str(context.error) if context.error else "unknown"
-        # Log but don't crash on transient Telegram API errors (502, 504, network hiccups)
-        if any(s in err_msg.lower() for s in ("bad gateway", "gateway timeout", "timed out", "connection reset")):
-            cmd = getattr(getattr(update, "message", None), "text", "?") if update else "?"
-            logger.warning(f"Transient Telegram error for [{cmd}]: {err_msg}")
-            return
-        logger.error(f"Unhandled exception: {context.error}", exc_info=context.error)
-    app.add_error_handler(_error_handler)
-
-    logger.info("Bot handlers registered, starting polling...")
-    app.run_polling(drop_pending_updates=True)
-
+# ════════════════════════════════════════════════════════════════════
+# ENTRY POINT — delegates to entry.py
+# ════════════════════════════════════════════════════════════════════
 
 if __name__ == "__main__":
+    from entry import main
     main()
