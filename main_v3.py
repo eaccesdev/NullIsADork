@@ -6884,53 +6884,72 @@ class MadyDorkerPipeline:
 # ==================== TELEGRAM BOT HANDLERS ====================
 # CRITICAL FIX #7: Import command handlers and auth from pipeline.reporting
 # Handler imports and bot setup moved to entry.py (Step 7).
-# The bulk import below is kept so that existing code referencing
-# these symbols at module level (e.g. pipeline.reporting seeding,
-# get_pipeline) continues to work without modification.
+# The bulk import below is deferred via __getattr__ so that
+# `import main_v3` / `from main_v3 import MadyDorkerPipeline`
+# does NOT trigger the circular chain:
+#   main_v3 → pipeline.reporting → pipeline.orchestrator → main_v3
+# Symbols are resolved lazily on first attribute access.
 
-from pipeline.reporting import (
+_REPORTING_IMPORTS: tuple = (
     # Auth/permission checks
-    _get_owner_id, _is_owner, _is_authorized, _deny_access, require_auth, require_owner,
+    "_get_owner_id", "_is_owner", "_is_authorized", "_deny_access", "require_auth", "require_owner",
     # Rate limiting
-    check_rate_limit,
+    "check_rate_limit",
     # SSRF protection
-    _is_internal_url,
+    "_is_internal_url",
     # UI builders
-    _build_main_menu, _build_stats_header, menu_callback,
+    "_build_main_menu", "_build_stats_header", "menu_callback",
     # Command handlers (Phase 1)
-    cmd_start, cmd_dorkon, cmd_dorkoff, cmd_status, cmd_scan, cmd_deepscan, cmd_recon,
-    cmd_credcheck, cmd_inject, cmd_authscan, cmd_mass, cmd_stopscan,
-    cmd_cookies, cmd_cookiehunt, cmd_dorkstats, cmd_sqlistats, cmd_secrets, cmd_dumps,
-    cmd_categories, cmd_target, cmd_firecrawl, cmd_captcha, cmd_proxy, cmd_browser,
-    cmd_ecom, cmd_crawlstats, cmd_ports, cmd_oob, cmd_unionstats, cmd_keys,
-    cmd_hotreload, cmd_skip, cmd_unblock, cmd_stores, cmd_del, cmd_skvalidate, cmd_checkkey,
-    cmd_dorkmode, cmd_topdorks, cmd_paydiscover, cmd_paystop, cmd_paystats,
-    cmd_register, cmd_activate, cmd_deactivate, cmd_users, cmd_myid,
-    cmd_ratelimit, cmd_apifuzz, cmd_report, cmd_schedule, cmd_panel, cmd_export,
-    cmd_setgroup,
+    "cmd_start", "cmd_dorkon", "cmd_dorkoff", "cmd_status", "cmd_scan", "cmd_deepscan", "cmd_recon",
+    "cmd_credcheck", "cmd_inject", "cmd_authscan", "cmd_mass", "cmd_stopscan",
+    "cmd_cookies", "cmd_cookiehunt", "cmd_dorkstats", "cmd_sqlistats", "cmd_secrets", "cmd_dumps",
+    "cmd_categories", "cmd_target", "cmd_firecrawl", "cmd_captcha", "cmd_proxy", "cmd_browser",
+    "cmd_ecom", "cmd_crawlstats", "cmd_ports", "cmd_oob", "cmd_unionstats", "cmd_keys",
+    "cmd_hotreload", "cmd_skip", "cmd_unblock", "cmd_stores", "cmd_del", "cmd_skvalidate", "cmd_checkkey",
+    "cmd_dorkmode", "cmd_topdorks", "cmd_paydiscover", "cmd_paystop", "cmd_paystats",
+    "cmd_register", "cmd_activate", "cmd_deactivate", "cmd_users", "cmd_myid",
+    "cmd_ratelimit", "cmd_apifuzz", "cmd_report", "cmd_schedule", "cmd_panel", "cmd_export",
+    "cmd_setgroup",
     # Command handlers (Phase 2: Advanced Scanners)
-    cmd_xss, cmd_ssti, cmd_lfi, cmd_nosql, cmd_graphql, cmd_subs, cmd_fuzz,
+    "cmd_xss", "cmd_ssti", "cmd_lfi", "cmd_nosql", "cmd_graphql", "cmd_subs", "cmd_fuzz",
     # Command handlers (Phase 3: Additional Scanners)
-    cmd_cors, cmd_crlf, cmd_jwt, cmd_redirect, cmd_ssrf, cmd_websocket,
+    "cmd_cors", "cmd_crlf", "cmd_jwt", "cmd_redirect", "cmd_ssrf", "cmd_websocket",
     # Command handlers (Phase 4: Advanced Tools & AI)
-    cmd_nuclei, cmd_dorkgen,
+    "cmd_nuclei", "cmd_dorkgen",
     # Command handlers (Phase 5: Intelligence & Reporting)
-    cmd_exportjson, cmd_webhooks, cmd_chains,
+    "cmd_exportjson", "cmd_webhooks", "cmd_chains",
     # Command handlers (Phase 6: ML & Advanced Features)
-    cmd_mlfilter, cmd_pluginmgr, cmd_businesslogic,
+    "cmd_mlfilter", "cmd_pluginmgr", "cmd_businesslogic",
     # Command handlers (Phase 7a: Data-Aware ML)
-    cmd_mlmodel, cmd_datafilter, cmd_datahunt,
+    "cmd_mlmodel", "cmd_datafilter", "cmd_datahunt",
     # Command handlers (Phase 7b: Payment API Security)
-    cmd_cardpayload, cmd_apipayment, cmd_paymentfuzzer, cmd_gatewaytest, cmd_webhook_enum, cmd_idor_payment,
+    "cmd_cardpayload", "cmd_apipayment", "cmd_paymentfuzzer", "cmd_gatewaytest", "cmd_webhook_enum", "cmd_idor_payment",
     # Command handlers (Phase 7c: Database & Cloud Discovery)
-    cmd_dbhunter, cmd_cloudcreds, cmd_s3enum, cmd_dbdump, cmd_metadata_enum, cmd_snowflake_enum, cmd_azure_storage_enum,
-    reg_callback,
+    "cmd_dbhunter", "cmd_cloudcreds", "cmd_s3enum", "cmd_dbdump", "cmd_metadata_enum", "cmd_snowflake_enum", "cmd_azure_storage_enum",
+    "reg_callback",
     # Phase 8b: Mass bulk checker
-    cmd_masschk, _handle_feed_upload,
+    "cmd_masschk", "_handle_feed_upload",
     # Global state
-    scan_tasks,
-    _user_cmd_timestamps, _RATE_LIMIT_SECONDS,
+    "scan_tasks",
+    "_user_cmd_timestamps", "_RATE_LIMIT_SECONDS",
 )
+
+
+def _lazy_load_reporting():
+    """Load all symbols from pipeline.reporting into this module's globals (once)."""
+    import pipeline.reporting as _pr
+    _g = globals()
+    for _name in _REPORTING_IMPORTS:
+        _g[_name] = getattr(_pr, _name)
+
+
+def __getattr__(name: str):
+    """Lazy-resolve pipeline.reporting symbols on first access."""
+    if name in _REPORTING_IMPORTS:
+        _lazy_load_reporting()
+        return globals()[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 pipeline: Optional[MadyDorkerPipeline] = None
 pipeline_task: Optional[asyncio.Task] = None
