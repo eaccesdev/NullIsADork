@@ -5762,10 +5762,8 @@ class MadyDorkerPipeline:
                     await asyncio.sleep(2.0)  # v10f: was 0.2s, too aggressive when rate-limited
                 continue
 
-            # Sort by priority score (high-value params first)
-            all_batch_urls.sort(
-                key=lambda u: self._score_url_priority(u), reverse=True
-            )
+            # v10h: Removed redundant pre-sort — final sort happens after
+            # Wayback/LLM/priority-queue augment the list (see v7.2 sort below)
 
             # v9.6: LLM re-ranking of ambiguous URLs
             try:
@@ -5774,6 +5772,7 @@ class MadyDorkerPipeline:
                 logger.debug(f"[LLM] URL rescore skipped: {_llm_err}")
 
             # v6.2: Wayback mining — supplement URLs with historical endpoints (expanded)
+            # v10h: Share a single aiohttp session across all Wayback domains
             _wb_limit = getattr(self.config, 'wayback_urls_per_batch', 50)
             if self.wayback_miner:
                 try:
@@ -5784,11 +5783,14 @@ class MadyDorkerPipeline:
                         if _d:
                             domains_in_batch.add(_d)
                     _wb_added = 0
-                    for domain in list(domains_in_batch)[:8]:
+                    async with aiohttp.ClientSession(
+                        timeout=aiohttp.ClientTimeout(total=30),
+                        headers={"User-Agent": self.config.user_agent if hasattr(self.config, 'user_agent') else "Mozilla/5.0"},
+                    ) as _wb_session:
+                      for domain in list(domains_in_batch)[:8]:
                         if _wb_added >= _wb_limit:
                             break
-                        async with aiohttp.ClientSession() as _wb_session:
-                            wb_result = await self.wayback_miner.mine(domain, _wb_session)
+                        wb_result = await self.wayback_miner.mine(domain, _wb_session)
                         if wb_result and wb_result.param_urls:
                             new_urls = [wu for wu in wb_result.param_urls[:50]
                                        if wu not in self.seen_urls and wu not in all_batch_urls]
@@ -6433,6 +6435,7 @@ class MadyDorkerPipeline:
         """Autonomous payment site discovery v2 — adaptive interval, all 10 phases."""
         _base_interval = getattr(self.config, 'pay_discovery_interval', 7200)
         _initial_delay = 300  # 5 min delay to let pipeline warm up first
+        _consecutive_errors = 0  # v10h: exponential backoff on failures
 
         await asyncio.sleep(_initial_delay)
 
@@ -6521,12 +6524,17 @@ class MadyDorkerPipeline:
 
                 logger.info(f"[PayDiscover] Cycle done. Next in {_interval}s. "
                            f"Total payment sites: {self.db.payment_site_count()}")
+                _consecutive_errors = 0  # v10h: reset on successful cycle
 
             except asyncio.CancelledError:
                 break
             except Exception as e:
-                logger.error(f"[PayDiscover] Loop error: {e}", exc_info=True)
-                _interval = _base_interval
+                _consecutive_errors += 1
+                # v10h: Exponential backoff — 2x base on 1st error, capped at 8x
+                _backoff_multiplier = min(2 ** _consecutive_errors, 8)
+                _interval = _base_interval * _backoff_multiplier
+                logger.error(f"[PayDiscover] Loop error (streak={_consecutive_errors}, "
+                             f"next in {_interval}s): {e}", exc_info=True)
 
             # Adaptive wait for next discovery cycle
             await asyncio.sleep(_interval)

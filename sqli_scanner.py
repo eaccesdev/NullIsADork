@@ -1602,7 +1602,7 @@ class SQLiScanner:
         
         for pfx, sfx, is_num, style_name in UNION_STYLES:
             found_count = 0
-            for i in range(1, 51):  # up to 50 columns
+            for i in range(1, 26):  # v10h: cap at 25 columns (was 50) — halves requests
                 test_params = params.copy()
                 original = test_params[param_name][0] if isinstance(test_params[param_name], list) else test_params[param_name]
                 

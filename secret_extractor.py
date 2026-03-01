@@ -37,7 +37,29 @@ class ExtractedSecret:
 
 class SecretExtractor:
     """Extracts secrets, API keys, and gateway credentials from web pages."""
-    
+
+    # ── Content-type pre-filter ──
+    # MIME types that never contain extractable secrets (binary / non-text).
+    # Checked in extract_from_url (resp.content_type) and optionally in
+    # extract_from_text when the caller passes content_type.
+    _SKIP_MIME_PREFIXES = (
+        "image/", "audio/", "video/", "font/",
+        "application/pdf", "application/zip", "application/gzip",
+        "application/x-tar", "application/x-rar", "application/x-7z",
+        "application/octet-stream", "application/wasm",
+        "application/x-shockwave-flash",
+        "application/vnd.ms-",        # Excel, Word binary
+        "application/vnd.openxmlformats",  # docx, xlsx
+    )
+
+    @classmethod
+    def _is_skippable_content_type(cls, content_type: str) -> bool:
+        """Return True if content_type is a MIME we should skip."""
+        if not content_type:
+            return False
+        ct = content_type.lower().split(";")[0].strip()
+        return any(ct.startswith(p) for p in cls._SKIP_MIME_PREFIXES)
+
     # Secret patterns: (name, category, type, regex, confidence)
     PATTERNS = [
         # =============== PAYMENT GATEWAY KEYS (PRIMARY) ===============
@@ -1299,17 +1321,24 @@ class SecretExtractor:
 
         return secrets
 
-    def extract_from_text(self, text: str, url: str = "") -> List[ExtractedSecret]:
+    def extract_from_text(self, text: str, url: str = "",
+                          content_type: str = None) -> List[ExtractedSecret]:
         """Extract secrets from text content.
         
         Args:
             text: HTML/text content to scan
             url: Source URL for attribution
+            content_type: Optional MIME type — if binary, skip extraction
             
         Returns:
             List of ExtractedSecret findings
         """
         secrets = []
+
+        # Content-type pre-filter — skip binary MIME types entirely
+        if content_type and self._is_skippable_content_type(content_type):
+            logger.debug(f"[SecretExtractor] Skipping binary content-type {content_type}: {url[:80]}")
+            return secrets
         
         # Domain blocklist check — skip entire extraction for noise sites
         _domain = self._url_domain(url)
@@ -1468,8 +1497,13 @@ class SecretExtractor:
             
             async with self.semaphore:
                 async with session.get(url, allow_redirects=True, ssl=False) as resp:
+                    # Content-type pre-filter — skip binary responses
+                    ct = resp.content_type or ""
+                    if self._is_skippable_content_type(ct):
+                        logger.debug(f"[SecretExtractor] Skipping {ct}: {url[:80]}")
+                        return []
                     text = await resp.text(errors="ignore")
-                    return self.extract_from_text(text, url)
+                    return self.extract_from_text(text, url, content_type=ct)
         
         except asyncio.TimeoutError:
             logger.debug(f"Timeout extracting from {url}")

@@ -17,6 +17,7 @@ Solution: SessionPool provides:
 
 import asyncio
 import aiohttp
+import time
 from typing import Optional, Dict, Any
 from loguru import logger
 from functools import wraps
@@ -41,12 +42,16 @@ class SessionPool:
     
     _instances: Dict[str, 'SessionPool'] = {}
     _lock = asyncio.Lock()
+    # v10h: TTL for idle session eviction (seconds).  Sessions not used for
+    # longer than this are eligible for automatic cleanup.
+    DEFAULT_TTL: float = 1800.0  # 30 minutes
     
     def __init__(self, 
                  proxy: Optional[str] = None,
                  timeout: int = 30,
                  connector_limit: int = 1000,
-                 connector_limit_per_host: int = 8):
+                 connector_limit_per_host: int = 8,
+                 ttl: float = 0):
         """
         Initialize session pool.
         
@@ -60,11 +65,16 @@ class SessionPool:
         self.timeout = aiohttp.ClientTimeout(total=timeout)
         self.connector_limit = connector_limit
         self.connector_limit_per_host = connector_limit_per_host
+        self.ttl = ttl or self.DEFAULT_TTL
         
         # Session management
         self._session: Optional[aiohttp.ClientSession] = None
         self._closed = False
         self._session_lock = asyncio.Lock()
+        
+        # v10h: Lifecycle timestamps
+        self._created_at: float = time.monotonic()
+        self._last_used_at: float = self._created_at
         
         # Stats
         self.requests_made = 0
@@ -81,6 +91,8 @@ class SessionPool:
         """
         Get or create singleton pool for given proxy.
         
+        Also evicts any stale pools whose TTL has expired.
+        
         Args:
             proxy: Optional proxy URL
             
@@ -89,13 +101,36 @@ class SessionPool:
         """
         pool_key = proxy or "default"
         
+        # v10h: Opportunistic TTL eviction on every lookup
+        await cls._evict_stale_pools()
+        
         if pool_key not in cls._instances:
             async with cls._lock:
                 # Double-check after acquiring lock
                 if pool_key not in cls._instances:
                     cls._instances[pool_key] = cls(proxy=proxy)
         
-        return cls._instances[pool_key]
+        pool = cls._instances[pool_key]
+        pool._last_used_at = time.monotonic()
+        return pool
+
+    @classmethod
+    async def _evict_stale_pools(cls):
+        """v10h: Close and remove pools that have been idle longer than their TTL."""
+        now = time.monotonic()
+        stale_keys = [
+            key for key, pool in cls._instances.items()
+            if (now - pool._last_used_at) > pool.ttl and not pool._closed
+        ]
+        for key in stale_keys:
+            pool = cls._instances.pop(key, None)
+            if pool:
+                logger.info(
+                    f"[SessionPool] Evicting stale pool '{key}' "
+                    f"(idle {now - pool._last_used_at:.0f}s > TTL {pool.ttl:.0f}s, "
+                    f"reqs={pool.requests_made})"
+                )
+                await pool.close()
     
     async def get_session(self) -> aiohttp.ClientSession:
         """
@@ -187,6 +222,7 @@ class SessionPool:
         
         session = await self.get_session()
         self.requests_made += 1
+        self._last_used_at = time.monotonic()
         
         try:
             if self.proxy and 'proxy' not in kwargs:
