@@ -48,7 +48,8 @@ Commands:
     /deepscan <url> — Deep scan a URL (crawl + extract + SQLi)
 """
 
-VERSION = "8.6.0"  # Phase 7g: Real-Time Threat Correlation (exploitation chain tracking)
+VERSION = "8.6.1"  # Phase 7g: Real-Time Threat Correlation (exploitation chain tracking)
+# bumped for cards/PII priority update branch
 
 import os
 import sys
