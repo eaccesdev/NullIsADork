@@ -18,7 +18,17 @@ from typing import Dict, Optional
 from config_v3 import DorkerConfig
 from pipeline.orchestrator import MadyDorkerPipeline
 from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
-from telegram.ext import ContextTypes
+from telegram.ext import ContextTypes, CommandHandler, CallbackQueryHandler, MessageHandler, filters, Application
+
+# Version — keep in sync with main_v3.py
+VERSION = "8.6.1"  # bumped alongside main_v3
+
+# v8.4.2: WebApp panel detection
+try:
+    from webapp_api import MadyWebApp  # noqa: F401
+    HAS_WEBAPP = True
+except ImportError:
+    HAS_WEBAPP = False
 
 # Phase 7f imports
 try:
@@ -3751,21 +3761,28 @@ async def cmd_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         _host = os.getenv("DORKER_PUBLIC_HOST", "150.241.87.65")
         webapp_url = f"https://{_host}:{webapp_port}"
 
-    # Append api_key for browser-based auth (plain URL button works without BotFather domain registration)
+    # Append api_key for browser-based auth
     _api_key = os.getenv("DORKER_WEBAPP_KEY", "")
     panel_url = f"{webapp_url}?api_key={_api_key}" if _api_key else webapp_url
 
-    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
     keyboard = InlineKeyboardMarkup([[
         InlineKeyboardButton(
             "🌸 Open Panel",
+            web_app=WebAppInfo(url=panel_url),
+        )
+    ], [
+        InlineKeyboardButton(
+            "🔗 Open in Browser",
             url=panel_url,
         )
     ]])
 
     await update.message.reply_text(
         "🌸 <b>MadyDorker Control Panel</b>\n\n"
-        "Tap the button below to open the WebApp dashboard.",
+        "Tap <b>Open Panel</b> for Mini App (recommended)\n"
+        "or <b>Open in Browser</b> as fallback.\n\n"
+        f"<i>Direct URL: <code>{panel_url}</code></i>",
         parse_mode="HTML",
         reply_markup=keyboard,
     )
@@ -8981,49 +8998,10 @@ async def cmd_topfinds(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"❌ Error: {str(e)[:100]}", parse_mode="HTML")
 
 
-    if not config.telegram_bot_token:
-        logger.error(
-            "No bot token configured! Set DORKER_BOT_TOKEN or update config_v3.py"
-        )
-        sys.exit(1)
 
-    if not HAS_PTB:
-        logger.warning(
-            "python-telegram-bot not installed, running pipeline without bot interface"
-        )
-        # Run pipeline directly
-        global pipeline
-        pipeline = MadyDorkerPipeline(config)
-        try:
-            asyncio.run(pipeline.start())
-        finally:
-            # CRITICAL FIX #5: Cleanup all session pools at exit
-            asyncio.run(cleanup_all_pools())
-        return
 
-    logger.info(f"Starting MadyDorker v{VERSION} Telegram Bot...")
-
-    # SIGHUP handler for hot-reload from command line (kill -HUP <pid>)
-    def _sighup_handler(signum, frame):
-        logger.info("[SIGHUP] Received — triggering hot reload...")
-        try:
-            p = get_pipeline()
-            results = p.hot_reload()
-            logger.info(f"[SIGHUP] Hot reload results: {results}")
-        except Exception as e:
-            logger.error(f"[SIGHUP] Hot reload failed: {e}")
-
-    signal.signal(signal.SIGHUP, _sighup_handler)
-
-    app = Application.builder().token(config.telegram_bot_token).build()
-
-    # Register handlers (work in both DM and group chats)
-    chat_filter = (
-        filters.ChatType.PRIVATE | filters.ChatType.GROUP | filters.ChatType.SUPERGROUP
-    )
-
-    # /start and /help work everywhere (no chat_filter) — needed for registration flow
-    app.add_handler(CommandHandler("start", cmd_start))
+def register_handlers(app, chat_filter):
+    """Register all Phase 1-8b Telegram command handlers onto app."""
     app.add_handler(CommandHandler("help", cmd_start))
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu_"))
     app.add_handler(CallbackQueryHandler(reg_callback, pattern=r"^reg_(approve|deny)_"))
@@ -9073,43 +9051,44 @@ async def cmd_topfinds(update: Update, context: ContextTypes.DEFAULT_TYPE):
     app.add_handler(CommandHandler("apipayment", cmd_apipayment, filters=chat_filter))
     app.add_handler(CommandHandler("paymentfuzzer", cmd_paymentfuzzer, filters=chat_filter))
     app.add_handler(CommandHandler("gatewaytest", cmd_gatewaytest, filters=chat_filter))
-    app.add_handler(CommandHandler("webhook-enum", cmd_webhook_enum, filters=chat_filter))
-    app.add_handler(CommandHandler("idor-payment", cmd_idor_payment, filters=chat_filter))
+    app.add_handler(CommandHandler("webhook_enum", cmd_webhook_enum, filters=chat_filter))
+    app.add_handler(CommandHandler("idor_payment", cmd_idor_payment, filters=chat_filter))
     
     # PHASE 7c: Cloud Security & Database Discovery
     app.add_handler(CommandHandler("dbhunter", cmd_dbhunter, filters=chat_filter))
     app.add_handler(CommandHandler("cloudcreds", cmd_cloudcreds, filters=chat_filter))
     app.add_handler(CommandHandler("s3enum", cmd_s3enum, filters=chat_filter))
     app.add_handler(CommandHandler("dbdump", cmd_dbdump, filters=chat_filter))
-    app.add_handler(CommandHandler("metadata-enum", cmd_metadata_enum, filters=chat_filter))
-    app.add_handler(CommandHandler("snowflake-enum", cmd_snowflake_enum, filters=chat_filter))
-    app.add_handler(CommandHandler("azure-storage-enum", cmd_azure_storage_enum, filters=chat_filter))
+    app.add_handler(CommandHandler("metadata_enum", cmd_metadata_enum, filters=chat_filter))
+    app.add_handler(CommandHandler("snowflake_enum", cmd_snowflake_enum, filters=chat_filter))
+    app.add_handler(CommandHandler("azure_storage_enum", cmd_azure_storage_enum, filters=chat_filter))
     
     # PHASE 7d: Autonomous Card Data + Database Credential Extraction
-    app.add_handler(CommandHandler("cards-extractor", cmd_cards_extractor, filters=chat_filter))
-    app.add_handler(CommandHandler("db-secrets", cmd_db_secrets, filters=chat_filter))
+    app.add_handler(CommandHandler("cards_extractor", cmd_cards_extractor, filters=chat_filter))
+    app.add_handler(CommandHandler("db_secrets", cmd_db_secrets, filters=chat_filter))
     
     # PHASE 7e: Autonomous Data Exfiltration
-    app.add_handler(CommandHandler("exfil-config", cmd_exfil_config, filters=chat_filter))
-    app.add_handler(CommandHandler("exfil-status", cmd_exfil_status, filters=chat_filter))
-    app.add_handler(CommandHandler("exfil-manual", cmd_exfil_manual, filters=chat_filter))
+    app.add_handler(CommandHandler("exfil_config", cmd_exfil_config, filters=chat_filter))
+    app.add_handler(CommandHandler("exfil_status", cmd_exfil_status, filters=chat_filter))
+    app.add_handler(CommandHandler("exfil_manual", cmd_exfil_manual, filters=chat_filter))
     
     # PHASE 7f: Mobile App Vulnerability Scanning + E-commerce Store Targeting
     app.add_handler(CommandHandler("mobileapp", cmd_mobile_app_scan, filters=chat_filter))
     app.add_handler(CommandHandler("mobileshow", cmd_mobile_show_results, filters=chat_filter))
     app.add_handler(CommandHandler("storecomerce", cmd_ecommerce_dorks, filters=chat_filter))
     app.add_handler(CommandHandler("storelist", cmd_store_list, filters=chat_filter))
-
+    
     # PHASE 7g: Real-Time Threat Correlation
     app.add_handler(CommandHandler("correlate", cmd_correlate, filters=chat_filter))
     app.add_handler(CommandHandler("threatchain", cmd_threat_chains, filters=chat_filter))
     app.add_handler(CommandHandler("timeline", cmd_timeline_domain, filters=chat_filter))
     app.add_handler(CommandHandler("topfinds", cmd_topfinds, filters=chat_filter))
-
+    
     # PHASE 8b: Mass bulk file checker
     app.add_handler(MessageHandler(filters.Document.TXT | filters.Document.FileExtension("csv"), _handle_feed_upload))
     app.add_handler(CommandHandler("masschk", cmd_masschk, filters=chat_filter))
-
-# -- End moved code --
+    
+    # -- End moved code --
+    
 
 logger.info("[reporting] Module loaded (CRITICAL FIX #7: Pipeline modularization)")
