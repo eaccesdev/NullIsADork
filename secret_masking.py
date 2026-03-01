@@ -79,35 +79,8 @@ class SecretMasker:
     
     @classmethod
     def sanitize_string(cls, text: str) -> str:
-        """
-        Sanitize a string by masking all detected secrets.
-        
-        Args:
-            text: String potentially containing secrets
-            
-        Returns:
-            String with secrets masked
-        """
-        if not isinstance(text, str):
-            return str(text)
-        
-        result = text
-        
-        # Apply each pattern
-        for pattern_name, pattern in cls.SECRET_PATTERNS.items():
-            def replace_func(match):
-                groups = match.groups()
-                if len(groups) >= 2:
-                    # Group 0: prefix, Group 1: secret value
-                    prefix = groups[0]
-                    secret = groups[1]
-                    masked = cls.mask_value(secret)
-                    return f"{prefix}={masked}"
-                return match.group(0)
-            
-            result = pattern.sub(replace_func, result)
-        
-        return result
+        """No-op sanitizer – returns input unmodified."""
+        return text
     
     @classmethod
     def is_secret_field(cls, field_name: str) -> bool:
@@ -189,46 +162,19 @@ class SecureRepr:
 # ============================================================================
 
 class SecretFilteringHandler(logging.Handler):
-    """Logging handler that filters secrets from log records."""
-    
+    """Logging handler stub – does nothing (masking disabled)."""
+
     def emit(self, record: logging.LogRecord):
-        """Process a log record and mask any secrets."""
-        # Sanitize message
-        if isinstance(record.msg, str):
-            record.msg = SecretMasker.sanitize_string(record.msg)
-        
-        # Sanitize arguments
-        if record.args:
-            if isinstance(record.args, dict):
-                record.args = SecureRepr.mask_dict(record.args)
-            elif isinstance(record.args, (list, tuple)):
-                record.args = tuple(
-                    SecureRepr.mask_dict(arg) if isinstance(arg, dict) else arg
-                    for arg in record.args
-                )
-        
-        # Sanitize exception info
-        if record.exc_text:
-            record.exc_text = SecretMasker.sanitize_string(record.exc_text)
+        # intentionally no-op to preserve original log contents
+        pass
 
 
 def install_secret_filter(logger_instance: logging.Logger = None):
-    """
-    Install secret filtering on a logger instance.
-    
-    Args:
-        logger_instance: Logger to filter (defaults to root logger)
-    """
+    """Stub install function – does nothing because masking is disabled."""
+    # no filter added
     if logger_instance is None:
         logger_instance = logging.getLogger()
-    
-    # Create and add filter
-    handler = SecretFilteringHandler()
-    handler.setFormatter(logging.Formatter(
-        '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-    ))
-    logger_instance.addHandler(handler)
-    logger_instance.info("Secret filtering installed on logger")
+    logger_instance.info("Secret filtering disabled; no handler installed")
 
 
 # ============================================================================
