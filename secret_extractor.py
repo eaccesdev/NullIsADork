@@ -573,7 +573,10 @@ class SecretExtractor:
         ("New Relic Ingest Key", "api", "newrelic_ingest",
          re.compile(r'(?:NRII|NRIQ)-[A-Za-z0-9_-]{32}'), 0.95),
         ("Grafana API Key", "api", "grafana_key",
-         re.compile(r'(?:eyJr|glc_)[A-Za-z0-9_=-]{30,}'), 0.75),
+         # eyJr(?!ZXki): blocks eyJrZXki which decodes to '{"key":' — CDN image path
+         # configs (glamour, media sites) not real Grafana tokens. Real Grafana v1
+         # keys decode to '{"k":' (eyJrIj...) and pass the negative lookahead.
+         re.compile(r'(?:eyJr(?!ZXki)|glc_)[A-Za-z0-9_=-]{30,}'), 0.75),
         ("Grafana Service Account", "api", "grafana_sa",
          re.compile(r'glsa_[A-Za-z0-9]{32}_[a-f0-9]{8}'), 0.95),
         ("Dynatrace API Token", "api", "dynatrace_token",
@@ -1023,6 +1026,8 @@ class SecretExtractor:
         "shiphype.com", "mysubscriptionaddiction.com",
         "osome.com", "yeongnam.com",
         "binance.us", "roadmap.hostinger.com",
+        # High-volume Grafana FP source — CDN image configs match eyJr* pattern
+        "glamourmagazine.co.uk", "glamour.com",
     })
 
     # URL path segments that indicate editorial/content pages — skip card

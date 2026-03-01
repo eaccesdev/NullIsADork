@@ -53,8 +53,10 @@ Thumbs.db
 .idea/
 
 # ==================== TEST FILES ====================
-test_*.py
+/test_*.py
+!tests/test_*.py
 !test_example.py
+*_legacy.py
 *.bak.*
 *.bak
 
@@ -72,3 +74,4 @@ scan_*.txt
 de.txt
 pf.txt
 ## GitHub Copilot Chat*
+webapp/index.html.bak_*

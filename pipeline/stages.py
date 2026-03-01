@@ -224,25 +224,25 @@ async def vulnerability_scan_stage(
         from scanner_registry import run_registered_scanners
 
         guards = guards or {
-            "not_static": True,
-            "has_params": "?" in url,
-            "is_api": any(
+            "is_static_ext": False,
+            "has_query_params": "?" in url,
+            "is_api_path": any(
                 p in url.lower() for p in ("/api/", "/v1/", "/v2/", "/graphql")
             ),
-            "is_xml": url.lower().endswith((".xml", ".soap", ".wsdl")),
+            "is_xml_path": url.lower().endswith((".xml", ".soap", ".wsdl")),
         }
 
-        stats = await run_registered_scanners(
+        result: Dict[str, Any] = {}
+        await run_registered_scanners(
             pipeline=pipeline,
             url=url,
-            body=body,
-            headers=headers or {},
-            status=status,
+            session=None,
+            result=result,
             waf_name=waf_name,
             guards=guards,
             timeout=timeout,
         )
-        return stats
+        return result
     except Exception as exc:
         logger.error(f"[stage:vuln_scan] Error on {url}: {exc}")
         return {}

@@ -23,24 +23,9 @@ import time as _t
 
 from loguru import logger
 
-# Configure logging
-logger.remove()
-logger.add(
-    sys.stderr,
-    level="INFO",
-    format="<green>{time:HH:mm:ss}</green> | <level>{level:<7}</level> | {message}",
-)
-logger.add("madydorker.log", rotation="10 MB", retention=3, level="DEBUG")
-# Dedicated error log — only WARNING+ with full tracebacks & context
-logger.add(
-    "madydorker_errors.log",
-    rotation="5 MB",
-    retention=5,
-    level="WARNING",
-    format="{time:YYYY-MM-DD HH:mm:ss.SSS} | {level:<8} | {name}:{function}:{line} | {message}",
-    backtrace=True,
-    diagnose=True,
-)
+# NOTE: Logging is configured by the entry point (main_v3.py).
+# Do NOT call logger.remove() / logger.add() here — it causes
+# double-configuration when this module is imported.
 
 # Tracking parameters for normalization
 TRACKING_PARAMS = frozenset({
@@ -346,8 +331,9 @@ def get_pipeline(config=None):
     if _global_pipeline is not None:
         return _global_pipeline
     
-    # Import here to avoid circular imports
-    from pipeline.orchestrator import MadyDorkerPipeline
+    # Import here to avoid circular imports — orchestrator.py lazy-imports
+    # MadyDorkerPipeline from main_v3 so this is safe.
+    from main_v3 import MadyDorkerPipeline
     from config_v3 import DorkerConfig
     
     if config is None:

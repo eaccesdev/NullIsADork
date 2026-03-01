@@ -68,33 +68,13 @@ from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
 from loguru import logger
 
 
-# ── v3.6.6: URL normalization for dedup ──
-_TRACKING_PARAMS = frozenset({
-    'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
-    'fbclid', 'gclid', 'gclsrc', 'dclid', 'msclkid', 'twclid',
-    'mc_cid', 'mc_eid', '_ga', '_gl', '_gid',
-    'ref', 'source', 'referrer', 'affiliate',
-    'hsCtaTracking', 'hsa_acc', 'hsa_cam', 'hsa_grp', 'hsa_ad', 'hsa_src',
-    'si', 'igshid', 'share', 'feature',
-    'yclid', 'ymclid', 'wickedid',
-    'spm', 'scm', 'pvid', 'algo_pvid',
-    'ICID', 'icid', 'zanpid', 'kenshoo_clickid',
-})
-
-# v10f: Parameters that are never worth injecting into.
-# URLs where ALL params are in this set get skipped entirely.
-# NOT included: sort/order/limit/offset (injectable for ORDER BY SQLi)
-# NOT included: callback/jsonp/format (injectable for JSONP XSS / content-type manipulation)
-_USELESS_INJECTION_PARAMS = frozenset({
-    'hl', 'lang', 'language', 'locale', 'l10n', 'i18n',
-    'theme', 'template', 'style', 'color', 'size', 'font',
-    'display', 'view', 'mode', 'layout', 'columns', 'rows',
-    'width', 'height', 'zoom', 'scale', 'quality', 'dpi',
-    'output',
-    '_', 'timestamp', 't', 'v', 'ver', 'version', 'cache', 'nocache',
-    'tab', 'section', 'anchor', 'hash', 'fragment',
-    'print', 'pdf', 'embed', 'iframe', 'popup', 'modal', 'ajax',
-})
+# ── v3.6.6: URL normalization & dedup (canonical: pipeline/utilities.py) ──
+from pipeline.utilities import (
+    TRACKING_PARAMS as _TRACKING_PARAMS,
+    USELESS_INJECTION_PARAMS as _USELESS_INJECTION_PARAMS,
+    _endpoint_fingerprint,
+    normalize_url,
+)
 
 # Gateway key types that are pure noise — object IDs, merchant numbers.
 # These are SKIPPED entirely: no validation, no Telegram, no DB storage.
@@ -125,44 +105,7 @@ _MADY_SKIP_TYPES = frozenset({
 _SKIP_GATEWAY_TYPES = _TRULY_SKIP_TYPES | _MADY_SKIP_TYPES
 
 
-def _endpoint_fingerprint(url: str) -> str:
-    """v7.0 C.4: Structural endpoint fingerprint for cross-cycle dedup.
-
-    Two URLs are the "same endpoint" if they have the same:
-      host + path + sorted param names (values ignored)
-
-    This catches cases like:
-      /product.php?id=1  vs  /product.php?id=99  → same endpoint
-      /search.php?q=foo  vs  /search.php?q=bar   → same endpoint
-
-    Returns a compact string key (not a hash) for fast set membership.
-    """
-    try:
-        parsed = urlparse(url)
-        host = parsed.netloc.lower().split(':')[0]
-        path = parsed.path.rstrip('/') or '/'
-        params = parse_qs(parsed.query, keep_blank_values=True)
-        # Strip tracking params, keep only meaningful param names
-        pnames = sorted(k for k in params if k.lower() not in _TRACKING_PARAMS)
-        return f"{host}{path}?{'&'.join(pnames)}"
-    except Exception:
-        return url
-
-
-def normalize_url(url: str) -> str:
-    """Normalize URL for deduplication — strip tracking params, lowercase host, remove trailing slash."""
-    try:
-        parsed = urlparse(url)
-        host = parsed.netloc.lower()
-        path = parsed.path.rstrip('/') or '/'
-        params = parse_qs(parsed.query, keep_blank_values=True)
-        # Remove tracking/analytics params
-        clean = {k: v for k, v in params.items() if k.lower() not in _TRACKING_PARAMS}
-        # Sort params for consistent ordering
-        query = urlencode(clean, doseq=True) if clean else ''
-        return urlunparse((parsed.scheme, host, path, '', query, ''))
-    except Exception:
-        return url
+# _endpoint_fingerprint / normalize_url: imported above from pipeline.utilities
 
 
 # Configure logging
@@ -454,8 +397,23 @@ class MadyDorkerPipeline:
 
     def __init__(self, config: Optional[DorkerConfig] = None):
         self.config = config or DorkerConfig()
-        
-        # CRITICAL FIX #2: Validate configuration to prevent misconfigurations
+        self._validate_config()
+        self._init_core_state()
+        self._init_dork_engines()
+        self._init_proxy_and_search()
+        self._init_captcha()
+        self._init_core_scanners()
+        self._init_extended_components()
+        self._init_browser()
+        self._init_phase4_scanners()
+        self._init_vuln_scanners()
+        self._init_auto_dumper()
+        self._init_memory_state()
+        self._load_state()
+
+    # ── Sub-initializers (extracted from monolithic __init__) ──────────────
+
+    def _validate_config(self):
         try:
             # Convert config to dict, validate with pydantic, then merge back
             config_dict = {
@@ -482,13 +440,17 @@ class MadyDorkerPipeline:
         except ValueError as e:
             logger.error(f"⚠ Configuration validation failed: {e}")
             logger.warning("Proceeding with defaults, but some settings may be unsafe")
-        
+
+    def _init_core_state(self):
+        """Initialize pipeline lifecycle flags and core state."""
         self.running = False
         self.skip_cycle = False
         self._task = None
         self._bot = None
         self._chat_id = None
 
+    def _init_dork_engines(self):
+        """Initialize dork generators, nuclei, AI dorker, and recon pipeline."""
         # Components
         self.generator = DorkGenerator(
             params_dir=self.config.params_dir,
@@ -533,6 +495,8 @@ class MadyDorkerPipeline:
             except Exception as e:
                 logger.debug(f"[INIT] Recon pipeline init failed: {e}")
 
+    def _init_proxy_and_search(self):
+        """Initialize proxy manager, search engines, and related config."""
         # v7.0: Credential tester — deferred init (needs self.reporter & self.db)
         self.credential_tester = None
 
@@ -669,6 +633,8 @@ class MadyDorkerPipeline:
             # Purge it in case it got in via the engines config list
             self.searcher.engine_names = [e for e in self.searcher.engine_names if e != "google_stealth"]
 
+    def _init_captcha(self):
+        """Initialize captcha solving providers."""
         # Captcha solver (Phase 1)
         self.captcha_solver = None
         _any_captcha_key = (
@@ -691,6 +657,8 @@ class MadyDorkerPipeline:
             providers = ", ".join(self.captcha_solver.provider_names)
             logger.info(f"🧩 Captcha solver enabled — providers: {providers}")
 
+    def _init_core_scanners(self):
+        """Initialize WAF detector, SQLi scanner, dumper, secrets, reporter, DB, and response cache."""
         self.waf_detector = WAFDetector(
             timeout=self.config.waf_timeout,
             max_concurrent=self.config.waf_max_concurrent,
@@ -740,6 +708,8 @@ class MadyDorkerPipeline:
         except Exception as e:
             logger.debug(f"DorkScorer warm-start failed: {e}")
 
+    def _init_extended_components(self):
+        """Initialize credential tester, payment discovery, firecrawl, cookie hunter, ecom, crawler."""
         # v7.0: Credential tester & breach lookup (after reporter+db are ready)
         if HAS_CREDENTIAL_TESTER:
             try:
@@ -809,6 +779,8 @@ class MadyDorkerPipeline:
                 f"max_pages={self.config.deep_crawl_max_pages}"
             )
 
+    def _init_browser(self):
+        """Initialize Playwright/Camoufox browser engine."""
         # Browser engine (Phase 3 — v3.7 search resilience, v7.0 Camoufox)
         # CRITICAL FIX #4: BrowserManager now supports async context managers
         # for guaranteed cleanup. Use: async with browser_manager as browser:
@@ -835,6 +807,8 @@ class MadyDorkerPipeline:
                 "🌐 Browser engine requested but no browser backend installed: pip install camoufox || pip install playwright && playwright install chromium"
             )
 
+    def _init_phase4_scanners(self):
+        """Initialize port scanner, OOB injector, union dumper, key validator, and ML filter."""
         # Port Scanner (Phase 4 — v3.10)
         self.port_scanner = None
         if getattr(self.config, "port_scan_enabled", True):
@@ -892,6 +866,8 @@ class MadyDorkerPipeline:
             self.ml_filter.bootstrap_training()
             logger.info("🧠 ML false positive filter enabled (gradient boosted trees)")
 
+    def _init_vuln_scanners(self):
+        """Initialize all 17+ vulnerability scanners, rate limit bypass, and API fuzzer."""
         # Extended Vulnerability Scanners (v3.17)
         self.xss_scanner = (
             XSSScanner(config=self.config)
@@ -1004,6 +980,8 @@ class MadyDorkerPipeline:
                 f"🎯 Vuln scanners enabled: {_ext_count}/17 | Extras: {_v5_extras}/6 (checkout/wayback/intel/takeover/cloud/cred)"
             )
 
+    def _init_auto_dumper(self):
+        """Initialize auto dumper orchestrator and Mady Bot feeder."""
         # Auto Dumper — unified dump orchestrator (v3.18)
         self.auto_dumper = None
         if getattr(self.config, "auto_dump_enabled", True):
@@ -1050,6 +1028,8 @@ class MadyDorkerPipeline:
             except Exception as e:
                 logger.warning(f"Mady Bot feeder init failed: {e}")
 
+    def _init_memory_state(self):
+        """Initialize in-memory state, error tracking, concurrency controls, and caches."""
         # In-memory state (synced to DB)
         self.seen_domains: Set[str] = set()
         self.seen_urls: Set[str] = set()
@@ -1096,9 +1076,6 @@ class MadyDorkerPipeline:
         self._export_counter = 0
         self._hits_since_export = 0
         self._auto_export_threshold = 50  # Auto-export every N hits
-
-        # Load previous state
-        self._load_state()
 
     def hot_reload(self) -> dict:
         """Hot-reload scanner modules without restarting the pipeline.
@@ -1220,42 +1197,60 @@ class MadyDorkerPipeline:
 
     def _load_state(self):
         """Load previous run state from SQLite (with JSON fallback migration)."""
-        # Migrate from old JSON files if they exist and DB is empty
-        if self.db.get_seen_domain_count() == 0:
-            imported = self.db.import_from_json_files(
-                seen_file=self.config.seen_domains_file,
-                vuln_file=self.config.vulnerable_urls_file,
-                gateway_file=self.config.gateway_keys_file,
-            )
-            if imported > 0:
-                logger.info(f"Migrated {imported} records from JSON to SQLite")
+        try:
+            # Migrate from old JSON files if they exist and DB is empty
+            if self.db.get_seen_domain_count() == 0:
+                imported = self.db.import_from_json_files(
+                    seen_file=self.config.seen_domains_file,
+                    vuln_file=self.config.vulnerable_urls_file,
+                    gateway_file=self.config.gateway_keys_file,
+                )
+                if imported > 0:
+                    logger.info(f"Migrated {imported} records from JSON to SQLite")
 
-        # Load from DB
-        self.seen_domains = self.db.get_seen_domains()
-        self.vulnerable_urls = self.db.get_vulnerable_urls(limit=1000)
-        self.found_gateways = self.db.get_gateway_keys(limit=1000)
-        
+            # Load from DB
+            self.seen_domains = self.db.get_seen_domains()
+            self.vulnerable_urls = self.db.get_vulnerable_urls(limit=1000)
+            self.found_gateways = self.db.get_gateway_keys(limit=1000)
+        except DatabaseError as e:
+            logger.error(f"Database error loading core state: {e}")
+            self.seen_domains = set()
+            self.vulnerable_urls = []
+            self.found_gateways = []
+        except Exception as e:
+            logger.error(f"Unexpected error loading core state: {e}")
+            self.seen_domains = set()
+            self.vulnerable_urls = []
+            self.found_gateways = []
+
         # v7.1: Restore endpoint fingerprints from DB (survive restarts)
         try:
             self._endpoint_fps = self.db.load_endpoint_fingerprints(
                 max_age_days=self.config.dedup_ttl_days
             )
             logger.info(f"Restored {len(self._endpoint_fps)} endpoint fingerprints from DB")
+        except DatabaseError as e:
+            logger.warning(f"Database error loading endpoint fingerprints: {e}")
+            self._endpoint_fps = set()
         except Exception as e:
             logger.debug(f"Could not load endpoint fingerprints: {e}")
             self._endpoint_fps = set()
-        
+
         # v7.1: Load user-blocked domains and WAF-banned domains
         try:
             self._user_blocked_domains = self.db.get_blocked_domains()
             self._waf_banned_domains = self.db.get_all_waf_banned_domains()
             logger.info(f"Loaded {len(self._user_blocked_domains)} blocked domains, "
                        f"{len(self._waf_banned_domains)} WAF-banned domains")
+        except DatabaseError as e:
+            logger.warning(f"Database error loading blocked/banned domains: {e}")
+            self._user_blocked_domains = set()
+            self._waf_banned_domains = set()
         except Exception as e:
             logger.debug(f"Could not load blocked/banned domains: {e}")
             self._user_blocked_domains = set()
             self._waf_banned_domains = set()
-        
+
         logger.info(
             f"Loaded state: {len(self.seen_domains)} domains, "
             f"{len(self.vulnerable_urls)} vulns, {len(self.found_gateways)} gateways"
@@ -1268,9 +1263,11 @@ class MadyDorkerPipeline:
             if self._endpoint_fps:
                 self.db.save_endpoint_fingerprints(self._endpoint_fps)
                 logger.info(f"Persisted {len(self._endpoint_fps)} endpoint fingerprints to DB")
+        except DatabaseError as e:
+            logger.error(f"Database error saving endpoint fingerprints: {e}")
         except Exception as e:
             logger.debug(f"Failed to save endpoint fingerprints: {e}")
-        
+
         try:
             # Also write JSON files for backward compatibility
             with open(self.config.seen_domains_file, "w") as f:
@@ -1284,6 +1281,8 @@ class MadyDorkerPipeline:
             if self.found_gateways:
                 with open(self.config.gateway_keys_file, "w") as f:
                     json.dump(self.found_gateways[-500:], f, indent=2)
+        except OSError as e:
+            logger.error(f"I/O error saving state files: {e}")
         except Exception as e:
             logger.error(f"Failed to save state: {e}")
 
@@ -1453,6 +1452,9 @@ class MadyDorkerPipeline:
                 return True
 
             return False
+        except DatabaseError:
+            # DB failure checking domain — skip to be safe
+            return True
         except Exception:
             return True
 
@@ -1646,15 +1648,21 @@ class MadyDorkerPipeline:
         h = self._content_hash(content)
         if h in self._content_hashes:
             return True
-        if self.db.is_content_seen(content[:5000]):
-            self._content_hashes.add(h)
-            return True
+        try:
+            if self.db.is_content_seen(content[:5000]):
+                self._content_hashes.add(h)
+                return True
+        except DatabaseError:
+            pass  # Fall back to in-memory only
         # M5: prune if over limit (keep recent half)
         if len(self._content_hashes) >= self._CONTENT_HASH_MAX:
             keep = list(self._content_hashes)[self._CONTENT_HASH_MAX // 2:]
             self._content_hashes = set(keep)
         self._content_hashes.add(h)
-        self.db.add_content_hash(content[:5000], url)
+        try:
+            self.db.add_content_hash(content[:5000], url)
+        except DatabaseError:
+            pass  # In-memory hash already added
         return False
 
     async def _detect_soft_404(self, domain: str, session) -> Optional[str]:
@@ -1685,9 +1693,12 @@ class MadyDorkerPipeline:
         """Check if the content matches the soft-404 fingerprint for this domain."""
         if not self.config.soft404_detection:
             return False
-        fingerprint = self._soft404_cache.get(
-            domain
-        ) or self.db.get_soft404_fingerprint(domain)
+        try:
+            fingerprint = self._soft404_cache.get(
+                domain
+            ) or self.db.get_soft404_fingerprint(domain)
+        except DatabaseError:
+            fingerprint = self._soft404_cache.get(domain)
         if not fingerprint:
             return False
         content_hash = self._content_hash(content)
@@ -1712,10 +1723,15 @@ class MadyDorkerPipeline:
         """Report a finding only if it hasn't been reported before (dedup)."""
         from urllib.parse import urlparse
         domain = urlparse(url).netloc or url
-        if self.db.record_finding(domain, finding_type, finding_key, source_url=url):
+        try:
+            if self.db.record_finding(domain, finding_type, finding_key, source_url=url):
+                await self.reporter.report_finding(url, message)
+            else:
+                logger.debug(f"Dedup skip: {finding_type}:{finding_key} on {domain} (also found on {url})")
+        except DatabaseError as e:
+            # DB dedup failed — report anyway to avoid losing findings
+            logger.warning(f"DB dedup error, reporting anyway: {e}")
             await self.reporter.report_finding(url, message)
-        else:
-            logger.debug(f"Dedup skip: {finding_type}:{finding_key} on {domain} (also found on {url})")
 
     def _reset_cycle_errors(self):
         """Reset per-cycle error counters (called at cycle start)."""
@@ -4771,11 +4787,17 @@ class MadyDorkerPipeline:
             cat = categorize_exception(de)
             self._track_error(cat, f"{type(de).__name__}: {str(de)[:120]}", url)
             if not is_recoverable(de):
-                self.db.record_domain_failure(domain)
+                try:
+                    self.db.record_domain_failure(domain)
+                except DatabaseError:
+                    pass
         except aiohttp.ClientError as e:
             de = wrap_exception(e, url=url, stage="process_url")
             self._track_error("network", f"Connection error: {type(e).__name__}: {str(e)[:120]}", url)
-            self.db.record_domain_failure(domain)
+            try:
+                self.db.record_domain_failure(domain)
+            except DatabaseError:
+                pass
         except Exception as e:
             de = wrap_exception(e, url=url, stage="process_url")
             cat = categorize_exception(de)
@@ -4783,19 +4805,24 @@ class MadyDorkerPipeline:
         finally:
             # Only mark URL/domain as processed if the pipeline actually completed.
             # This ensures failed/timed-out URLs remain eligible for retry.
-            if _processing_succeeded:
-                self.seen_domains.add(domain)
-                self.db.add_seen_domain(domain)
-                if getattr(self.config, "url_dedup_enabled", True):
-                    self.db.add_processed_url(url, domain)
-                # Clear any previous failure records for this URL
-                if hasattr(self.db, "clear_url_failure"):
-                    self.db.clear_url_failure(url)
-            else:
-                # Record the failure so we can limit retries
-                if hasattr(self.db, "record_url_failure"):
-                    self.db.record_url_failure(url, domain, "pipeline_incomplete")
-                logger.info(f"URL not marked as processed (will retry): {url[:80]}")
+            try:
+                if _processing_succeeded:
+                    self.seen_domains.add(domain)
+                    self.db.add_seen_domain(domain)
+                    if getattr(self.config, "url_dedup_enabled", True):
+                        self.db.add_processed_url(url, domain)
+                    # Clear any previous failure records for this URL
+                    if hasattr(self.db, "clear_url_failure"):
+                        self.db.clear_url_failure(url)
+                else:
+                    # Record the failure so we can limit retries
+                    if hasattr(self.db, "record_url_failure"):
+                        self.db.record_url_failure(url, domain, "pipeline_incomplete")
+                    logger.info(f"URL not marked as processed (will retry): {url[:80]}")
+            except DatabaseError as e:
+                logger.error(f"DB error in process_url finalization for {domain}: {e}")
+            except Exception as e:
+                logger.error(f"Error in process_url finalization for {domain}: {e}")
 
         return result
 
@@ -5299,11 +5326,15 @@ class MadyDorkerPipeline:
             try:
                 self.db.cleanup_old_processed_urls(max_age_days=_dedup_ttl)
                 logger.debug(f"Cleaned up processed URLs older than {_dedup_ttl} days")
+            except DatabaseError as e:
+                logger.warning(f"DB error cleaning up old processed URLs: {e}")
             except Exception as e:
                 logger.debug(f"cleaning up old processed URLs: {e}")
             try:
                 self.db.purge_old_scan_history(max_age_days=14)
                 logger.debug("Purged old scan history entries")
+            except DatabaseError as e:
+                logger.warning(f"DB error purging old scan history: {e}")
             except Exception as e:
                 logger.debug(f"purging old scan history: {e}")
             try:
@@ -5311,12 +5342,16 @@ class MadyDorkerPipeline:
                 if _sd_max > 0:
                     self.db.prune_seen_domains(_sd_max)
                     self.seen_domains = self.db.get_seen_domains()
+            except DatabaseError as e:
+                logger.warning(f"DB error pruning seen_domains: {e}")
             except Exception as e:
                 logger.debug(f"pruning seen_domains: {e}")
             try:
                 _fu_max = getattr(self.config, 'failed_urls_max_age_hours', 48)
                 if _fu_max > 0:
                     self.db.prune_failed_urls(_fu_max)
+            except DatabaseError as e:
+                logger.warning(f"DB error pruning failed_urls: {e}")
             except Exception as e:
                 logger.debug(f"pruning failed_urls: {e}")
 

@@ -3,47 +3,54 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🌸</text></svg>'>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🌸</text></svg>'>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <title>MadyDorker Panel</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <style>
 /* ═══════════════════ RESET & VARIABLES ═══════════════════ */
 :root {
-  --pink: #f8a5c2;
-  --pink-dark: #e77f9c;
-  --pink-light: #fde2e9;
-  --lavender: #c3aed6;
-  --lavender-dark: #9b8bb4;
-  --lavender-light: #e8dff0;
-  --mint: #a8e6cf;
-  --mint-dark: #7bc8a4;
-  --peach: #ffd3b6;
-  --peach-dark: #f0b088;
-  --cream: #fff5f7;
+  --pink: #f472b6;
+  --pink-dark: #ec4899;
+  --pink-light: #fbb6ce;
+  --lavender: #a78bfa;
+  --lavender-dark: #8b5cf6;
+  --lavender-light: #ddd6fe;
+  --mint: #34d399;
+  --mint-dark: #10b981;
+  --peach: #fb923c;
+  --peach-dark: #f97316;
+  --cream: #0f051a;
   --white: #ffffff;
-  --text: #5c4a5e;
-  --text-light: #8a7590;
-  --text-dim: #b8a5bc;
-  --shadow: rgba(200, 160, 200, 0.15);
-  --shadow-strong: rgba(200, 160, 200, 0.25);
-  --danger: #ff7675;
-  --success: #55efc4;
-  --warning: #ffeaa7;
-  --card-bg: rgba(255, 255, 255, 0.85);
-  --glass: rgba(255, 255, 255, 0.6);
-  --glass-border: rgba(248, 165, 194, 0.3);
+  --text: #f5e6ff;
+  --text-light: #c4a6d4;
+  --text-dim: #7b5c8a;
+  --shadow: rgba(180, 40, 160, 0.25);
+  --shadow-strong: rgba(180, 40, 160, 0.4);
+  --danger: #f87171;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --card-bg: rgba(28, 8, 46, 0.88);
+  --glass: rgba(20, 5, 35, 0.82);
+  --glass-border: rgba(244, 114, 182, 0.22);
+  --input-bg: rgba(15, 4, 28, 0.8);
   --radius: 16px;
   --radius-sm: 10px;
-  --log-bg: #2d2233;
-  --log-text: #e8dff0;
-  --log-dim: #8a7590;
+  --log-bg: #080112;
+  --log-text: #f0d6f5;
+  --log-dim: #6b4880;
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background: linear-gradient(135deg, var(--cream) 0%, var(--pink-light) 30%, var(--lavender-light) 70%, var(--cream) 100%);
+  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: linear-gradient(135deg, #0f051a 0%, #1c0830 35%, #17052a 65%, #0f051a 100%);
   background-attachment: fixed;
   color: var(--text);
   min-height: 100vh;
@@ -103,7 +110,7 @@ body {
   z-index: 100;
   backdrop-filter: blur(20px) saturate(1.5);
   -webkit-backdrop-filter: blur(20px) saturate(1.5);
-  background: rgba(255, 245, 247, 0.8);
+  background: rgba(12, 3, 22, 0.95);
   border-bottom: 1px solid var(--glass-border);
   padding: 12px 16px;
 }
@@ -183,7 +190,7 @@ body {
   transition: transform 0.2s ease, box-shadow 0.2s ease;
   cursor: pointer; user-select: none;
 }
-.stat-card:hover { transform: translateY(-2px); box-shadow: 0 6px 20px var(--shadow-strong); }
+.stat-card:hover { transform: translateY(-2px); box-shadow: 0 0 22px rgba(244,114,182,0.22), 0 6px 24px var(--shadow-strong); border-color: rgba(244,114,182,0.55); }
 .stat-card:active { transform: scale(0.97); }
 
 .stat-icon { font-size: 24px; margin-bottom: 4px; }
@@ -242,7 +249,7 @@ body {
 .data-header {
   display: flex; align-items: center; justify-content: space-between;
   padding: 12px 16px;
-  background: linear-gradient(135deg, rgba(248,165,194,0.15), rgba(195,174,214,0.15));
+  background: linear-gradient(135deg, rgba(244,114,182,0.12), rgba(167,139,250,0.1));
   border-bottom: 1px solid var(--glass-border);
 }
 .data-title { font-size: 14px; font-weight: 700; color: var(--text); }
@@ -256,14 +263,14 @@ body {
 }
 .data-search {
   flex: 1; padding: 6px 12px; border: 1px solid var(--glass-border);
-  border-radius: 20px; background: var(--white); color: var(--text);
+  border-radius: 20px; background: var(--input-bg); color: var(--text);
   font-size: 12px; outline: none; transition: border-color 0.2s;
 }
 .data-search:focus { border-color: var(--pink); }
 .data-search::placeholder { color: var(--text-dim); }
 .data-filter-btn {
   padding: 4px 12px; border: 1px solid var(--glass-border); border-radius: 16px;
-  background: var(--white); color: var(--text-light); font-size: 11px; font-weight: 600;
+  background: var(--input-bg); color: var(--text-light); font-size: 11px; font-weight: 600;
   cursor: pointer; transition: all 0.2s;
 }
 .data-filter-btn.active { background: var(--pink-light); color: var(--pink-dark); border-color: var(--pink); }
@@ -295,7 +302,9 @@ body {
 .data-item-sub span { display: flex; align-items: center; gap: 3px; }
 .data-item-url {
   font-size: 10px; color: var(--lavender-dark); word-break: break-all; display: block; margin-top: 3px;
+  cursor: pointer; transition: color 0.15s;
 }
+.data-item-url:hover { color: var(--pink); text-decoration: underline; }
 
 /* ═══════════════════ ENGINE STATUS ═══════════════════ */
 .engine-item {
@@ -397,7 +406,8 @@ body {
 .log-filter-btn.active { background: rgba(195,174,214,0.2); color: var(--lavender); border-color: var(--lavender); }
 
 .log-body {
-  height: 200px; overflow-y: auto; padding: 8px 0;
+  height: 200px; min-height: 80px; max-height: 60vh;
+  overflow-y: auto; resize: vertical; padding: 8px 0;
   font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
   font-size: 11px; line-height: 1.6;
   scroll-behavior: smooth;
@@ -438,7 +448,7 @@ body {
 .pagination { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 12px 16px; }
 .page-btn {
   padding: 6px 14px; border: 1px solid var(--glass-border); border-radius: 20px;
-  background: var(--white); color: var(--text-light); font-size: 12px; font-weight: 600;
+  background: var(--input-bg); color: var(--text-light); font-size: 12px; font-weight: 600;
   cursor: pointer; transition: all 0.2s;
 }
 .page-btn:hover { background: var(--pink-light); color: var(--pink-dark); }
@@ -508,18 +518,18 @@ body {
 
 /* ═══════════ SCANNER TAB ═══════════ */
 .scan-input-group {
-  padding: 16px; background: rgba(255,255,255,0.5);
+  padding: 16px; background: var(--card-bg);
   border-radius: 14px; margin-bottom: 16px;
-  border: 1px solid rgba(248,165,194,0.2);
+  border: 1px solid var(--glass-border);
 }
 .scan-input-row {
   display: flex; gap: 10px; align-items: stretch;
 }
 .scan-url-input {
   flex: 1; padding: 12px 16px; border-radius: 12px;
-  border: 2px solid rgba(248,165,194,0.3); background: rgba(255,255,255,0.8);
+  border: 2px solid rgba(244,114,182,0.3); background: var(--input-bg);
   font-size: 14px; font-family: 'SF Mono', 'Fira Code', monospace;
-  color: var(--text-dark); outline: none; transition: border-color 0.3s;
+  color: var(--text); outline: none; transition: border-color 0.3s;
 }
 .scan-url-input:focus {
   border-color: var(--pink);
@@ -544,9 +554,9 @@ body {
   text-align: center; letter-spacing: 0.3px;
 }
 .scan-progress {
-  padding: 16px; background: rgba(255,255,255,0.5);
+  padding: 16px; background: var(--card-bg);
   border-radius: 14px; margin-bottom: 16px;
-  border: 1px solid rgba(248,165,194,0.15);
+  border: 1px solid var(--glass-border);
 }
 .scan-progress-header {
   display: flex; justify-content: space-between; align-items: center;
@@ -578,9 +588,9 @@ body {
   gap: 10px; margin-bottom: 16px;
 }
 .scan-summary-card {
-  background: rgba(255,255,255,0.6); border-radius: 12px;
+  background: var(--card-bg); border-radius: 12px;
   padding: 14px; text-align: center;
-  border: 1px solid rgba(248,165,194,0.15);
+  border: 1px solid var(--glass-border);
 }
 .scan-summary-card .ssc-value {
   font-size: 22px; font-weight: 800; color: var(--pink);
@@ -593,9 +603,9 @@ body {
   letter-spacing: 0.5px; margin-top: 4px;
 }
 .scan-result-section {
-  background: rgba(255,255,255,0.5); border-radius: 14px;
+  background: var(--card-bg); border-radius: 14px;
   margin-bottom: 12px; overflow: hidden;
-  border: 1px solid rgba(248,165,194,0.12);
+  border: 1px solid var(--glass-border);
 }
 .scan-section-title {
   padding: 12px 16px; font-weight: 700; font-size: 13px;
@@ -632,16 +642,16 @@ body {
 
 /* ═══════════ KEY CHECKER TAB ═══════════ */
 .kc-input-group {
-  padding: 16px; background: rgba(255,255,255,0.5);
+  padding: 16px; background: var(--card-bg);
   border-radius: 14px; margin-bottom: 16px;
-  border: 1px solid rgba(248,165,194,0.2);
+  border: 1px solid var(--glass-border);
 }
 .kc-mode-toggle {
   display: flex; gap: 8px; margin-bottom: 12px;
 }
 .kc-mode-btn {
   flex: 1; padding: 10px; border-radius: 10px;
-  border: 2px solid rgba(248,165,194,0.2); background: rgba(255,255,255,0.6);
+  border: 2px solid var(--glass-border); background: var(--input-bg);
   font-size: 13px; font-weight: 600; cursor: pointer;
   color: var(--text-light); transition: all 0.3s;
 }
@@ -652,8 +662,8 @@ body {
 .kc-manual-select { margin-bottom: 12px; }
 .kc-select {
   width: 100%; padding: 10px 14px; border-radius: 10px;
-  border: 2px solid rgba(248,165,194,0.2); background: rgba(255,255,255,0.8);
-  font-size: 13px; color: var(--text-dark); outline: none;
+  border: 2px solid var(--glass-border); background: var(--input-bg);
+  font-size: 13px; color: var(--text); outline: none;
   -webkit-appearance: none; appearance: none; cursor: pointer;
 }
 .kc-select:focus { border-color: var(--pink); }
@@ -661,16 +671,16 @@ body {
   display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px;
 }
 .kc-cat-btn {
-  padding: 5px 12px; border-radius: 8px; border: 1px solid rgba(248,165,194,0.2);
-  background: rgba(255,255,255,0.5); font-size: 11px; cursor: pointer;
+  padding: 5px 12px; border-radius: 8px; border: 1px solid var(--glass-border);
+  background: var(--input-bg); font-size: 11px; cursor: pointer;
   color: var(--text-light); transition: all 0.2s;
 }
 .kc-cat-btn.active { background: var(--pink); color: white; border-color: var(--pink); }
 .kc-key-input {
   width: 100%; padding: 12px 14px; border-radius: 12px;
-  border: 2px solid rgba(248,165,194,0.2); background: rgba(255,255,255,0.8);
+  border: 2px solid var(--glass-border); background: var(--input-bg);
   font-size: 13px; font-family: 'SF Mono', 'Fira Code', monospace;
-  color: var(--text-dark); outline: none; resize: vertical;
+  color: var(--text); outline: none; resize: vertical;
   transition: border-color 0.3s; box-sizing: border-box;
 }
 .kc-key-input:focus {
@@ -709,8 +719,8 @@ body {
 .kc-stat.kc-error { color: #f39c12; }
 .kc-result-item {
   padding: 14px; margin-bottom: 10px; border-radius: 12px;
-  background: rgba(255,255,255,0.6);
-  border: 1px solid rgba(248,165,194,0.12);
+  background: var(--card-bg);
+  border: 1px solid var(--glass-border);
   transition: all 0.2s;
 }
 .kc-result-item.live {
@@ -795,10 +805,10 @@ body.dark-mode .header {
   background: rgba(26, 22, 37, 0.85);
 }
 body.dark-mode .data-search {
-  background: var(--white); color: var(--text); border-color: var(--glass-border);
+  background: var(--input-bg); color: var(--text); border-color: var(--glass-border);
 }
 body.dark-mode .data-filter-btn {
-  background: var(--white); color: var(--text-light); border-color: var(--glass-border);
+  background: var(--input-bg); color: var(--text-light); border-color: var(--glass-border);
 }
 
 /* ═══════════════════ UPTIME BAR ═══════════════════ */
@@ -824,7 +834,9 @@ body.dark-mode .data-filter-btn {
   border: 1px solid var(--glass-border); border-radius: var(--radius);
   padding: 12px; box-shadow: 0 4px 15px var(--shadow);
   display: flex; flex-direction: column; align-items: center;
+  transition: border-color 0.25s, box-shadow 0.25s;
 }
+.chart-card:hover { border-color: rgba(167,139,250,0.45); box-shadow: 0 0 20px rgba(167,139,250,0.18), 0 6px 20px var(--shadow); }
 .chart-title {
   font-size: 11px; font-weight: 700; color: var(--text-light);
   text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;
@@ -901,7 +913,7 @@ body.dark-mode .data-filter-btn {
 }
 .sort-btn {
   font-size: 10px; padding: 3px 8px; border-radius: 10px;
-  border: 1px solid var(--glass-border); background: var(--white);
+  border: 1px solid var(--glass-border); background: var(--input-bg);
   color: var(--text-light); cursor: pointer; font-weight: 600;
   transition: all 0.2s;
 }
@@ -926,15 +938,15 @@ body.dark-mode .data-filter-btn {
 .ms-title { font-size: 14px; font-weight: 700; color: var(--pink-dark); }
 .ms-toggle-opts {
   font-size: 11px; padding: 4px 10px; border-radius: 10px;
-  border: 1px solid var(--glass-border); background: var(--white);
+  border: 1px solid var(--glass-border); background: var(--input-bg);
   color: var(--text-light); cursor: pointer; font-weight: 600;
 }
 .ms-input-row { display: flex; gap: 8px; align-items: stretch; }
 .ms-url-input {
   flex: 1; padding: 10px 14px; border-radius: 12px;
-  border: 2px solid rgba(248,165,194,0.3); background: rgba(255,255,255,0.8);
+  border: 2px solid rgba(244,114,182,0.3); background: var(--input-bg);
   font-size: 13px; font-family: 'SF Mono', 'Fira Code', monospace;
-  color: var(--text-dark); outline: none; transition: border-color 0.3s;
+  color: var(--text); outline: none; transition: border-color 0.3s;
 }
 .ms-url-input:focus { border-color: var(--pink); }
 .ms-scan-btn {
@@ -968,7 +980,7 @@ body.dark-mode .data-filter-btn {
 }
 .ms-preset-btns button {
   flex: 1; padding: 6px 0; border-radius: 8px;
-  border: 1px solid var(--glass-border); background: var(--white);
+  border: 1px solid var(--glass-border); background: var(--input-bg);
   font-size: 11px; font-weight: 600; color: var(--text-light); cursor: pointer;
 }
 .ms-preset-btns button:active { background: var(--pink-light); }
@@ -1005,14 +1017,14 @@ body.dark-mode .data-filter-btn {
   margin-top: 10px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
 }
 .ms-result-card {
-  background: rgba(255,255,255,0.6); border-radius: 10px;
+  background: var(--card-bg); border-radius: 10px;
   padding: 8px; text-align: center; border: 1px solid var(--glass-border);
 }
 .ms-result-val { font-size: 18px; font-weight: 800; color: var(--pink-dark); }
 .ms-result-lbl { font-size: 10px; color: var(--text-dim); margin-top: 2px; }
 .ms-clear-btn {
   width: 100%; margin-top: 10px; padding: 10px; border-radius: 10px;
-  border: 1px solid var(--glass-border); background: var(--white);
+  border: 1px solid var(--glass-border); background: var(--input-bg);
   font-size: 12px; font-weight: 600; color: var(--text-light); cursor: pointer;
 }
 .ms-clear-btn:active { background: var(--pink-light); }
@@ -1031,6 +1043,126 @@ body.dark-mode .data-filter-btn {
   0% { opacity: 0.3; transform: translateX(-40px); }
   100% { opacity: 1; transform: translateX(0); }
 }
+
+
+/* ═══════════════════ SKELETON SHIMMER ═══════════════════ */
+@keyframes shimmer {
+  0%   { background-position: -600px 0; }
+  100% { background-position:  600px 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, rgba(244,114,182,0.06) 25%, rgba(244,114,182,0.14) 37%, rgba(244,114,182,0.06) 63%);
+  background-size: 600px 100%;
+  animation: shimmer 1.4s infinite linear;
+  border-radius: 8px;
+}
+.skeleton-line  { height: 12px; margin: 6px 0; border-radius: 6px; }
+.skeleton-line.wide { width: 80%; }
+.skeleton-line.med  { width: 55%; }
+.skeleton-line.short { width: 35%; }
+.skeleton-card  { height: 60px; border-radius: var(--radius); margin-bottom: 8px; }
+
+/* ═══════════════════ MINI STATUS BAR ═══════════════════ */
+.mini-status-bar {
+  display: none;
+  align-items: center; justify-content: space-between;
+  padding: 5px 16px;
+  background: rgba(20,5,35,0.9);
+  border-bottom: 1px solid var(--glass-border);
+  font-size: 11px; font-weight: 600;
+  backdrop-filter: blur(10px);
+  position: sticky; top: 0; z-index: 99;
+  gap: 8px;
+}
+.mini-status-bar.visible { display: flex; }
+.msb-url {
+  flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--lavender); font-family: 'SF Mono', monospace; font-size: 10px;
+}
+.msb-progress { color: var(--pink-dark); font-weight: 700; min-width: 38px; text-align: right; }
+.msb-elapsed  { color: var(--text-dim); font-family: 'SF Mono', monospace; min-width: 40px; text-align: right; }
+.msb-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); animation: pulse 1.5s infinite; flex-shrink: 0; }
+
+/* ═══════════════════ BOTTOM NAV ═══════════════════ */
+.bottom-nav {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 200;
+  display: flex; height: 62px;
+  background: rgba(8,1,18,0.97);
+  border-top: 1px solid rgba(244,114,182,0.18);
+  backdrop-filter: blur(24px) saturate(1.4);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: 0 -4px 20px rgba(180,40,160,0.15);
+  safe-area-inset-bottom: env(safe-area-inset-bottom);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.bn-btn {
+  flex: 1; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 3px; border: none; background: transparent;
+  cursor: pointer; padding: 6px 2px; transition: all 0.2s ease;
+  color: var(--text-dim);
+}
+.bn-btn:hover { color: var(--text-light); }
+.bn-btn.active { color: var(--pink-dark); }
+.bn-btn.active .bn-icon { filter: drop-shadow(0 0 6px rgba(244,114,182,0.6)); }
+.bn-icon { font-size: 20px; line-height: 1; }
+.bn-label { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }
+.bn-badge {
+  position: absolute; top: 4px;
+  min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+  background: var(--pink-dark); color: #fff;
+  font-size: 9px; font-weight: 800;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 6px rgba(244,114,182,0.5);
+}
+.bn-btn-inner { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.bn-active-dot {
+  width: 4px; height: 4px; border-radius: 50%; background: var(--pink-dark);
+  opacity: 0; transition: opacity 0.2s; margin-top: -2px;
+}
+.bn-btn.active .bn-active-dot { opacity: 1; }
+
+/* SUB-TAB STRIP */
+.sub-tabs-strip {
+  display: none; overflow-x: auto; gap: 6px;
+  padding: 6px 12px; scrollbar-width: none;
+  background: rgba(12,3,22,0.92);
+  border-bottom: 1px solid var(--glass-border);
+  backdrop-filter: blur(16px);
+}
+.sub-tabs-strip::-webkit-scrollbar { display: none; }
+.sub-tabs-strip.visible { display: flex; }
+.sub-tab-btn {
+  flex-shrink: 0; padding: 5px 12px; border: 1px solid var(--glass-border);
+  border-radius: 16px; background: transparent; color: var(--text-light);
+  font-size: 12px; font-weight: 600; cursor: pointer;
+  transition: all 0.2s; white-space: nowrap; font-family: 'Outfit', sans-serif;
+}
+.sub-tab-btn:hover  { background: rgba(244,114,182,0.12); color: var(--pink); border-color: rgba(244,114,182,0.3); }
+.sub-tab-btn.active {
+  background: linear-gradient(135deg, rgba(244,114,182,0.25), rgba(167,139,250,0.2));
+  color: var(--pink-light); border-color: var(--pink);
+  box-shadow: 0 0 10px rgba(244,114,182,0.15);
+}
+.sub-tab-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+  background: rgba(255,255,255,0.2); font-size: 9px; font-weight: 800; margin-left: 4px;
+}
+
+/* MAIN padding for bottom nav */
+.main { padding-bottom: 80px !important; }
+
+/* HIDE old nav-tabs on all screen sizes (replaced by bottom-nav + sub-tabs) */
+.nav-tabs { display: none !important; }
+
+/* ═══════════════════ EXPORT BUTTON ═══════════════════ */
+.export-btn {
+  padding: 3px 10px; border: 1px solid var(--glass-border); border-radius: 12px;
+  background: var(--input-bg); color: var(--lavender-dark);
+  font-size: 10px; font-weight: 700; cursor: pointer; transition: all 0.2s;
+}
+.export-btn:hover { background: rgba(167,139,250,0.15); border-color: var(--lavender); color: var(--lavender); }
+
 
 </style>
 </head>
@@ -1078,6 +1210,18 @@ body.dark-mode .data-filter-btn {
   </div>
 </div>
 
+<!-- Mini Scan Status Bar -->
+<div class="mini-status-bar" id="miniStatusBar">
+  <span class="msb-dot" id="msbDot"></span>
+  <span class="msb-url" id="msbUrl">Scanning...</span>
+  <span class="msb-progress" id="msbProgress">0%</span>
+  <span class="msb-elapsed" id="msbElapsed">0s</span>
+</div>
+<!-- Sub-tabs strip -->
+<div class="sub-tabs-strip" id="subTabsStrip"></div>
+
+
+
 <!-- Main Content -->
 <div class="main">
 
@@ -1090,7 +1234,7 @@ body.dark-mode .data-filter-btn {
         <button class="ms-toggle-opts" id="msOptsBtn" onclick="toggleScanOpts()">⚙️ Options</button>
       </div>
       <div class="ms-input-row">
-        <input type="text" id="dashScanUrl" class="ms-url-input" placeholder="Enter URL to scan..." autocomplete="off" spellcheck="false">
+        <input type="text" id="dashScanUrl" class="ms-url-input" placeholder="Enter URL to scan..." autocomplete="off" spellcheck="false" onblur="this.value=this.value.trim().replace(/\/+$/,'')">
         <button class="ms-scan-btn" id="dashScanBtn" onclick="dashStartScan()">
           <span id="dashScanIcon">🚀</span> <span id="dashScanText">Scan</span>
         </button>
@@ -1162,36 +1306,60 @@ body.dark-mode .data-filter-btn {
       <div class="stat-card" onclick="switchTab('cards')">
         <div class="stat-icon">💳</div>
         <div class="stat-value" id="statCards">0</div>
+        <canvas id="sparkCards" width="80" height="20" style="width:80px;height:20px;margin-top:3px;opacity:0.7"></canvas>
+        
+        <canvas id="sparkCards" width="80" height="20" style="width:80px;height:20px;margin-top:3px;opacity:0.7"></canvas>
+        
         <div class="stat-label">Cards</div>
         <div class="stat-hint">tap to view →</div>
       </div>
       <div class="stat-card" onclick="switchTab('secrets')">
         <div class="stat-icon">🔑</div>
         <div class="stat-value" id="statSecrets">0</div>
+        <canvas id="sparkSecrets" width="80" height="20" style="width:80px;height:20px;margin-top:3px;opacity:0.7"></canvas>
+        
+        <canvas id="sparkSecrets" width="80" height="20" style="width:80px;height:20px;margin-top:3px;opacity:0.7"></canvas>
+        
         <div class="stat-label">Secrets</div>
         <div class="stat-hint">tap to view →</div>
       </div>
       <div class="stat-card" onclick="switchTab('keys')">
         <div class="stat-icon">🗝️</div>
         <div class="stat-value" id="statKeys">0</div>
+        <canvas id="sparkKeys" width="80" height="20" style="width:80px;height:20px;margin-top:3px;opacity:0.7"></canvas>
+        
+        <canvas id="sparkKeys" width="80" height="20" style="width:80px;height:20px;margin-top:3px;opacity:0.7"></canvas>
+        
         <div class="stat-label">Gateway Keys</div>
         <div class="stat-hint">tap to view →</div>
       </div>
       <div class="stat-card" onclick="switchTab('vulns')">
         <div class="stat-icon">💉</div>
         <div class="stat-value" id="statSQLi">0</div>
+        <canvas id="sparkSQLi" width="80" height="20" style="width:80px;height:20px;margin-top:3px;opacity:0.7"></canvas>
+        
+        <canvas id="sparkSQLi" width="80" height="20" style="width:80px;height:20px;margin-top:3px;opacity:0.7"></canvas>
+        
         <div class="stat-label">SQLi Vulns</div>
         <div class="stat-hint">tap to view →</div>
       </div>
       <div class="stat-card" onclick="switchTab('dorks')">
         <div class="stat-icon">🎯</div>
         <div class="stat-value" id="statDorks">0</div>
+        <canvas id="sparkDorks" width="80" height="20" style="width:80px;height:20px;margin-top:3px;opacity:0.7"></canvas>
+        
+        <canvas id="sparkDorks" width="80" height="20" style="width:80px;height:20px;margin-top:3px;opacity:0.7"></canvas>
+        
         <div class="stat-label">Dorks Processed</div>
         <div class="stat-hint">tap to view →</div>
       </div>
       <div class="stat-card" onclick="switchTab('engines')">
         <div class="stat-icon">🔍</div>
         <div class="stat-value" id="statURLs">0</div>
+        <canvas id="sparkURLs" width="80" height="20" style="width:80px;height:20px;margin-top:3px;opacity:0.7"></canvas>
+        
+        <canvas id="sparkURLs" width="80" height="20" style="width:80px;height:20px;margin-top:3px;opacity:0.7"></canvas>
+        
         <div class="stat-label">URLs Scanned</div>
         <div class="stat-hint">tap to view →</div>
       </div>
@@ -1275,6 +1443,8 @@ body.dark-mode .data-filter-btn {
     <div class="data-section">
       <div class="data-header">
         <span class="data-title">💳 Card Data</span>
+        <div style="display:flex;align-items:center;gap:6px"><button class="export-btn" onclick="exportData('cards','csv')">⬇ CSV</button><button class="export-btn" onclick="exportData('cards','json')">⬇ JSON</button></div>
+        <div style="display:flex;align-items:center;gap:6px"><button class="export-btn" onclick="exportData('cards','csv')">⬇ CSV</button><button class="export-btn" onclick="exportData('cards','json')">⬇ JSON</button></div>
         <span class="data-count" id="cardsTotal">0 total</span>
       </div>
       <div class="data-toolbar">
@@ -1292,6 +1462,8 @@ body.dark-mode .data-filter-btn {
     <div class="data-section">
       <div class="data-header">
         <span class="data-title">🔑 Secrets</span>
+        <div style="display:flex;align-items:center;gap:6px"><button class="export-btn" onclick="exportData('secrets','csv')">⬇ CSV</button><button class="export-btn" onclick="exportData('secrets','json')">⬇ JSON</button></div>
+        <div style="display:flex;align-items:center;gap:6px"><button class="export-btn" onclick="exportData('secrets','csv')">⬇ CSV</button><button class="export-btn" onclick="exportData('secrets','json')">⬇ JSON</button></div>
         <span class="data-count" id="secretsTotal">0 total</span>
       </div>
       <div class="data-toolbar">
@@ -1310,6 +1482,8 @@ body.dark-mode .data-filter-btn {
     <div class="data-section">
       <div class="data-header">
         <span class="data-title">🗝️ Gateway Keys</span>
+        <div style="display:flex;align-items:center;gap:6px"><button class="export-btn" onclick="exportData('keys','csv')">⬇ CSV</button><button class="export-btn" onclick="exportData('keys','json')">⬇ JSON</button></div>
+        <div style="display:flex;align-items:center;gap:6px"><button class="export-btn" onclick="exportData('keys','csv')">⬇ CSV</button><button class="export-btn" onclick="exportData('keys','json')">⬇ JSON</button></div>
         <span class="data-count" id="keysTotal">0 total</span>
       </div>
       <div class="data-toolbar">
@@ -1327,6 +1501,8 @@ body.dark-mode .data-filter-btn {
     <div class="data-section">
       <div class="data-header">
         <span class="data-title">⚡ Vulnerable URLs</span>
+        <div style="display:flex;align-items:center;gap:6px"><button class="export-btn" onclick="exportData('vulns','csv')">⬇ CSV</button><button class="export-btn" onclick="exportData('vulns','json')">⬇ JSON</button></div>
+        <div style="display:flex;align-items:center;gap:6px"><button class="export-btn" onclick="exportData('vulns','csv')">⬇ CSV</button><button class="export-btn" onclick="exportData('vulns','json')">⬇ JSON</button></div>
         <span class="data-count" id="vulnsTotal">0 total</span>
       </div>
       <div class="data-toolbar">
@@ -1344,6 +1520,8 @@ body.dark-mode .data-filter-btn {
     <div class="data-section">
       <div class="data-header">
         <span class="data-title">🔓 Credentials</span>
+        <div style="display:flex;align-items:center;gap:6px"><button class="export-btn" onclick="exportData('creds','csv')">⬇ CSV</button><button class="export-btn" onclick="exportData('creds','json')">⬇ JSON</button></div>
+        <div style="display:flex;align-items:center;gap:6px"><button class="export-btn" onclick="exportData('creds','csv')">⬇ CSV</button><button class="export-btn" onclick="exportData('creds','json')">⬇ JSON</button></div>
         <span class="data-count" id="credsTotal">0 total</span>
       </div>
       <div class="data-toolbar">
@@ -1416,7 +1594,7 @@ body.dark-mode .data-filter-btn {
       <!-- Scan Input -->
       <div class="scan-input-group">
         <div class="scan-input-row">
-          <input type="text" id="scanUrlInput" class="scan-url-input" placeholder="Enter URL to scan (e.g. example.com)" autocomplete="off" spellcheck="false">
+          <input type="text" id="scanUrlInput" class="scan-url-input" placeholder="Enter URL to scan (e.g. example.com)" autocomplete="off" spellcheck="false" onblur="this.value=this.value.trim().replace(/\/+$/,'')">
           <button class="scan-btn" id="scanStartBtn" onclick="startScan()">
             <span id="scanBtnIcon">🚀</span> <span id="scanBtnText">Scan</span>
           </button>
@@ -1528,6 +1706,8 @@ body.dark-mode .data-filter-btn {
     <div class="data-section">
       <div class="data-header">
         <span class="data-title">📦 Database Dumps</span>
+        <div style="display:flex;align-items:center;gap:6px"><button class="export-btn" onclick="exportData('dumps','csv')">⬇ CSV</button><button class="export-btn" onclick="exportData('dumps','json')">⬇ JSON</button></div>
+        <div style="display:flex;align-items:center;gap:6px"><button class="export-btn" onclick="exportData('dumps','csv')">⬇ CSV</button><button class="export-btn" onclick="exportData('dumps','json')">⬇ JSON</button></div>
         <span class="data-count" id="dumpsTotal">0 total</span>
       </div>
       <div class="data-toolbar">
@@ -1755,136 +1935,320 @@ body.dark-mode .data-filter-btn {
 </div>
 
 <script>
-/* ═══════════════════ CHERRY BLOSSOM PETALS ═══════════════════ */
+/* ═══════════════════ CHERRY BLOSSOM – wind sway ═══════════════════ */
 class Petal {
-  constructor(config) {
-    this.customClass      = config.customClass      || '';
-    this.x                = config.x                || 0;
-    this.y                = config.y                || 0;
-    this.z                = config.z                || 0;
-    this.xSpeedVariation  = config.xSpeedVariation  || 0;
-    this.ySpeed           = config.ySpeed           || 0;
-    this.rotation = { axis: 'X', value: 0, speed: 0, x: 0 };
-    if (config.rotation && typeof config.rotation === 'object') {
-      this.rotation.axis  = config.rotation.axis  || this.rotation.axis;
-      this.rotation.value = config.rotation.value || this.rotation.value;
-      this.rotation.speed = config.rotation.speed || this.rotation.speed;
-      this.rotation.x     = config.rotation.x     || this.rotation.x;
-    }
+  constructor(customClass) {
     this.el = document.createElement('div');
-    this.el.className = 'petal ' + this.customClass;
-    this.el.style.position           = 'absolute';
+    this.el.className = 'petal ' + customClass;
+    this.el.style.position = 'absolute';
     this.el.style.backfaceVisibility = 'visible';
+    this.el.style.willChange = 'transform';
+    this.baseX = 0; this.y = 0; this.z = 0;
+    this.swayAmp = 30; this.swayFreq = 0.025; this.phase = 0;
+    this.swayAmp2 = 10; this.swayFreq2 = 0.07; this.phase2 = 0;
+    this.ySpeed = 0.8; this.yPhase = 0; this.yFreq = 0.018;
+    this.windResponse = 0.6;  // how much global wind affects this petal (0–1)
+    this.rotation = { axis: 'X', value: 0, speed: 4, x: 0 };
   }
+}
+
+/* Global wind state – slow oscillating "gusts" */
+var _wind = {
+  angle: 0,         // current wind direction angle (radians)
+  speed: 0,         // current gust magnitude (px)
+  targetSpeed: 0,
+  angleV: 0,
+  t: 0,
+};
+
+function _stepWind() {
+  _wind.t += 0.005;
+  // Base breeze: two superimposed slow sine waves → appears almost random but is cyclic
+  _wind.speed = 28 * Math.sin(_wind.t * 0.7) + 16 * Math.sin(_wind.t * 1.7 + 1.1);
+  // Side drift: very slow ±10 px over long period (petals drift left/right with wind)
+  _wind.drift = 8 * Math.sin(_wind.t * 0.3 + 0.4);
 }
 
 class BlossomScene {
   constructor(config) {
     const container = document.getElementById(config.id);
-    if (!container) throw new Error('BlossomScene: container #' + config.id + ' not found');
-    this.container    = container;
-    this.petals       = [];
-    this.numPetals    = config.numPetals    || 40;
-    this.petalsTypes  = config.petalsTypes;
-    this.gravity      = config.gravity      || 0.8;
-    this.windMaxSpeed = config.windMaxSpeed || 4;
-    this.windMagnitude = 0.2;
-    this.windDuration  = 0;
-    this.timer = 0;
-    this.width  = this.container.offsetWidth;
-    this.height = this.container.offsetHeight;
+    if (!container) return;
+    this.container = container;
+    this.petals    = [];
+    this.numPetals = config.numPetals || 45;
+    this.types     = config.types;
+    this.timer     = 0;
+    this.width     = window.innerWidth;
+    this.height    = window.innerHeight;
 
-    this.placeholder = document.createElement('div');
-    this.placeholder.style.transformStyle = 'preserve-3d';
-    this.placeholder.style.width  = this.width  + 'px';
-    this.placeholder.style.height = this.height + 'px';
-    this.container.appendChild(this.placeholder);
+    this.wrap = document.createElement('div');
+    this.wrap.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;transform-style:preserve-3d;pointer-events:none';
+    this.container.appendChild(this.wrap);
 
-    this.createPetals();
-    requestAnimationFrame(this.updateFrame.bind(this));
-  }
-
-  resetPetal(petal) {
-    petal.x = this.width * 2 - Math.random() * this.width * 1.75;
-    petal.y = petal.el.offsetHeight * -1;
-    petal.z = Math.random() * 200;
-    if (petal.x > this.width) {
-      petal.x = this.width + petal.el.offsetWidth;
-      petal.y = Math.random() * this.height / 2;
-    }
-    petal.rotation.speed = Math.random() * 10;
-    const rAxis = Math.random();
-    if (rAxis > 0.5) {
-      petal.rotation.axis = 'X';
-    } else if (rAxis > 0.25) {
-      petal.rotation.axis = 'Y';
-      petal.rotation.x    = Math.random() * 180 + 90;
-    } else {
-      petal.rotation.axis  = 'Z';
-      petal.rotation.x     = Math.random() * 360 - 180;
-      petal.rotation.speed = Math.random() * 3;
-    }
-    petal.xSpeedVariation = Math.random() * 0.8 - 0.4;
-    petal.ySpeed          = Math.random() + this.gravity;
-    return petal;
-  }
-
-  calculateWindSpeed(t, y) {
-    const a = this.windMagnitude / 2 * (this.height - 2 * y / 3) / this.height;
-    return a * Math.sin(2 * Math.PI / this.windDuration * t + (3 * Math.PI / 2)) + a;
-  }
-
-  updatePetal(petal) {
-    const xSpeed = this.calculateWindSpeed(this.timer, petal.y) + petal.xSpeedVariation;
-    petal.x -= xSpeed;
-    petal.y += petal.ySpeed;
-    petal.rotation.value += petal.rotation.speed;
-    let t = `translateX(${petal.x}px) translateY(${petal.y}px) translateZ(${petal.z}px) rotate${petal.rotation.axis}(${petal.rotation.value}deg)`;
-    if (petal.rotation.axis !== 'X') t += ` rotateX(${petal.rotation.x}deg)`;
-    petal.el.style.transform = t;
-    if (petal.x < -10 || petal.y > this.height + 10) this.resetPetal(petal);
-  }
-
-  updateWind() {
-    this.windMagnitude = Math.random() * this.windMaxSpeed;
-    this.windDuration  = this.windMagnitude * 50 + (Math.random() * 20 - 10);
-  }
-
-  createPetals() {
     for (let i = 0; i < this.numPetals; i++) {
-      const type  = this.petalsTypes[Math.floor(Math.random() * this.petalsTypes.length)];
-      const petal = new Petal({ customClass: type.customClass });
-      this.resetPetal(petal);
+      const type  = this.types[i % this.types.length];
+      const petal = new Petal(type);
+      this._reset(petal, true);
       this.petals.push(petal);
-      this.placeholder.appendChild(petal.el);
+      this.wrap.appendChild(petal.el);
+    }
+
+    window.addEventListener('resize', () => {
+      this.width  = window.innerWidth;
+      this.height = window.innerHeight;
+    });
+    requestAnimationFrame(this._frame.bind(this));
+  }
+
+  _reset(petal, scatter) {
+    petal.baseX      = Math.random() * this.width;
+    petal.y          = scatter ? Math.random() * this.height : -18;
+    petal.z          = Math.random() * 160;
+
+    // Primary sway: slow, wide back-and-forth (the "main swing")
+    petal.swayAmp    = 30 + Math.random() * 30;   // 30–60 px
+    petal.swayFreq   = 0.008 + Math.random() * 0.014; // very slow oscillation
+    petal.phase      = Math.random() * Math.PI * 2;
+
+    // Secondary sway: faster, smaller ripple on top of primary (gives organic flutter)
+    petal.swayAmp2   = 6 + Math.random() * 12;
+    petal.swayFreq2  = 0.04 + Math.random() * 0.05;
+    petal.phase2     = Math.random() * Math.PI * 2;
+
+    // Vertical bobbing: very slight (±2px) as if carried by updrafts
+    petal.yFreq      = 0.012 + Math.random() * 0.015;
+    petal.yPhase     = Math.random() * Math.PI * 2;
+    petal.yAmp       = 1.2 + Math.random() * 2.0;
+
+    // Fall speed: slow, petals mostly float
+    petal.ySpeed     = 0.30 + Math.random() * 0.55;
+
+    // Wind sensitivity: petals respond differently to global wind
+    petal.windResponse = 0.3 + Math.random() * 0.7;
+
+    // 3-D tumble
+    const rng = Math.random();
+    if (rng > 0.55) {
+      petal.rotation.axis = 'X'; petal.rotation.x = 0;
+    } else if (rng > 0.3) {
+      petal.rotation.axis = 'Y'; petal.rotation.x = Math.random() * 180 + 90;
+    } else {
+      petal.rotation.axis = 'Z'; petal.rotation.x = Math.random() * 360 - 180;
+    }
+    petal.rotation.value = Math.random() * 360;
+    petal.rotation.speed = 0.8 + Math.random() * 3.5;  // slower spin = more natural
+  }
+
+  _update(petal) {
+    const t = this.timer;
+
+    // Primary back-and-forth sway (most visible motion)
+    const sway1 = petal.swayAmp  * Math.sin(t * petal.swayFreq  + petal.phase);
+    // Secondary flutter (smaller ripple)
+    const sway2 = petal.swayAmp2 * Math.sin(t * petal.swayFreq2 + petal.phase2);
+    // Global wind nudge (all petals pushed same direction, but with personal multiplier)
+    const windX = _wind.speed * petal.windResponse * 0.35;
+    const windDrift = _wind.drift * petal.windResponse * 0.15;
+
+    const x = petal.baseX + sway1 + sway2 + windX + windDrift;
+
+    // Vertical: fall + gentle vertical bob (petals slow down on upstroke)
+    const yBob = petal.yAmp * Math.sin(t * petal.yFreq + petal.yPhase);
+    petal.y   += petal.ySpeed + yBob * 0.04;  // bob barely affects fall rate
+
+    petal.rotation.value += petal.rotation.speed;
+
+    let tx = `translateX(${x.toFixed(1)}px) translateY(${petal.y.toFixed(1)}px) translateZ(${petal.z}px) rotate${petal.rotation.axis}(${petal.rotation.value.toFixed(1)}deg)`;
+    if (petal.rotation.axis !== 'X') tx += ` rotateX(${petal.rotation.x}deg)`;
+    petal.el.style.transform = tx;
+
+    if (petal.y > this.height + 20 || x < -100 || x > this.width + 100) {
+      this._reset(petal, false);
     }
   }
 
-  updateFrame() {
-    if (this.timer === this.windDuration) {
-      this.updateWind();
-      this.timer = 0;
-    }
-    for (let i = 0; i < this.petals.length; i++) this.updatePetal(this.petals[i]);
+  _frame() {
+    _stepWind();
+    for (let i = 0; i < this.petals.length; i++) this._update(this.petals[i]);
     this.timer++;
-    requestAnimationFrame(this.updateFrame.bind(this));
+    requestAnimationFrame(this._frame.bind(this));
   }
 }
 
-// Initialise BlossomScene
-const _blossomPetalTypes = [
-  new Petal({ customClass: 'petal-style1' }),
-  new Petal({ customClass: 'petal-style2' }),
-  new Petal({ customClass: 'petal-style3' }),
-  new Petal({ customClass: 'petal-style4' }),
-];
 new BlossomScene({
   id: 'cherryContainer',
-  petalsTypes: _blossomPetalTypes,
-  numPetals:   45,
-  gravity:     0.45,
-  windMaxSpeed: 3,
+  types: ['petal-style1','petal-style2','petal-style3','petal-style4'],
+  numPetals: 45,
 });
+
+
+/* ═══════════════════ DYNAMIC TITLE ═══════════════════ */
+var _titleBase = 'MadyDorker Panel';
+var _titleNewCount = 0;
+function _flashTitle(label) {
+  _titleNewCount++;
+  document.title = '(' + _titleNewCount + ' new) ' + _titleBase;
+  clearTimeout(window._titleTimer);
+  window._titleTimer = setTimeout(function() {
+    _titleNewCount = 0;
+    document.title = _titleBase;
+  }, 8000);
+}
+document.addEventListener('visibilitychange', function() {
+  if (!document.hidden) { _titleNewCount = 0; document.title = _titleBase; }
+});
+
+/* ═══════════════════ EXPORT DATA ═══════════════════ */
+var _exportCaches = {
+  cards:   function() { return _cardsCache; },
+  secrets: function() { return _secretsCache; },
+  keys:    function() { return _keysCache; },
+  vulns:   function() { return _vulnsCache; },
+  creds:   function() { return []; },
+  dumps:   function() { return []; },
+};
+function exportData(tab, fmt) {
+  var rows = (_exportCaches[tab] && _exportCaches[tab]()) || [];
+  if (!rows.length) { showToast('⚠️ No data to export'); return; }
+  var blob, ext;
+  if (fmt === 'json') {
+    blob = new Blob([JSON.stringify(rows, null, 2)], {type:'application/json'});
+    ext = 'json';
+  } else {
+    var keys = Object.keys(rows[0] || {});
+    var csv  = keys.join(',') + '\n' + rows.map(function(r) {
+      return keys.map(function(k) {
+        var v = (r[k] != null ? String(r[k]) : '').replace(/"/g,'""');
+        return '"' + v + '"';
+      }).join(',');
+    }).join('\n');
+    blob = new Blob([csv], {type:'text/csv'});
+    ext = 'csv';
+  }
+  var url = URL.createObjectURL(blob);
+  var a   = document.createElement('a');
+  a.href  = url; a.download = tab + '_export.' + ext;
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast('✅ Exported ' + rows.length + ' rows as ' + ext.toUpperCase());
+}
+
+/* ═══════════════════ STAT SPARKLINES ═══════════════════ */
+var _sparkData = { sparkCards:[], sparkSecrets:[], sparkKeys:[], sparkSQLi:[], sparkDorks:[], sparkURLs:[] };
+function _pushSpark(id, val) {
+  var arr = _sparkData[id];
+  if (!arr) return;
+  arr.push(val);
+  if (arr.length > 20) arr.shift();
+  _drawSpark(id, arr);
+}
+function _drawSpark(id, arr) {
+  var c = document.getElementById(id);
+  if (!c) return;
+  var ctx = c.getContext('2d');
+  var w = c.width, h = c.height;
+  ctx.clearRect(0,0,w,h);
+  if (arr.length < 2) return;
+  var mn = Math.min.apply(null, arr), mx = Math.max.apply(null, arr);
+  if (mx === mn) mx = mn + 1;
+  var step = w / (arr.length - 1);
+  var grad = ctx.createLinearGradient(0,0,w,0);
+  grad.addColorStop(0, 'rgba(167,139,250,0.8)');
+  grad.addColorStop(1, 'rgba(244,114,182,0.9)');
+  ctx.beginPath();
+  ctx.strokeStyle = grad; ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
+  arr.forEach(function(v, i) {
+    var x = i * step;
+    var y = h - ((v - mn) / (mx - mn)) * (h - 2) - 1;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+}
+
+/* ═══════════════════ BOTTOM NAV GROUPS ═══════════════════ */
+var _groups = {
+  home:   { tabs: ['dashboard'],                          btn: 'bnHome' },
+  data:   { tabs: ['cards','secrets','keys','vulns','creds','payments','dumps','dorks'], btn: 'bnData' },
+  tools:  { tabs: ['scanner','keychecker'],               btn: 'bnTools' },
+  system: { tabs: ['controls','engines','chains'],        btn: 'bnSystem' },
+  feeds:  { tabs: ['feeder'],                             btn: 'bnFeeds' },
+};
+var _subTabLabels = {
+  dashboard:'📊 Overview', cards:'💳 Cards', secrets:'🔑 Secrets', keys:'🗝️ Keys',
+  vulns:'⚡ Vulns', creds:'🔓 Creds', payments:'💰 Pay', dumps:'📦 Dumps',
+  dorks:'🎯 Dorks', scanner:'🔍 Scanner', keychecker:'🔐 Keys',
+  controls:'🎮 Controls', engines:'⚙️ Engines', chains:'🔗 Chains', feeder:'📡 Feeder',
+};
+var _subBadgeIds = {
+  cards:'badgeCards', secrets:'badgeSecrets', keys:'badgeKeys', vulns:'badgeVulns',
+  creds:'badgeCreds', chains:'badgeChains', feeder:'badgeFeeder', dumps:'badgeDumps',
+};
+var _activeGroup = 'home';
+var _groupMemory = {}; // remember last sub-tab per group
+
+function switchGroup(group) {
+  _activeGroup = group;
+  // Update bottom-nav button styles
+  Object.keys(_groups).forEach(function(g) {
+    var btn = document.getElementById(_groups[g].btn);
+    if (btn) btn.classList.toggle('active', g === group);
+  });
+  // Rebuild sub-tabs strip
+  var strip = document.getElementById('subTabsStrip');
+  var grp   = _groups[group];
+  if (!grp) return;
+  if (grp.tabs.length <= 1) {
+    strip.classList.remove('visible');
+  } else {
+    strip.innerHTML = grp.tabs.map(function(tab) {
+      var badge = _subBadgeIds[tab] ? document.getElementById(_subBadgeIds[tab]) : null;
+      var cnt   = badge ? badge.textContent : '';
+      var cntHtml = (cnt && cnt !== '0') ? '<span class="sub-tab-badge">' + cnt + '</span>' : '';
+      return '<button class="sub-tab-btn" data-subtab="' + tab + '" onclick="switchSubTab(\'' + tab + '\')">' + (_subTabLabels[tab]||tab) + cntHtml + '</button>';
+    }).join('');
+    strip.classList.add('visible');
+  }
+  // Switch to remembered or first tab in group
+  var target = _groupMemory[group] || grp.tabs[0];
+  switchSubTab(target);
+}
+
+function switchSubTab(tabName) {
+  // Remember for this group
+  var grp = Object.keys(_groups).find(function(g) { return _groups[g].tabs.indexOf(tabName) !== -1; });
+  if (grp) _groupMemory[grp] = tabName;
+  // Mark sub-tab button active
+  var strip = document.getElementById('subTabsStrip');
+  strip.querySelectorAll('.sub-tab-btn').forEach(function(b) {
+    b.classList.toggle('active', b.dataset.subtab === tabName);
+  });
+  switchTab(tabName);
+}
+
+function updateBnBadges() {
+  var dataTotal = ['badgeCards','badgeSecrets','badgeKeys','badgeVulns','badgeCreds','badgeDumps']
+    .reduce(function(s,id) {
+      var n = parseInt((document.getElementById(id)||{}).textContent||'0',10);
+      return s + (isNaN(n)?0:n);
+    }, 0);
+  var bdEl = document.getElementById('bnDataBadge');
+  if (bdEl) { bdEl.style.display = dataTotal > 0 ? '' : 'none'; bdEl.textContent = dataTotal > 999 ? '999+' : dataTotal; }
+  var feedN = parseInt((document.getElementById('badgeFeeder')||{}).textContent||'0',10);
+  var bfEl  = document.getElementById('bnFeedsBadge');
+  if (bfEl) { bfEl.style.display = feedN > 0 ? '' : 'none'; bfEl.textContent = feedN; }
+}
+
+/* ═══════════════════ MINI STATUS BAR ═══════════════════ */
+function updateMiniStatusBar(url, pct, elapsed) {
+  var bar = document.getElementById('miniStatusBar');
+  if (!bar) return;
+  if (!url) { bar.classList.remove('visible'); return; }
+  bar.classList.add('visible');
+  var u = document.getElementById('msbUrl');    if (u) u.textContent = url;
+  var p = document.getElementById('msbProgress'); if (p) p.textContent = (pct||0) + '%';
+  var e = document.getElementById('msbElapsed'); if (e) e.textContent = elapsed||'';
+}
 
 /* ═══════════════════ STATE ═══════════════════ */
 var BASE = location.origin;
@@ -2485,7 +2849,7 @@ function renderCreds(creds) {
       (c.email ? '<div class="field-row"><span class="field-label">Email</span><span style="font-family:monospace;font-size:12px">' + escHtml(c.email) + '</span></div>' : '') +
       (c.password ? '<div class="field-row"><span class="field-label">Password</span><span class="secret-val hidden-val" data-full="' + pass + '" onclick="revealVal(this)">' + pass + '</span></div>' : '') +
       (c.hash_value ? '<div class="field-row"><span class="field-label">Hash</span><span class="secret-val hidden-val" data-full="' + escHtml(c.hash_value) + '" onclick="revealVal(this)" style="font-size:10px">' + escHtml(c.hash_value) + '</span></div>' : '') +
-      '<div class="field-row" style="margin-top:4px"><span class="field-label">Source URL</span><span class="data-item-url">' + escHtml(c.url) + '</span></div>' +
+      '<div class="field-row" style="margin-top:4px"><span class="field-label">Source URL</span><span class="data-item-url" onclick="copyUrl(this)">' + escHtml(c.url) + '</span></div>' +
       (c.found_at ? '<div class="data-item-sub" style="margin-top:4px"><span>🕐 ' + escHtml(c.found_at) + '</span></div>' : '') +
     '</div>';
   }).join('');
@@ -2591,7 +2955,7 @@ function renderCards(cards) {
       (c.expiry ? '<div class="field-row"><span class="field-label">Expiry Date</span><span>' + escHtml(c.expiry) + '</span></div>' : '') +
       (c.cvv ? '<div class="field-row"><span class="field-label">CVV / Security Code</span><span class="secret-val hidden-val" data-full="' + cvv + '" onclick="revealVal(this)">' + cvv + '</span></div>' : '') +
       (c.cardholder ? '<div class="field-row"><span class="field-label">Cardholder Name</span><span>' + escHtml(c.cardholder) + '</span></div>' : '') +
-      '<div class="field-row" style="margin-top:4px"><span class="field-label">Source URL</span><span class="data-item-url">' + escHtml(c.url) + '</span></div>' +
+      '<div class="field-row" style="margin-top:4px"><span class="field-label">Source URL</span><span class="data-item-url" onclick="copyUrl(this)">' + escHtml(c.url) + '</span></div>' +
       (c.found_at ? '<div class="data-item-sub" style="margin-top:4px"><span>🕐 ' + escHtml(c.found_at) + '</span></div>' : '') +
     '</div>';
   }).join('');
@@ -2647,7 +3011,7 @@ function renderSecrets(secrets) {
         '<span class="secret-val hidden-val" data-full="' + val + '" onclick="revealVal(this)">' + val + '</span>' +
       '</div>' +
       (s.category ? '<div class="field-row"><span class="field-label">Category</span><span>' + escHtml(s.category) + '</span></div>' : '') +
-      '<div class="field-row" style="margin-top:4px"><span class="field-label">Found On</span><span class="data-item-url">' + escHtml(s.url) + '</span></div>' +
+      '<div class="field-row" style="margin-top:4px"><span class="field-label">Found On</span><span class="data-item-url" onclick="copyUrl(this)">' + escHtml(s.url) + '</span></div>' +
       (s.found_at ? '<div class="data-item-sub" style="margin-top:4px"><span>🕐 ' + escHtml(s.found_at) + '</span></div>' : '') +
     '</div>';
   }).join('');
@@ -2700,7 +3064,7 @@ function renderKeys(keys) {
         '<span class="field-label">Key Value</span>' +
         '<span class="secret-val hidden-val" data-full="' + val + '" onclick="revealVal(this)">' + val + '</span>' +
       '</div>' +
-      '<div class="field-row" style="margin-top:4px"><span class="field-label">Found On</span><span class="data-item-url">' + escHtml(k.url) + '</span></div>' +
+      '<div class="field-row" style="margin-top:4px"><span class="field-label">Found On</span><span class="data-item-url" onclick="copyUrl(this)">' + escHtml(k.url) + '</span></div>' +
       (k.found_at ? '<div class="data-item-sub" style="margin-top:4px"><span>🕐 ' + escHtml(k.found_at) + '</span></div>' : '') +
     '</div>';
   }).join('');
@@ -2742,7 +3106,7 @@ function renderVulns(vulns) {
         (v.confidence ? '<span class="data-item-badge" style="background:rgba(168,230,207,0.2);color:var(--mint-dark)">' + (v.confidence * 100).toFixed(0) + '%</span>' : '') +
       '</div>' +
       '<div class="explain-text">' + escHtml(desc) + '</div>' +
-      '<div class="field-row" style="margin-top:4px"><span class="field-label">Vulnerable URL</span><span class="data-item-url">' + escHtml(v.url) + '</span></div>' +
+      '<div class="field-row" style="margin-top:4px"><span class="field-label">Vulnerable URL</span><span class="data-item-url" onclick="copyUrl(this)">' + escHtml(v.url) + '</span></div>' +
       (v.parameter ? '<div class="field-row"><span class="field-label">Vulnerable Parameter</span><span style="font-family:monospace;font-size:12px;font-weight:600">' + escHtml(v.parameter) + '</span></div>' : '') +
       (v.technique ? '<div class="field-row"><span class="field-label">Technique</span><span>' + escHtml(v.technique) + '</span></div>' : '') +
       (v.injection_point ? '<div class="field-row"><span class="field-label">Injection Point</span><span>' + escHtml(v.injection_point) + '</span></div>' : '') +
@@ -3215,21 +3579,53 @@ async function loadInitialLogs() {
 }
 
 /* ═══════════════════ WEBSOCKET ═══════════════════ */
+var _wsFailCount = 0;
+
 function connectWS() {
   var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   var wsUrl = proto + '//' + location.host + '/ws/live' + authQuery();
-  ws = new WebSocket(wsUrl);
+
+  // If auth info isn't available yet, retry shortly
+  if (!authQuery()) {
+    setText('wsStatus', 'Waiting...');
+    setTimeout(connectWS, 2000);
+    return;
+  }
+
+  try { ws = new WebSocket(wsUrl); } catch(e) {
+    setText('wsStatus', 'Error');
+    setTimeout(connectWS, 8000);
+    return;
+  }
+
+  // ── Connection timeout: if onopen doesn't fire in 8 s, force-close ──
+  var _wsConnectTimer = setTimeout(function() {
+    if (ws && ws.readyState !== WebSocket.OPEN) {
+      ws.close();  // triggers onclose → retry
+    }
+  }, 8000);
 
   ws.onopen = function() {
+    clearTimeout(_wsConnectTimer);
+    _wsFailCount = 0;
     document.getElementById('wsDot').classList.add('connected');
     setText('wsStatus', 'Live');
   };
+
   ws.onclose = function() {
+    clearTimeout(_wsConnectTimer);
+    _wsFailCount++;
     document.getElementById('wsDot').classList.remove('connected');
-    setText('wsStatus', 'Reconnecting...');
-    setTimeout(connectWS, 3000);
+    // After 3 failures back off to 15 s; polling every 10 s keeps data fresh
+    var delay = _wsFailCount >= 3 ? 15000 : 4000;
+    setText('wsStatus', _wsFailCount >= 3 ? 'Polling' : 'Reconnecting...');
+    setTimeout(connectWS, delay);
   };
-  ws.onerror = function() { setText('wsStatus', 'Error'); };
+
+  ws.onerror = function() {
+    clearTimeout(_wsConnectTimer);
+    setText('wsStatus', 'Error');
+  };
 
   ws.onmessage = function(event) {
     try {
@@ -3240,6 +3636,7 @@ function connectWS() {
         appendLogEntry(msg.entry);
       } else if (msg.type === 'finding') {
         showToast('🌸 New ' + msg.finding_type + ': ' + (msg.summary || ''));
+        _flashTitle(msg.finding_type);
       } else if (msg.type === 'scan_progress') {
         handleScanProgress(msg);
         handleDashScanProgress(msg);
@@ -3797,6 +4194,21 @@ function revealVal(el) {
   el.textContent = el.getAttribute('data-full');
 }
 
+/* Copy URL on tap – used by .data-item-url spans */
+function copyUrl(el) {
+  var url = el.textContent.trim();
+  if (!url) return;
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(url).then(function() { showToast('🔗 URL copied!'); });
+  } else {
+    var ta = document.createElement('textarea'); ta.value = url;
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy');
+    document.body.removeChild(ta); showToast('🔗 URL copied!');
+  }
+  el.classList.add('copy-flash');
+  setTimeout(function() { el.classList.remove('copy-flash'); }, 500);
+}
+
 /* Human-readable type descriptions */
 var SECRET_DESCRIPTIONS = {
   'api_key': 'API Key — authenticates requests to a third-party service',
@@ -4066,6 +4478,38 @@ function dashResetBtn() {
   dashScanId = null;
 }
 
+function _msbUpdate() {
+  var statusEl = document.getElementById('msLogStatus');
+  var progEl   = document.getElementById('msProgressFill');
+  var elapsed  = document.getElementById('msLogElapsed');
+  var urlEl    = document.getElementById('dashScanUrl');
+  if (!statusEl) return;
+  var txt = statusEl.textContent || '';
+  var pct = 0;
+  if (progEl) { var m = progEl.style.width.match(/(\d+)/); if (m) pct = parseInt(m[1],10); }
+  if (txt && txt !== 'Scanning...' && document.getElementById('msLog') && document.getElementById('msLog').style.display !== 'none') {
+    updateMiniStatusBar(urlEl ? urlEl.value : '', pct, elapsed ? elapsed.textContent : '');
+  } else {
+    updateMiniStatusBar(null, 0, '');
+  }
+}
+
+function _msbUpdate() {
+  var statusEl = document.getElementById('msLogStatus');
+  var progEl   = document.getElementById('msProgressFill');
+  var elapsed  = document.getElementById('msLogElapsed');
+  var urlEl    = document.getElementById('dashScanUrl');
+  if (!statusEl) return;
+  var txt = statusEl.textContent || '';
+  var pct = 0;
+  if (progEl) { var m = progEl.style.width.match(/(\d+)/); if (m) pct = parseInt(m[1],10); }
+  if (txt && txt !== 'Scanning...' && document.getElementById('msLog') && document.getElementById('msLog').style.display !== 'none') {
+    updateMiniStatusBar(urlEl ? urlEl.value : '', pct, elapsed ? elapsed.textContent : '');
+  } else {
+    updateMiniStatusBar(null, 0, '');
+  }
+}
+
 function clearManualScan() {
   document.getElementById('msLog').style.display = 'none';
   document.getElementById('msLogBody').innerHTML = '';
@@ -4078,7 +4522,7 @@ function clearManualScan() {
 
 /* ═══════════════════ TOUCH SWIPE NAVIGATION ═══════════════════ */
 (function() {
-  var tabOrder = ['dashboard','cards','secrets','keys','vulns','creds','payments','dorks','engines','scanner','keychecker','controls'];
+  var tabOrder = ['dashboard','cards','secrets','keys','vulns','creds','payments','dumps','dorks','engines','scanner','keychecker','controls','chains','feeder'];
   var startX = 0, startY = 0, startTime = 0;
   var THRESHOLD = 80;
   var COOLDOWN = 600;
@@ -4146,6 +4590,7 @@ function clearManualScan() {
 })();
 
 /* ═══════════════════ INIT ═══════════════════ */
+switchGroup('home');
 loadDashboard();
 loadInitialLogs();
 connectWS();
@@ -4155,5 +4600,48 @@ setInterval(function() {
   if (dashboardActive) loadDashboard();
 }, 10000);
 </script>
+
+<!-- Bottom Navigation -->
+<nav class="bottom-nav" id="bottomNav">
+  <button class="bn-btn active" id="bnHome" onclick="switchGroup('home')">
+    <div class="bn-btn-inner">
+      <span class="bn-icon">📊</span>
+      <span class="bn-label">Overview</span>
+      <span class="bn-active-dot"></span>
+    </div>
+  </button>
+  <button class="bn-btn" id="bnData" onclick="switchGroup('data')">
+    <div class="bn-btn-inner">
+      <span class="bn-icon">💾</span>
+      <span class="bn-label">Data</span>
+      <span class="bn-badge" id="bnDataBadge" style="display:none">0</span>
+      <span class="bn-active-dot"></span>
+    </div>
+  </button>
+  <button class="bn-btn" id="bnTools" onclick="switchGroup('tools')">
+    <div class="bn-btn-inner">
+      <span class="bn-icon">🔍</span>
+      <span class="bn-label">Tools</span>
+      <span class="bn-active-dot"></span>
+    </div>
+  </button>
+  <button class="bn-btn" id="bnSystem" onclick="switchGroup('system')">
+    <div class="bn-btn-inner">
+      <span class="bn-icon">⚙️</span>
+      <span class="bn-label">System</span>
+      <span class="bn-active-dot"></span>
+    </div>
+  </button>
+  <button class="bn-btn" id="bnFeeds" onclick="switchGroup('feeds')">
+    <div class="bn-btn-inner">
+      <span class="bn-icon">📡</span>
+      <span class="bn-label">Feeds</span>
+      <span class="bn-badge" id="bnFeedsBadge" style="display:none">0</span>
+      <span class="bn-active-dot"></span>
+    </div>
+  </button>
+</nav>
+
+
 </body>
 </html>

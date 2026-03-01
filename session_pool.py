@@ -335,6 +335,7 @@ async def cleanup_all_pools():
         for pool in SessionPool._instances.values()
     ]
     
+
     results = []
     if tasks:
         results = await asyncio.gather(*tasks, return_exceptions=True)
