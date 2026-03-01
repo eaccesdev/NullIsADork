@@ -14,6 +14,17 @@
 # §1  PHP PRODUCT PAGES + STORE CONTEXT
 # ══════════════════════════════════════════════════════════════
 inurl:"product.php?id=" "add to cart" -github -tutorial
+inurl:checkout "credit card" -github -tutorial -stackoverflow
+inurl:payment "card number" -github -medium
+inurl:cart "cvv" -github -docs
+inurl:billing "expiry" -github
+inurl:order "secure checkout" -github -tutorial
+inurl:pay "visa mastercard amex" -github -stackoverflow
+inurl:checkout "payment information" "name on card"
+
+# additional generic checkout keywords
+inurl:checkout "card" "cvv" -github -tutorial
+inurl:payment "billing" "zip" -github
 inurl:"product.php?id=" "price" "$" -github -stackoverflow
 inurl:"product.php?id=" "buy now" -github -medium
 inurl:"products.php?id=" "shopping cart" -github

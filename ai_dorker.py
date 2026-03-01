@@ -58,8 +58,9 @@ class AIDorkConfig:
     # With qwen2.5:1.5b at ~15 tok/s, 300 tokens ≈ 20s per category.
     max_tokens: int = 300
     dorks_per_request: int = 10  # was 30 — match count=8-10 passed from main
-    max_retries: int = 2
-    request_timeout: float = 30.0  # was 60 — 1.5b at 15 tok/s × 300 tok = 20s
+    max_retries: int = 0  # No retries — outer wait_for(75s) guards against hangs;
+                          # retries compound with slow Ollama (3×30s = 90s > 75s limit)
+    request_timeout: float = 70.0  # 1.5b worst-case: 300tok / 5tok/s = 60s; 70s = buffer
 
     # Quality settings
     min_dork_length: int = 15
@@ -98,9 +99,12 @@ Focus on:
 - Pages with numeric ID parameters (id=, pid=, cat_id=, product_id=)
 - PHP/ASP pages with query string parameters
 - E-commerce sites with item/product lookup
+- Payment/checkout/billing pages (look for keywords like checkout, payment, credit card, cvv, expiration, billing)
 - Login/authentication pages with username/password params
 - Search pages with query parameters
 - Error messages indicating SQL (mysql_fetch, syntax error, ODBC)
+
+Additional goal: prioritize dorks that return real store or checkout URLs with query parameters that likely lead to card‑entry forms.
 {context}""",
 
     "xss": """Generate {n} Google dorks to find XSS (Cross-Site Scripting) vulnerable URLs.
