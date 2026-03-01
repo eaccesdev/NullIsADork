@@ -1203,6 +1203,7 @@ body.dark-mode .data-filter-btn {
     <button class="tab-btn" data-tab="controls">🎮 Controls</button>
     <button class="tab-btn" data-tab="chains">🔗 Chains <span class="tab-badge" id="badgeChains">0</span></button>
     <button class="tab-btn" data-tab="feeder">📡 Feeder <span class="tab-badge" id="badgeFeeder">0</span></button>
+    <button class="tab-btn" data-tab="domains">🌐 Domains <span class="tab-badge" id="badgeDomains">0</span></button>
   </div>
   <div class="live-bar">
     <span class="ws-dot" id="wsDot"></span>
@@ -1932,6 +1933,46 @@ body.dark-mode .data-filter-btn {
     </div>
   </div>
 
+  <!-- ═══════════════ D26: Domain Aggregation Page ═══════════════ -->
+  <div class="page" id="page-domains">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+      <div class="stat-card" style="flex:1;min-width:120px;text-align:center">
+        <div class="stat-val" id="domainsTotalCount" style="font-size:28px">—</div>
+        <div class="stat-lbl">Unique Domains</div>
+      </div>
+      <div class="stat-card" style="flex:1;min-width:120px;text-align:center">
+        <div class="stat-val" id="domainsTopFindings" style="font-size:28px;color:#e91e63">—</div>
+        <div class="stat-lbl">Total Findings</div>
+      </div>
+    </div>
+
+    <div class="data-section" style="margin-bottom:16px">
+      <div class="data-header" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <span class="data-title">🌐 Findings by Domain</span>
+        <input id="domainFilterInput" type="text" placeholder="Filter domains..." style="flex:1;min-width:150px;max-width:260px;padding:6px 10px;border-radius:6px;border:1px solid var(--glass-border);background:var(--input-bg);color:var(--text);font-size:12px" oninput="filterDomainTable()">
+        <button onclick="exportDomainCSV()" style="padding:5px 10px;border-radius:6px;background:var(--mint,#34d399);color:#000;border:none;cursor:pointer;font-size:12px;font-weight:600">⬇ Export CSV</button>
+        <button onclick="loadDomains()" style="padding:5px 10px;border-radius:6px;background:var(--pink,#e91e8c);color:#fff;border:none;cursor:pointer;font-size:12px">↻ Refresh</button>
+      </div>
+      <div style="overflow-x:auto">
+        <table style="width:100%;border-collapse:collapse;font-size:12px">
+          <thead>
+            <tr style="background:var(--bg-card);text-align:left">
+              <th style="padding:6px 10px;border-bottom:1px solid var(--border);cursor:pointer" onclick="sortDomains('domain')">Domain ↕</th>
+              <th style="padding:6px 10px;border-bottom:1px solid var(--border);text-align:center;cursor:pointer" onclick="sortDomains('vulns')">Vulns ↕</th>
+              <th style="padding:6px 10px;border-bottom:1px solid var(--border);text-align:center;cursor:pointer" onclick="sortDomains('cards')">Cards ↕</th>
+              <th style="padding:6px 10px;border-bottom:1px solid var(--border);text-align:center;cursor:pointer" onclick="sortDomains('secrets')">Secrets ↕</th>
+              <th style="padding:6px 10px;border-bottom:1px solid var(--border);text-align:center;cursor:pointer" onclick="sortDomains('keys')">Keys ↕</th>
+              <th style="padding:6px 10px;border-bottom:1px solid var(--border);text-align:center;cursor:pointer" onclick="sortDomains('total')">Total ↕</th>
+            </tr>
+          </thead>
+          <tbody id="domainsTableBody">
+            <tr><td colspan="6" style="text-align:center;padding:20px;color:var(--text-muted,#888)">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
 </div>
 
 <script>
@@ -2355,6 +2396,7 @@ function loadTabData(tab) {
     case 'controls': loadControlsPage(); break;
     case 'chains': loadChains(); break;
     case 'feeder': loadFeeder(); break;
+    case 'domains': loadDomains(); break;
   }
 }
 
@@ -4588,6 +4630,81 @@ function clearManualScan() {
     }
   }, { passive: true });
 })();
+
+/* ═══════════════════ D26: DOMAIN AGGREGATION ═══════════════════ */
+var _domainData = [];
+var _domainSortKey = 'total';
+var _domainSortAsc = false;
+
+async function loadDomains() {
+  var data = await apiFetch('/api/domains');
+  if (!data || !data.domains) return;
+  _domainData = data.domains;
+  var badge = document.getElementById('badgeDomains');
+  if (badge) badge.textContent = data.total_domains || _domainData.length;
+  var totalEl = document.getElementById('domainsTotalCount');
+  if (totalEl) totalEl.textContent = data.total_domains || _domainData.length;
+  var topEl = document.getElementById('domainsTopFindings');
+  if (topEl) {
+    var totalFindings = _domainData.reduce(function(s, d) { return s + (d.total || 0); }, 0);
+    topEl.textContent = totalFindings;
+  }
+  renderDomainTable(_domainData);
+}
+
+function renderDomainTable(domains) {
+  var tbody = document.getElementById('domainsTableBody');
+  if (!tbody) return;
+  if (!domains.length) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--text-muted,#888)">No domain data yet</td></tr>';
+    return;
+  }
+  var html = '';
+  domains.forEach(function(d) {
+    var colors = {vulns:'#f87171',cards:'#f472b6',secrets:'#a78bfa',keys:'#fbbf24'};
+    html += '<tr style="border-bottom:1px solid rgba(255,255,255,0.05)">'
+      + '<td style="padding:6px 10px;font-family:monospace;font-size:11px">' + (d.domain||'—') + '</td>'
+      + '<td style="padding:6px 10px;text-align:center;color:' + (d.vulns?colors.vulns:'inherit') + '">' + (d.vulns||0) + '</td>'
+      + '<td style="padding:6px 10px;text-align:center;color:' + (d.cards?colors.cards:'inherit') + '">' + (d.cards||0) + '</td>'
+      + '<td style="padding:6px 10px;text-align:center;color:' + (d.secrets?colors.secrets:'inherit') + '">' + (d.secrets||0) + '</td>'
+      + '<td style="padding:6px 10px;text-align:center;color:' + (d.keys?colors.keys:'inherit') + '">' + (d.keys||0) + '</td>'
+      + '<td style="padding:6px 10px;text-align:center;font-weight:700;color:var(--pink)">' + (d.total||0) + '</td>'
+      + '</tr>';
+  });
+  tbody.innerHTML = html;
+}
+
+function filterDomainTable() {
+  var q = (document.getElementById('domainFilterInput').value || '').toLowerCase();
+  var filtered = q ? _domainData.filter(function(d) { return (d.domain||'').toLowerCase().indexOf(q) >= 0; }) : _domainData;
+  renderDomainTable(filtered);
+}
+
+function sortDomains(key) {
+  if (_domainSortKey === key) _domainSortAsc = !_domainSortAsc;
+  else { _domainSortKey = key; _domainSortAsc = false; }
+  _domainData.sort(function(a, b) {
+    var va = key === 'domain' ? (a.domain||'') : (a[key]||0);
+    var vb = key === 'domain' ? (b.domain||'') : (b[key]||0);
+    if (va < vb) return _domainSortAsc ? -1 : 1;
+    if (va > vb) return _domainSortAsc ? 1 : -1;
+    return 0;
+  });
+  renderDomainTable(_domainData);
+}
+
+function exportDomainCSV() {
+  if (!_domainData.length) return;
+  var lines = ['domain,vulns,cards,secrets,keys,total'];
+  _domainData.forEach(function(d) {
+    lines.push([d.domain||'',d.vulns||0,d.cards||0,d.secrets||0,d.keys||0,d.total||0].join(','));
+  });
+  var blob = new Blob([lines.join('\n')], {type:'text/csv'});
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'domains_' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+}
 
 /* ═══════════════════ INIT ═══════════════════ */
 switchGroup('home');

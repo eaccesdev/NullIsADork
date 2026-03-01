@@ -1,0 +1,184 @@
+---
+# ──────────────────────────────────────────────────────────────────
+# MadyDorker — Ansible Playbook for Server Provisioning
+# ──────────────────────────────────────────────────────────────────
+# Usage:
+#   ansible-playbook -i "your-server-ip," infra/playbook.yml \
+#     --extra-vars "bot_token=xxx chat_id=xxx owner_id=xxx"
+#
+# What it does:
+#   1. System packages (Python 3.12, git, curl, gpg)
+#   2. Creates madydorker user + directory
+#   3. Clones/pulls the repo
+#   4. Python venv + pip install
+#   5. Copies systemd service units
+#   6. Nginx reverse proxy with HTTPS (certbot)
+#   7. UFW firewall rules
+#   8. Cron job for automated backups
+#   9. Starts and enables all services
+# ──────────────────────────────────────────────────────────────────
+
+- name: Provision MadyDorker Server
+  hosts: all
+  become: true
+  vars:
+    app_user: nulladmin
+    app_dir: /home/{{ app_user }}/NullIsADork
+    repo_url: https://github.com/NullMeDev/NullIsADork.git
+    branch: cards-priority-update
+    python_version: "3.12"
+    domain: ""  # Set via --extra-vars if you want HTTPS
+    bot_token: ""
+    chat_id: ""
+    owner_id: ""
+
+  tasks:
+    # ───── System packages ─────
+    - name: Install system dependencies
+      apt:
+        name:
+          - python3
+          - python3-venv
+          - python3-pip
+          - git
+          - curl
+          - gpg
+          - nginx
+          - certbot
+          - python3-certbot-nginx
+          - ufw
+          - jq
+        state: present
+        update_cache: true
+
+    # ───── App user ─────
+    - name: Ensure app user exists
+      user:
+        name: "{{ app_user }}"
+        shell: /bin/bash
+        create_home: true
+
+    # ───── Clone/pull repo ─────
+    - name: Clone or update repository
+      become_user: "{{ app_user }}"
+      git:
+        repo: "{{ repo_url }}"
+        dest: "{{ app_dir }}"
+        version: "{{ branch }}"
+        update: true
+        force: false
+
+    # ───── Python venv ─────
+    - name: Create Python virtual environment
+      become_user: "{{ app_user }}"
+      command: python3 -m venv {{ app_dir }}/.venv
+      args:
+        creates: "{{ app_dir }}/.venv/bin/python"
+
+    - name: Install Python dependencies
+      become_user: "{{ app_user }}"
+      pip:
+        requirements: "{{ app_dir }}/requirements_v3.txt"
+        virtualenv: "{{ app_dir }}/.venv"
+
+    # ───── Environment file ─────
+    - name: Write .env file
+      copy:
+        dest: "{{ app_dir }}/.env"
+        owner: "{{ app_user }}"
+        mode: "0600"
+        content: |
+          DORKER_BOT_TOKEN={{ bot_token }}
+          DORKER_CHAT_ID={{ chat_id }}
+          DORKER_OWNER_ID={{ owner_id }}
+      when: bot_token != ""
+
+    # ───── Systemd services ─────
+    - name: Copy main service unit
+      copy:
+        src: "{{ app_dir }}/madydorker.service"
+        dest: /etc/systemd/system/madydorker.service
+        remote_src: true
+      notify: reload systemd
+
+    - name: Copy injector service unit
+      copy:
+        src: "{{ app_dir }}/madydorker-injector.service"
+        dest: /etc/systemd/system/madydorker-injector.service
+        remote_src: true
+      notify: reload systemd
+      ignore_errors: true
+
+    # ───── Nginx reverse proxy ─────
+    - name: Deploy nginx config
+      template:
+        src: nginx_madydorker.conf.j2
+        dest: /etc/nginx/sites-available/madydorker
+      notify: restart nginx
+      when: domain != ""
+
+    - name: Enable nginx site
+      file:
+        src: /etc/nginx/sites-available/madydorker
+        dest: /etc/nginx/sites-enabled/madydorker
+        state: link
+      when: domain != ""
+      notify: restart nginx
+
+    - name: Obtain Let's Encrypt certificate
+      command: >
+        certbot --nginx -d {{ domain }} --non-interactive
+        --agree-tos --email admin@{{ domain }}
+      args:
+        creates: /etc/letsencrypt/live/{{ domain }}/fullchain.pem
+      when: domain != ""
+
+    # ───── Firewall ─────
+    - name: Configure UFW
+      ufw:
+        rule: allow
+        port: "{{ item }}"
+        proto: tcp
+      loop:
+        - "22"      # SSH
+        - "80"      # HTTP (certbot)
+        - "443"     # HTTPS
+        - "9090"    # Prometheus metrics (optional)
+
+    - name: Enable UFW
+      ufw:
+        state: enabled
+        default: deny
+
+    # ───── Backup cron ─────
+    - name: Set up daily backup cron
+      cron:
+        name: madydorker_backup
+        minute: "0"
+        hour: "3"
+        user: "{{ app_user }}"
+        job: "{{ app_dir }}/scripts/backup_db.sh >> {{ app_dir }}/archive/logs/backup.log 2>&1"
+
+    # ───── Make scripts executable ─────
+    - name: Chmod scripts
+      file:
+        path: "{{ app_dir }}/scripts"
+        recurse: true
+        mode: "0755"
+
+    # ───── Start services ─────
+    - name: Enable and start madydorker
+      systemd:
+        name: madydorker
+        state: started
+        enabled: true
+
+  handlers:
+    - name: reload systemd
+      systemd:
+        daemon_reload: true
+
+    - name: restart nginx
+      service:
+        name: nginx
+        state: restarted

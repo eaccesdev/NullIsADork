@@ -158,6 +158,10 @@ class MadyWebApp:
         r.add_get("/api/feed/status", self._api_feed_status)
         r.add_delete("/api/feed/{job_id}", self._api_feed_cancel)
 
+        # D26: Domain aggregation & CSV export
+        r.add_get("/api/domains", self._api_domains)
+        r.add_get("/api/export/findings.csv", self._api_export_csv)
+
         # WebSocket live feed
         r.add_get("/ws/live", self._ws_handler)
 
@@ -218,7 +222,16 @@ class MadyWebApp:
         return web.json_response({"error": "WebApp not found"}, status=404)
 
     async def _health(self, request: web.Request):
-        return web.json_response({"status": "ok", "version": "8.4.1"})
+        import psutil
+        proc = psutil.Process()
+        mem = proc.memory_info()
+        return web.json_response({
+            "status": "ok",
+            "version": "8.6.1",
+            "uptime_s": int(time.time() - proc.create_time()),
+            "rss_mb": round(mem.rss / 1048576, 1),
+            "pipeline_running": getattr(self.pipeline, "running", False) if self.pipeline else False,
+        })
 
     async def _api_whoami(self, request: web.Request):
         """Return the caller's role so the frontend can hide owner-only controls."""
@@ -1849,6 +1862,98 @@ class MadyWebApp:
             return web.json_response({"error": "Job not found"}, status=404)
         job = self._feed_jobs.pop(job_id)
         return web.json_response({"removed": job_id, "was_status": job.get("status")})
+
+    # ──────────────── D26: Domain Aggregation & Export ────────────────
+
+    async def _api_domains(self, request: web.Request):
+        """GET /api/domains — Aggregate all findings by domain."""
+        try:
+            from urllib.parse import urlparse
+            conn = self.pipeline.db._get_conn()
+            domains: dict = {}
+
+            # Vulns
+            for row in conn.execute("SELECT url, injection_type FROM vulnerable_urls").fetchall():
+                d = urlparse(row[0]).hostname or "unknown"
+                domains.setdefault(d, {"vulns": 0, "cards": 0, "secrets": 0, "keys": 0, "creds": 0})
+                domains[d]["vulns"] += 1
+
+            # Cards
+            for row in conn.execute("SELECT url FROM card_data").fetchall():
+                d = urlparse(row[0]).hostname or "unknown"
+                domains.setdefault(d, {"vulns": 0, "cards": 0, "secrets": 0, "keys": 0, "creds": 0})
+                domains[d]["cards"] += 1
+
+            # Secrets
+            for row in conn.execute("SELECT url FROM found_secrets").fetchall():
+                d = urlparse(row[0]).hostname or "unknown"
+                domains.setdefault(d, {"vulns": 0, "cards": 0, "secrets": 0, "keys": 0, "creds": 0})
+                domains[d]["secrets"] += 1
+
+            # Keys
+            for row in conn.execute("SELECT url FROM gateway_keys").fetchall():
+                d = urlparse(row[0]).hostname or "unknown"
+                domains.setdefault(d, {"vulns": 0, "cards": 0, "secrets": 0, "keys": 0, "creds": 0})
+                domains[d]["keys"] += 1
+
+            # Build sorted list
+            result = []
+            for domain, counts in sorted(domains.items(), key=lambda x: sum(x[1].values()), reverse=True):
+                counts["domain"] = domain
+                counts["total"] = sum(v for v in counts.values() if isinstance(v, int))
+                result.append(counts)
+
+            return web.json_response({"domains": result[:200], "total_domains": len(domains)})
+        except Exception as e:
+            logger.error(f"Domain aggregation error: {e}")
+            return web.json_response({"error": str(e)}, status=500)
+
+    async def _api_export_csv(self, request: web.Request):
+        """GET /api/export/findings.csv — Export all findings as CSV."""
+        import csv
+        import io
+
+        try:
+            conn = self.pipeline.db._get_conn()
+            output = io.StringIO()
+            writer = csv.writer(output)
+
+            # Header
+            writer.writerow(["type", "url", "detail", "severity", "found_at"])
+
+            # Vulns
+            for row in conn.execute(
+                "SELECT url, injection_type, confidence, datetime(found_at,'unixepoch') FROM vulnerable_urls"
+            ).fetchall():
+                writer.writerow(["vuln", row[0], row[1], row[2] or "high", row[3]])
+
+            # Secrets
+            for row in conn.execute(
+                "SELECT url, secret_type, category, datetime(found_at,'unixepoch') FROM found_secrets"
+            ).fetchall():
+                writer.writerow(["secret", row[0], row[1], row[2] or "medium", row[3]])
+
+            # Keys
+            for row in conn.execute(
+                "SELECT url, key_type, confidence, datetime(found_at,'unixepoch') FROM gateway_keys"
+            ).fetchall():
+                writer.writerow(["key", row[0], row[1], row[2] or "high", row[3]])
+
+            # Cards
+            for row in conn.execute(
+                "SELECT url, source, 'critical', datetime(found_at,'unixepoch') FROM card_data"
+            ).fetchall():
+                writer.writerow(["card", row[0], row[1], "critical", row[3]])
+
+            body = output.getvalue()
+            return web.Response(
+                body=body,
+                content_type="text/csv",
+                headers={"Content-Disposition": "attachment; filename=findings.csv"},
+            )
+        except Exception as e:
+            logger.error(f"CSV export error: {e}")
+            return web.json_response({"error": str(e)}, status=500)
 
     # ──────────────── WebSocket Live Feed ────────────────
 

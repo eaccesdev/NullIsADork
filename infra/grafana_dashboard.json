@@ -1,0 +1,96 @@
+{
+  "__inputs": [],
+  "__requires": [
+    { "type": "grafana", "id": "grafana", "name": "Grafana", "version": "10.0.0" },
+    { "type": "datasource", "id": "prometheus", "name": "Prometheus" }
+  ],
+  "title": "MadyDorker Dashboard",
+  "uid": "madydorker-main",
+  "version": 1,
+  "time": { "from": "now-6h", "to": "now" },
+  "refresh": "30s",
+  "panels": [
+    {
+      "title": "Bot Status",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
+      "targets": [{ "expr": "madydorker_up", "legendFormat": "Up" }],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "1": { "text": "RUNNING", "color": "green" }, "0": { "text": "DOWN", "color": "red" } } }
+          ]
+        }
+      }
+    },
+    {
+      "title": "Uptime",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 0 },
+      "targets": [{ "expr": "madydorker_uptime_seconds / 3600", "legendFormat": "Hours" }],
+      "fieldConfig": { "defaults": { "unit": "h", "decimals": 1 } }
+    },
+    {
+      "title": "Memory (RSS)",
+      "type": "gauge",
+      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 0 },
+      "targets": [{ "expr": "madydorker_rss_mb", "legendFormat": "MB" }],
+      "fieldConfig": { "defaults": { "unit": "decmbytes", "min": 0, "max": 1024, "thresholds": { "steps": [{ "color": "green", "value": 0 }, { "color": "yellow", "value": 512 }, { "color": "red", "value": 768 }] } } }
+    },
+    {
+      "title": "Queue Size",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 0 },
+      "targets": [{ "expr": "madydorker_queue_size", "legendFormat": "Queued" }]
+    },
+    {
+      "title": "Active Workers",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 0 },
+      "targets": [{ "expr": "madydorker_active_workers", "legendFormat": "Workers" }]
+    },
+    {
+      "title": "Scan Cycle",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 0 },
+      "targets": [{ "expr": "madydorker_cycle_number", "legendFormat": "Cycle" }]
+    },
+    {
+      "title": "Findings Over Time",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "targets": [
+        { "expr": "rate(madydorker_vulns_found_total[5m]) * 60", "legendFormat": "Vulns/min" },
+        { "expr": "rate(madydorker_cards_found_total[5m]) * 60", "legendFormat": "Cards/min" },
+        { "expr": "rate(madydorker_secrets_found_total[5m]) * 60", "legendFormat": "Secrets/min" },
+        { "expr": "rate(madydorker_credentials_found_total[5m]) * 60", "legendFormat": "Creds/min" },
+        { "expr": "rate(madydorker_gateway_keys_found_total[5m]) * 60", "legendFormat": "Keys/min" }
+      ]
+    },
+    {
+      "title": "Scan Throughput",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "targets": [
+        { "expr": "rate(madydorker_urls_scanned_total[5m]) * 60", "legendFormat": "URLs/min" },
+        { "expr": "rate(madydorker_dorks_searched_total[5m]) * 60", "legendFormat": "Dorks/min" },
+        { "expr": "rate(madydorker_errors_total[5m]) * 60", "legendFormat": "Errors/min" }
+      ]
+    },
+    {
+      "title": "Totals",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 24, "x": 0, "y": 12 },
+      "targets": [
+        { "expr": "madydorker_urls_scanned_total", "legendFormat": "URLs" },
+        { "expr": "madydorker_vulns_found_total", "legendFormat": "Vulns" },
+        { "expr": "madydorker_cards_found_total", "legendFormat": "Cards" },
+        { "expr": "madydorker_secrets_found_total", "legendFormat": "Secrets" },
+        { "expr": "madydorker_credentials_found_total", "legendFormat": "Creds" },
+        { "expr": "madydorker_gateway_keys_found_total", "legendFormat": "Keys" },
+        { "expr": "madydorker_dumps_completed_total", "legendFormat": "Dumps" }
+      ],
+      "fieldConfig": { "defaults": { "decimals": 0 } }
+    }
+  ]
+}
