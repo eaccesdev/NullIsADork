@@ -207,7 +207,9 @@ from validators import validate_config, validate_url, validate_dork, ConfigValid
 from exceptions import (
     DorkerException,
     ValidationError, URLValidationError, NetworkError, HTTPError,
-    BrowserError, DatabaseError, ScannerError, TelegramError
+    BrowserError, DatabaseError, ScannerError, TelegramError,
+    TimeoutError as DorkerTimeoutError,
+    wrap_exception, categorize_exception, is_recoverable,
 )
 from session_pool import SessionPool, SharedSessionContext, cleanup_all_pools
 from dork_generator import DorkGenerator
@@ -4765,12 +4767,18 @@ class MadyDorkerPipeline:
             # Timeouts may be caused by slow local processing, not the domain being hostile.
             # Do NOT count as a domain failure (would trigger circuit breaker unfairly).
             self._track_error("timeout", f"Pipeline timeout: {url[:80]}", url)
+        except DorkerException as de:
+            cat = categorize_exception(de)
+            self._track_error(cat, f"{type(de).__name__}: {str(de)[:120]}", url)
+            if not is_recoverable(de):
+                self.db.record_domain_failure(domain)
         except aiohttp.ClientError as e:
+            de = wrap_exception(e, url=url, stage="process_url")
             self._track_error("network", f"Connection error: {type(e).__name__}: {str(e)[:120]}", url)
             self.db.record_domain_failure(domain)
         except Exception as e:
-            err_str = str(e).lower()
-            cat = "ssl" if "ssl" in err_str else "proxy" if "proxy" in err_str else "unknown"
+            de = wrap_exception(e, url=url, stage="process_url")
+            cat = categorize_exception(de)
             self._track_error(cat, f"Pipeline error: {type(e).__name__}: {str(e)[:120]}", url)
         finally:
             # Only mark URL/domain as processed if the pipeline actually completed.
@@ -5084,29 +5092,24 @@ class MadyDorkerPipeline:
             except Exception as _exc:
                 logger.debug(f"Suppressed Exception: {_exc}")
                 pass
-        except Exception as e:
-            # Categorize the error
-            err_type = type(e).__name__
-            err_msg = str(e)[:150]
-            if "ssl" in err_msg.lower() or "certificate" in err_msg.lower():
-                cat = "ssl"
-            elif "timeout" in err_msg.lower() or "timed out" in err_msg.lower():
-                cat = "timeout"
-            elif "connect" in err_msg.lower() or "refused" in err_msg.lower():
-                cat = "network"
-            elif "proxy" in err_msg.lower():
-                cat = "proxy"
-            elif "encoding" in err_msg.lower() or "decode" in err_msg.lower():
-                cat = "encoding"
-            else:
-                cat = "unknown"
-            self._track_error(cat, f"{err_type}: {err_msg}", url)
+        except DorkerException as de:
+            cat = categorize_exception(de)
+            self._track_error(cat, f"{type(de).__name__}: {str(de)[:150]}", url)
             try:
                 domain = urlparse(url).netloc
-                self.db.record_url_failure(url, domain, f"{cat}_{err_type}"[:200])
+                tag = f"{cat}_{type(de).__name__}"[:200]
+                self.db.record_url_failure(url, domain, tag)
             except Exception as _exc:
                 logger.debug(f"Suppressed Exception: {_exc}")
-                pass
+        except Exception as e:
+            de = wrap_exception(e, url=url, stage="consumer_worker")
+            cat = categorize_exception(de)
+            self._track_error(cat, f"{type(e).__name__}: {str(e)[:150]}", url)
+            try:
+                domain = urlparse(url).netloc
+                self.db.record_url_failure(url, domain, f"{cat}_{type(e).__name__}"[:200])
+            except Exception as _exc:
+                logger.debug(f"Suppressed Exception: {_exc}")
 
     # ──────────────────────────────────────────────────────────
     # v7.0 Step 9: Producer-Consumer URL Pipeline

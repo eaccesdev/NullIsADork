@@ -22,6 +22,8 @@ Exception Categories:
 9. Telegram/Reporting Errors (bot communication)
 """
 
+import asyncio
+
 # ===========================================================================
 # BASE EXCEPTION CLASS
 # ===========================================================================
@@ -506,6 +508,64 @@ def is_recoverable(exception: DorkerException) -> bool:
         SearchEngineBlockedError,
     )
     return isinstance(exception, recoverable_types)
+
+
+def wrap_exception(exc: Exception, *, url: str = "", stage: str = "") -> DorkerException:
+    """Convert a standard/library exception into the appropriate DorkerException subtype.
+
+    This allows callers to catch ``DorkerException`` subtypes at key error
+    boundaries without modifying every inner ``except Exception:`` block.
+
+    Mapping rules (checked in order):
+    - aiohttp.ClientError / ConnectionError / OSError(errno.ECONNREFUSED)
+      -> NetworkError
+    - asyncio.TimeoutError / aiohttp.ServerTimeoutError
+      -> TimeoutError
+    - sqlite3.* / asyncpg.* -> DatabaseError
+    - Playwright / camoufox related -> BrowserError
+    - Already a DorkerException -> returned as-is
+
+    The original exception is chained via ``raise ... from exc``.
+    """
+    # Already a DorkerException — pass through
+    if isinstance(exc, DorkerException):
+        return exc
+
+    ctx = {"url": url, "stage": stage, "original_type": type(exc).__name__}
+    msg = str(exc) or type(exc).__name__
+
+    # --- Network ---
+    _exc_type = type(exc).__name__
+    _exc_mod = type(exc).__module__ or ""
+
+    # asyncio.TimeoutError (also concurrent.futures.TimeoutError on Py3.11+)
+    if isinstance(exc, (asyncio.TimeoutError,)):
+        return TimeoutError(f"Timeout: {msg}", context=ctx)
+
+    # aiohttp errors
+    if "aiohttp" in _exc_mod:
+        if "Timeout" in _exc_type:
+            return TimeoutError(f"HTTP timeout: {msg}", context=ctx)
+        return NetworkError(f"HTTP error: {msg}", context=ctx)
+
+    # Standard network errors
+    if isinstance(exc, (ConnectionError, ConnectionRefusedError, ConnectionResetError)):
+        return NetworkError(f"Connection error: {msg}", context=ctx)
+    if isinstance(exc, OSError) and getattr(exc, "errno", None) in (111, 104, 110):
+        return NetworkError(f"OS network error: {msg}", context=ctx)
+
+    # --- Database ---
+    if "sqlite3" in _exc_mod or "asyncpg" in _exc_mod:
+        return DatabaseError(f"DB error: {msg}", context=ctx)
+
+    # --- Browser ---
+    if any(k in _exc_mod.lower() for k in ("playwright", "camoufox")):
+        return BrowserError(f"Browser error: {msg}", context=ctx)
+    if "TargetClosedError" in _exc_type or "BrowserClosed" in _exc_type:
+        return BrowserError(f"Browser closed: {msg}", context=ctx)
+
+    # --- Fallback ---
+    return DorkerException(f"Unexpected: {msg}", context=ctx)
 
 
 # ===========================================================================
