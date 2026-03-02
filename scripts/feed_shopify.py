@@ -149,7 +149,7 @@ def normalise_url(raw: str) -> str:
 
 def domain_of(url: str) -> str:
     try:
-        return urlparse(url).netloc.lower().lstrip("www.")
+        return urlparse(url).netloc.lower().removeprefix("www.")
     except Exception:
         return url
 

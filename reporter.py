@@ -234,7 +234,7 @@ class TelegramReporter:
     def __init__(self, bot_token: str, chat_id: str, 
                  rate_limit: float = 1.0, batch_size: int = 5,
                  discord_webhook: str = "", slack_webhook: str = "",
-                 findings_group_id: str = ""):
+                 findings_group_id: str = "", db=None):
         """Initialize the reporter.
         
         Args:
@@ -245,6 +245,7 @@ class TelegramReporter:
             discord_webhook: Discord webhook URL (v7.0 F.4)
             slack_webhook: Slack webhook URL (v7.0 F.4)
             findings_group_id: Dedicated group for ALL secrets/cards/findings
+            db: Optional DorkerDB instance for persistent dedup
         """
         self.bot_token = bot_token
         self.chat_id = chat_id
@@ -256,6 +257,7 @@ class TelegramReporter:
         self._running = False
         self._last_send = 0
         self._dashboard_msg_id: Optional[int] = None
+        self._db = db  # v10: persistent finding dedup
         # v7.0 F.3: findings log for HTML reports
         self._findings_log: List[Dict] = []
         # v7.0 F.4: webhook notifier
@@ -347,6 +349,8 @@ class TelegramReporter:
                                 error = await resp.text()
                                 logger.error(f"Telegram API error: {error}")
                                 return None
+                            body = await resp.json(content_type=None)
+                            msg = body.get("result")
                 
                 self._last_send = asyncio.get_running_loop().time()
                 self.stats.messages_sent += 1
@@ -395,7 +399,8 @@ class TelegramReporter:
                 self.stats.errors += 1
                 return None
 
-        logger.warning("Telegram send failed after 3 retries (429 flood control)")
+        logger.warning(f"Telegram send failed after 3 retries (429 flood control) — message DROPPED: {text[:120]}...")
+        self.stats.errors += 1
         return None
 
     async def pin_message(self, message):
@@ -789,17 +794,34 @@ class TelegramReporter:
                           {"type": key_type, "secret": _is_secret})
 
     def _dedup_key(self, finding_type: str, url: str, extra: str = "") -> bool:
-        """v9.5: Check if this finding was already reported. Returns True if duplicate."""
+        """v9.5/v10: Check if this finding was already reported. Returns True if duplicate.
+        Uses persistent DB when available, falls back to in-memory set."""
         import hashlib as _hl
+        from urllib.parse import urlparse as _dup
         _h = _hl.md5(f"{finding_type}|{url}|{extra}".encode()).hexdigest()
+        # In-memory fast check first
         if _h in self._reported_hashes:
             return True
+        # Persistent check via DB
+        if self._db:
+            try:
+                _domain = _dup(url).hostname or "unknown"
+                _finding_key = extra or url
+                if not self._db.record_finding(_domain, finding_type, _finding_key, url):
+                    self._reported_hashes.add(_h)
+                    return True  # Duplicate in DB
+            except Exception:
+                pass
         self._reported_hashes.add(_h)
         return False
 
     @staticmethod
     def _mask_card_value(key: str, value: str) -> str:
-        """No masking — return value as-is."""
+        """Mask card numbers — show BIN (first 6) + last 4 for PCI safety in logs."""
+        v = str(value).replace(' ', '').replace('-', '')
+        # Only mask if it looks like a card number (13-19 digits)
+        if v.isdigit() and 13 <= len(v) <= 19:
+            return v[:6] + '*' * (len(v) - 10) + v[-4:]
         return str(value)
 
     async def report_card_data(self, url: str, cards: List[Dict]):
@@ -809,8 +831,11 @@ class TelegramReporter:
             url: Source URL
             cards: List of card data dictionaries
         """
-        # v9.5: Dedup — skip if we already reported cards from this URL
-        if self._dedup_key("card_data", url):
+        # v9.5: Dedup — skip if we already reported these exact cards (by card number hash)
+        import hashlib as _cdh
+        _card_nums = sorted(c.get("number", c.get("card_number", "")) for c in cards)
+        _cards_hash = _cdh.md5("|".join(_card_nums).encode()).hexdigest()[:16]
+        if self._dedup_key("card_data", url, extra=_cards_hash):
             logger.debug(f"[Reporter] Skipping duplicate card report for {url[:60]}")
             return
 

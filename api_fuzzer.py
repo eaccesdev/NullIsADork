@@ -197,10 +197,10 @@ class APIFuzzer:
 
     # ── Request helpers ──
 
-    def _get_proxy(self) -> Optional[str]:
+    async def _get_proxy(self) -> Optional[str]:
         if self.proxy_manager:
             try:
-                return self.proxy_manager.get_proxy()
+                return await self.proxy_manager.get_proxy()
             except Exception as _exc:
                 logger.debug(f"Suppressed proxy error: {_exc}")
         return None
@@ -225,7 +225,7 @@ class APIFuzzer:
             "ssl": False,
             "allow_redirects": False,
         }
-        proxy = self._get_proxy()
+        proxy = await self._get_proxy()
         if proxy:
             kwargs["proxy"] = proxy
         if data:

@@ -67,10 +67,6 @@ class SecretMasker:
         if not value or len(value) < 8:
             return "***" * 3
         
-        # For very short values, just use asterisks
-        if len(value) < 8:
-            return "*" * 6
-        
         # Show first 4 and last 4, fill middle with asterisks
         start = value[:4]
         end = value[-4:]
@@ -79,8 +75,22 @@ class SecretMasker:
     
     @classmethod
     def sanitize_string(cls, text: str) -> str:
-        """No-op sanitizer – returns input unmodified."""
-        return text
+        """Sanitize a string by masking any detected secret values."""
+        import re
+        result = text
+        # Match common secret patterns and mask them
+        patterns = [
+            (r'(sk_live_\w{6})\w+', r'\1...'),
+            (r'(sk_test_\w{6})\w+', r'\1...'),
+            (r'(password=)\S+', r'\1***'),
+            (r'(api_key=)\S+', r'\1***'),
+            (r'(secret=)\S+', r'\1***'),
+            (r'(token=)\S+', r'\1***'),
+            (r'(AKIA[0-9A-Z]{12})\w+', r'\1...'),
+        ]
+        for pattern, repl in patterns:
+            result = re.sub(pattern, repl, result, flags=re.IGNORECASE)
+        return result
     
     @classmethod
     def is_secret_field(cls, field_name: str) -> bool:

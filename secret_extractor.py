@@ -227,25 +227,13 @@ class SecretExtractor:
          re.compile(r'(?:github[._-]?(?:oauth[._-]?)?(?:client[._-]?)?secret)["\s:=]+["\']?([A-Za-z0-9]{30,50})["\']?', re.I), 0.85),
         ("Slack Token", "api", "slack_token",
          re.compile(r'xox[bpsa]-[A-Za-z0-9-]{10,250}', re.I), 0.95),
-        ("Slack Webhook", "api", "slack_webhook",
-         re.compile(r'hooks\.slack\.com/services/T[A-Za-z0-9]+/B[A-Za-z0-9]+/[A-Za-z0-9]+', re.I), 0.90),
-        ("Discord Webhook", "api", "discord_webhook",
-         re.compile(r'discord(?:app)?\.com/api/webhooks/\d+/[A-Za-z0-9_-]+', re.I), 0.90),
-        ("Discord Bot Token", "api", "discord_bot",
-         re.compile(r'[MN][A-Za-z0-9]{23,28}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,40}', re.I), 0.80),
-        ("Telegram Bot Token", "api", "telegram_bot",
-         re.compile(r'\d{8,10}:[A-Za-z0-9_-]{35}', re.I), 0.85),
+        # Slack Webhook, Discord Webhook/Bot, Telegram Bot — see dedicated sections below
         # Twilio suppressed — AC[a-f0-9]{32} regex is too broad, matches random hex on academic sites
         # ("Twilio Account SID", "api", "twilio_sid",
         #  re.compile(r'AC[a-f0-9]{32}', re.I), 0.90),
         # ("Twilio Auth Token", "api", "twilio_token",
         #  re.compile(r'(?:twilio[._-]?(?:auth[._-]?)?token)["\s:=]+["\']?([a-f0-9]{32})["\']?', re.I), 0.85),
-        ("SendGrid API Key", "api", "sendgrid_key",
-         re.compile(r'SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}', re.I), 0.95),
-        ("Mailgun API Key", "api", "mailgun_key",
-         re.compile(r'key-[a-f0-9]{32}', re.I), 0.90),
-        ("Shopify Access Token", "api", "shopify_token",
-         re.compile(r'shpat_[a-f0-9]{32}', re.I), 0.95),
+        # SendGrid, Mailgun, Shopify Access Token — see dedicated sections below
         ("Shopify API Key", "api", "shopify_api",
          re.compile(r'shpka_[a-f0-9]{32}', re.I), 0.90),
         ("Facebook Token", "api", "facebook_token",
@@ -367,7 +355,7 @@ class SecretExtractor:
         ("Supabase Service Key", "api", "supabase_key",
          re.compile(r'sbp_[a-f0-9]{40}'), 0.90),
         ("Clerk Secret Key", "api", "clerk_key",
-         re.compile(r'sk_live_[A-Za-z0-9]{24,}\..*'), 0.85),
+         re.compile(r'sk_live_[A-Za-z0-9]{24,}\.[A-Za-z0-9_-]+'), 0.85),
         ("Vercel Token", "api", "vercel_token",
          re.compile(r'(?:vercel)[._-]?(?:token|api[._-]?token)["\s:=]+["\']?([A-Za-z0-9]{24,100})', re.I), 0.80),
         ("Netlify Token", "api", "netlify_token",
@@ -489,7 +477,7 @@ class SecretExtractor:
 
         # ── Sanity ──────────────────────────────────────────────────────
         ("Sanity API Token", "api", "sanity_token",
-         re.compile(r'sk[A-Za-z0-9]{40,80}'), 0.55),  # lower confidence — short prefix collides
+         re.compile(r'(?<![A-Za-z0-9])sk[A-Z][A-Za-z0-9]{39,79}(?![A-Za-z0-9])'), 0.55),  # lower confidence — short prefix collides
 
         # ── PlanetScale / Neon / Turso ──────────────────────────────────
         ("PlanetScale DB Password", "database", "planetscale_pw",
@@ -509,7 +497,7 @@ class SecretExtractor:
 
         # ── Okta ────────────────────────────────────────────────────────
         ("Okta API Token", "api", "okta_api_token",
-         re.compile(r'00[A-Za-z0-9_-]{40}\.[A-Za-z0-9_-]+'), 0.85),
+         re.compile(r'00[A-Za-z0-9_-]{40}\.[A-Za-z0-9_-]{6,}(?!\.[a-z]{2,5}\b)'), 0.85),
         ("Okta Domain", "config", "okta_domain",
          re.compile(r'(?:okta)[._-]?(?:DOMAIN|ORG[._-]?URL)["\s:=]+["\']?(https://[a-z0-9-]+\.okta(?:preview)?\.com)', re.I), 0.70),
 
@@ -718,7 +706,7 @@ class SecretExtractor:
         ("Password in URL", "credential", "password_in_url",
          re.compile(r'://[A-Za-z0-9._%+-]+:([^@\s]{8,})@[^\s"\']+'), 0.70),
         ("Environment Variable Leak", "config", "env_var_leak",
-         re.compile(r'(?:SECRET|PASSWORD|TOKEN|API_KEY|APIKEY|ACCESS_KEY|PRIVATE_KEY|AUTH)\s*[=:]\s*["\']?([A-Za-z0-9/+=_-]{16,})', re.I), 0.55),
+         re.compile(r'(?:SECRET|PASSWORD|TOKEN|API_KEY|APIKEY|ACCESS_KEY|PRIVATE_KEY|AUTH)\s*[=:]\s*["\']?(?!(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))([A-Za-z0-9/+=_-]{16,})', re.I), 0.55),
 
         # =============== v8.0: ADDITIONAL HIGH-VALUE PATTERNS ===============
 
@@ -1056,13 +1044,11 @@ class SecretExtractor:
     # extraction for these (gateway keys + other secrets still extracted)
     CARD_PATH_BLOCKLIST = frozenset({
         "/blog/", "/blogs/", "/news/", "/article/", "/articles/",
-        "/forum/", "/forums/", "/board/", "/thread/", "/post/",
-        "/review/", "/reviews/", "/guide/", "/guides/", "/tutorial/",
-        "/help/", "/faq/", "/wiki/", "/docs/", "/documentation/",
-        "/best-", "/top-", "-review", "-guide", "-tutorial",
-        "/press-release", "/press/", "/media/", "/editorial/",
-        "/learn/", "/education/", "/resource/", "/resources/",
-        "/landing/", "/about/", "/industry/", "/insights/",
+        "/forum/", "/forums/", "/board/", "/thread/",
+        "/wiki/", "/docs/", "/documentation/",
+        "/best-", "/top-", "-review", "-tutorial",
+        "/press-release", "/press/", "/editorial/",
+        "/learn/", "/education/",
     })
 
     # Card types that require Luhn validation
@@ -1355,6 +1341,46 @@ class SecretExtractor:
                 if not value or self._is_false_positive(value):
                     continue
                 
+                # ── SSN context validation: require nearby PII words ──
+                if secret_type == "ssn":
+                    _ssn_ctx_start = max(0, match.start() - 300)
+                    _ssn_ctx_end = min(len(text), match.end() + 300)
+                    _ssn_ctx = text[_ssn_ctx_start:_ssn_ctx_end].lower()
+                    _ssn_context_words = (
+                        'ssn', 'social security', 'social_security', 'tax',
+                        'taxpayer', 'tin', 'itin', 'personal', 'identity',
+                        'applicant', 'employee', 'patient', 'member',
+                        'background', 'credit check', 'verification',
+                    )
+                    if not any(w in _ssn_ctx for w in _ssn_context_words):
+                        continue
+
+                # ── IBAN mod-97 checksum validation ──
+                if secret_type in ("iban", "iban_json"):
+                    _iban_val = value.replace(' ', '').upper()
+                    if len(_iban_val) >= 15:
+                        _rearranged = _iban_val[4:] + _iban_val[:4]
+                        _numeric = ''.join(
+                            str(ord(c) - 55) if c.isalpha() else c
+                            for c in _rearranged
+                        )
+                        try:
+                            if int(_numeric) % 97 != 1:
+                                continue
+                        except (ValueError, OverflowError):
+                            continue
+                
+                # ── Generic key FP filter: reject pure variable names ──
+                if secret_type in ("generic_pk", "generic_sk"):
+                    # Real keys have mixed case + digits; JS var names are camelCase only
+                    _has_digit = any(c.isdigit() for c in value)
+                    _has_special = any(c in '_-' for c in value)
+                    if not _has_digit and not _has_special:
+                        continue
+                    # Also reject if value looks like a camelCase identifier
+                    if re.match(r'^[a-z][a-zA-Z]+$', value):
+                        continue
+
                 # ── Card number validation: Luhn + context check ──
                 if secret_type in self._CARD_TYPES:
                     # v8.4: Block well-known test PANs from documentation/examples
@@ -1377,21 +1403,39 @@ class SecretExtractor:
                     if not self._luhn_check(value):
                         continue
                     # Context check: must appear near payment-related words
-                    ctx_start = max(0, match.start() - 300)
-                    ctx_end = min(len(text), match.end() + 300)
+                    ctx_start = max(0, match.start() - 500)
+                    ctx_end = min(len(text), match.end() + 500)
                     context_window = text[ctx_start:ctx_end].lower()
                     _card_context_words = (
                         'card', 'credit', 'debit', 'payment', 'billing',
                         'checkout', 'pay', 'transaction', 'purchase', 'order',
                         'cvv', 'cvc', 'expir', 'cardholder', 'pan',
                         'visa', 'mastercard', 'amex', 'stripe', 'braintree',
+                        'paypal', 'invoice', 'receipt', 'refund', 'charge',
+                        'amount', 'total', 'subtotal', 'price', 'cart',
+                        'shipping', 'buyer', 'seller', 'merchant', 'gateway',
+                        'authorize', 'capture', 'settlement', 'payout',
+                        'account', 'bank', 'routing', 'iban', 'swift',
+                        'wallet', 'money', 'fund', 'balance', 'transfer',
+                        'customer', 'subscriber', 'member', 'profile',
+                        'secret_key', 'sk_live', 'pk_live', 'api_key',
+                        'token', 'credential', 'passwd', 'password',
+                        'ssn', 'social_security', 'tax_id', 'ein',
+                        'woocommerce', 'shopify', 'magento', 'opencart',
+                        'prestashop', 'bigcommerce', 'ecwid', 'squarespace',
+                        'razorpay', 'adyen', 'mollie', 'square', 'klarna',
+                        'afterpay', 'affirm', 'sezzle', 'coinbase',
+                        'cc_number', 'card_number', 'creditcard', 'cc_',
+                        'exp_month', 'exp_year', 'card_exp', 'mm/yy',
+                        'security_code', 'card_code', 'verification',
+                        'fullz', 'dump', 'track1', 'track2',
                     )
                     if not any(w in context_window for w in _card_context_words):
                         continue
                     # v8.4: Block card numbers from documentation/test domains
                     if _domain and any(kw in _domain for kw in (
-                        'docs.', 'developer.', 'example.', 'test.', 'sandbox.',
-                        'stripe.com', 'braintree', 'adyen.com', 'paypal.com',
+                        'docs.', 'developer.', 'example.',
+                        'stripe.com', 'adyen.com', 'paypal.com',
                         'square.com', 'checkout.com', 'github.',
                     )):
                         continue
@@ -2310,7 +2354,9 @@ class SecretExtractor:
             # Parse verdicts
             verdicts: dict[int, str] = {}
             for line in raw.strip().splitlines():
-                line = line.strip().lstrip("-•").strip()
+                line = line.strip()
+                if line.startswith(('-', '•')):
+                    line = line[1:].strip()
                 if not line:
                     continue
                 parts = line.split(".", 1)

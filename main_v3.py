@@ -682,6 +682,9 @@ class MadyDorkerPipeline:
             timeout=self.config.secret_timeout,
             max_concurrent=self.config.secret_max_concurrent,
         )
+        # SQLite persistence (created before reporter so dedup can use it)
+        self.db = DorkerDB(self.config.sqlite_db_path)
+
         self.reporter = TelegramReporter(
             bot_token=self.config.telegram_bot_token,
             chat_id=self.config.telegram_group_id or self.config.telegram_chat_id,
@@ -690,10 +693,8 @@ class MadyDorkerPipeline:
             discord_webhook=getattr(self.config, "discord_webhook", ""),
             slack_webhook=getattr(self.config, "slack_webhook", ""),
             findings_group_id=getattr(self.config, "mady_feed_channel_id", "-1003720958643"),
+            db=self.db,
         )
-
-        # SQLite persistence
-        self.db = DorkerDB(self.config.sqlite_db_path)
 
         # v7.0 E.4: Response cache — avoids redundant HTTP fetches across pipeline stages
         self._response_cache = ResponseCache(
@@ -2187,7 +2188,7 @@ class MadyDorkerPipeline:
                 "proceso.com.mx", "radioformula.com.mx", "heraldodemexico.com.mx",
                 "la-lista.com", "enfoquenoticias.com.mx", "gob.mx",
             )
-            _domain_bare = domain.lstrip("www.").split(":")[0]
+            _domain_bare = domain.removeprefix("www.").split(":")[0]
             if any(_domain_bare == d or _domain_bare.endswith("." + d) for d in _QUICK_REJECT_SUFFIXES):
                 logger.debug(f"[QuickReject] Skipping known low-value domain: {domain}")
                 _processing_succeeded = True
@@ -2768,12 +2769,111 @@ class MadyDorkerPipeline:
                         return_exceptions=True,
                     )
 
+                    # ── v8.7 Step 2d: Checkout Page Analysis ──
+                    # Wire checkout_analyzer into pipeline — extract payment form endpoints,
+                    # hidden fields, JS config keys, and injectable parameters
+                    # v8.8: Run on ALL URLs (not just base URLs) — param URLs often ARE checkout pages
+                    checkout_result = None
+                    if self.checkout_analyzer:
+                        try:
+                            checkout_result = await asyncio.wait_for(
+                                self.checkout_analyzer.analyze(url, session),
+                                timeout=getattr(self.config, 'stage_timeout_checkout', 20),
+                            )
+                            if checkout_result and checkout_result.is_checkout:
+                                result["checkout"] = {
+                                    "gateways": checkout_result.gateways,
+                                    "api_keys": len(checkout_result.api_keys),
+                                    "hidden_fields": len(checkout_result.hidden_fields),
+                                    "js_variables": len(checkout_result.js_variables),
+                                    "post_endpoints": checkout_result.post_endpoints,
+                                    "injectable_params": len(checkout_result.injectable_params),
+                                    "confidence": checkout_result.confidence,
+                                }
+                                # Report gateway keys as secrets
+                                for key_str in checkout_result.api_keys:
+                                    gw, _, key_val = key_str.partition(":")
+                                    if key_val:
+                                        self.db.add_secret(
+                                            url=url,
+                                            secret_type=f"{gw}_key",
+                                            key_name=f"{gw}_api_key",
+                                            value=key_val,
+                                            category="gateway_key",
+                                            confidence=checkout_result.confidence,
+                                        )
+                                # Report JS variables (especially stripe secrets)
+                                for js_var in checkout_result.js_variables:
+                                    if "secret" in js_var.get("type", ""):
+                                        _sev = "🔴 CRITICAL"
+                                    else:
+                                        _sev = "🟡"
+                                    self.db.add_secret(
+                                        url=url,
+                                        secret_type=js_var["type"],
+                                        key_name=js_var["type"],
+                                        value=js_var["value"],
+                                        category="checkout_js_config",
+                                        confidence=0.95,
+                                    )
+                                # Build Telegram report for checkout findings
+                                if checkout_result.gateways or checkout_result.api_keys:
+                                    _gw_str = ", ".join(checkout_result.gateways) if checkout_result.gateways else "none"
+                                    _msg = (
+                                        f"💳 <b>Checkout Detected</b>\n"
+                                        f"<code>{url}</code>\n\n"
+                                        f"<b>Gateways:</b> {_gw_str}\n"
+                                        f"<b>API Keys:</b> {len(checkout_result.api_keys)}\n"
+                                        f"<b>Hidden Fields:</b> {len(checkout_result.hidden_fields)}\n"
+                                        f"<b>JS Configs:</b> {len(checkout_result.js_variables)}\n"
+                                        f"<b>POST Endpoints:</b> {len(checkout_result.post_endpoints)}\n"
+                                        f"<b>Injectable Params:</b> {len(checkout_result.injectable_params)}\n"
+                                        f"<b>Confidence:</b> {checkout_result.confidence:.0%}"
+                                    )
+                                    await self._report_dedup(url, "checkout", domain, _msg)
+
+                                # Test for gateway misconfigurations
+                                for gw in checkout_result.gateways:
+                                    try:
+                                        misconfig = await self.checkout_analyzer.test_gateway_misconfiguration(
+                                            url, session, gw
+                                        )
+                                        if misconfig:
+                                            result.setdefault("gateway_misconfig", []).append(misconfig)
+                                            await self._report_dedup(
+                                                url, "gateway_misconfig", f"{domain}:{gw}",
+                                                f"⚠️ <b>Gateway Misconfiguration</b>\n"
+                                                f"<code>{url}</code>\n"
+                                                f"Gateway: {gw}\n"
+                                                f"Issues: {json.dumps(misconfig['misconfigs'], indent=2)}"
+                                            )
+                                    except Exception as e:
+                                        logger.debug(f"Gateway misconfig test error: {e}")
+                        except asyncio.TimeoutError:
+                            logger.debug(f"Checkout analysis timed out for {url}")
+                        except Exception as e:
+                            logger.debug(f"Checkout analysis failed: {e}")
+
                     # Step 3: Recursive Crawl + Secret Extraction
                     # BFS crawl discovers pages → extract secrets from each page in real time
                     # Crawl ALWAYS runs (for param URL discovery + SQLi), secret extraction is optional
                     crawl_result = None
                     discovered_param_urls: Set[str] = set()
                     secrets: list = []
+
+                    # v8.7: Seed discovered_param_urls with checkout-discovered endpoints
+                    if checkout_result and checkout_result.is_checkout:
+                        for ep in checkout_result.post_endpoints:
+                            if '?' in ep or '=' in ep:
+                                discovered_param_urls.add(ep)
+                        for ip in checkout_result.injectable_params:
+                            if ip.get("url"):
+                                discovered_param_urls.add(ip["url"])
+                        if discovered_param_urls:
+                            logger.info(
+                                f"[Checkout→SQLi] Seeded {len(discovered_param_urls)} "
+                                f"endpoints from checkout analysis for {domain}"
+                            )
 
                     # v10d: Skip deep crawl if URL already has query params (saves 3-5s per URL)
                     _url_parsed = urlparse(url)
@@ -2788,28 +2888,37 @@ class MadyDorkerPipeline:
                         if self.config.secret_extraction_enabled:
                             async def _on_crawl_page(page: CrawlPage):
                                 """Real-time secret extraction as pages are crawled."""
-                                if page.html:
-                                    page_secrets = (
-                                        self.secret_extractor.extract_from_text(
-                                            page.html,
-                                            page.url,
+                                try:
+                                    if page.html:
+                                        page_secrets = (
+                                            self.secret_extractor.extract_from_text(
+                                                page.html,
+                                                page.url,
+                                            )
                                         )
-                                    )
-                                    if page_secrets:
-                                        secrets.extend(page_secrets)
+                                        if page_secrets:
+                                            secrets.extend(page_secrets)
+                                except Exception as _cpe:
+                                    logger.debug(f"Crawl page secret extraction error: {_cpe}")
                         else:
                             _on_crawl_page = None
+
+                        # v8.8: Adaptive crawl depth — deeper for ecommerce/checkout sites
+                        _is_ecom = bool(result.get("ecommerce")) or bool(checkout_result and checkout_result.is_checkout)
+                        _crawl_depth = self.config.deep_crawl_max_depth if _is_ecom else min(self.config.deep_crawl_max_depth, 3)
+                        _crawl_pages = self.config.deep_crawl_max_pages if _is_ecom else min(self.config.deep_crawl_max_pages, 50)
+                        _crawl_timeout = self.config.stage_timeout_crawl * (3 if _is_ecom else 1)
 
                         try:
                             crawl_result = await asyncio.wait_for(
                                 self.crawler.quick_crawl(
                                     url,
                                     session=session,
-                                    max_depth=min(self.config.deep_crawl_max_depth, 1),
-                                    max_pages=min(self.config.deep_crawl_max_pages, 15),
+                                    max_depth=_crawl_depth,
+                                    max_pages=_crawl_pages,
                                     on_page=_on_crawl_page,
                                 ),
-                                timeout=self.config.stage_timeout_crawl,
+                                timeout=_crawl_timeout,
                             )
                         except asyncio.TimeoutError:
                             logger.debug(f"Crawl timed out for {url}")
@@ -2824,12 +2933,8 @@ class MadyDorkerPipeline:
                             try:
                                 flare_result = await flaresolverr_crawl(
                                     seed_url=url,
-                                    max_pages=min(
-                                        self.config.deep_crawl_max_pages, 15
-                                    ),
-                                    max_depth=min(
-                                        self.config.deep_crawl_max_depth, 1
-                                    ),
+                                    max_pages=_crawl_pages,
+                                    max_depth=_crawl_depth,
                                 )
                                 if (
                                     flare_result.total_fetched
@@ -2859,7 +2964,7 @@ class MadyDorkerPipeline:
                                 )
 
                         if crawl_result:
-                            discovered_param_urls = crawl_result.param_urls
+                            discovered_param_urls.update(crawl_result.param_urls)  # v8.9: .update() preserves checkout-seeded URLs
 
                             # Store crawl cookies
                             for cname, cval in crawl_result.all_cookies.items():
@@ -4221,11 +4326,11 @@ class MadyDorkerPipeline:
                             self._track_error("sqli", f"SQLi scan failed: {type(e).__name__}: {str(e)[:120]}", url)
 
                     # Step 6: SQLi on crawler-discovered param URLs (v3.9)
+                    # v8.9: removed self.crawler/crawl_result gate — discovered_param_urls
+                    # are also seeded by checkout analysis, JS analysis, API brute, dir fuzz
                     if (
                         self.config.sqli_enabled
                         and discovered_param_urls
-                        and self.crawler
-                        and crawl_result
                     ):
                         crawl_sqli_limit = getattr(
                             self.config, "deep_crawl_sqli_limit", 20  # v3.6.6: match config default
@@ -5212,6 +5317,7 @@ class MadyDorkerPipeline:
                 url_queue.task_done()
                 break
             url = item
+            self.seen_urls.add(url)
             try:
                 await self._process_url_safe(url, results_list, findings_list)
                 counter.append(1)
@@ -5822,6 +5928,7 @@ class MadyDorkerPipeline:
             _wb_limit = getattr(self.config, 'wayback_urls_per_batch', 50)
             if self.wayback_miner:
                 try:
+                    import aiohttp
                     domains_in_batch = set()
                     for u in all_batch_urls[:30]:
                         from urllib.parse import urlparse as _wp
@@ -6314,9 +6421,9 @@ class MadyDorkerPipeline:
             except Exception as e:
                 logger.debug(f"HTML report generation error: {e}")
             # F3: Close shared HTTP session in browser engine
-            if hasattr(self, "browser_engine") and self.browser_engine:
+            if hasattr(self, "browser_manager") and self.browser_manager:
                 try:
-                    await self.browser_engine.cleanup()
+                    await self.browser_manager.cleanup()
                 except Exception as e:
                     logger.debug(f"Browser engine cleanup error: {e}")
             # F4: Close notifier + key_validator sessions
@@ -6337,6 +6444,12 @@ class MadyDorkerPipeline:
                     await self.key_validator.close()
                 except Exception as e:
                     logger.debug(f"KeyValidator close error: {e}")
+            # Close shared HTTP session
+            if self._shared_session and not self._shared_session.closed:
+                try:
+                    await self._shared_session.close()
+                except Exception as _exc:
+                    logger.debug(f"Shared session close error: {_exc}")
             if hasattr(self, "db"):
                 self.db.close()
             self.running = False
@@ -6356,9 +6469,9 @@ class MadyDorkerPipeline:
         if self.proxy_manager:
             await self.proxy_manager.stop()
         # Close notifier session (H6)
-        if self.notifier:
+        if hasattr(self, "reporter") and hasattr(self.reporter, "_webhooks"):
             try:
-                await self.notifier.close()
+                await self.reporter._webhooks.close()
             except Exception as e:
                 logger.debug(f"Notifier close error: {e}")
         # Close key_validator session (H3)

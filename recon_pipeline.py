@@ -446,15 +446,15 @@ class ReconPipeline:
                 timeout=self.config.waf_timeout,
             )
             stage.data = {
-                "waf": protection.waf_name,
+                "waf": protection.waf,
                 "confidence": protection.confidence,
-                "bypass_techniques": protection.bypass_techniques,
+                "bypass_techniques": protection.bypass_hints,
                 "cdn": protection.cdn,
             }
-            if protection.waf_name:
+            if protection.waf:
                 stage.finding_count = 1
             logger.info(
-                f"[Recon:{domain}] WAF: {protection.waf_name or 'none'} "
+                f"[Recon:{domain}] WAF: {protection.waf or 'none'} "
                 f"(conf={protection.confidence})"
             )
         except asyncio.TimeoutError:

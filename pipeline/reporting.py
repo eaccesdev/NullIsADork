@@ -2361,7 +2361,7 @@ async def cmd_recon(update: Update, context: ContextTypes.DEFAULT_TYPE):
             p = get_pipeline()
             proxy = ""
             if p.proxy_manager:
-                proxy = p.proxy_manager.get_proxy() or ""
+                proxy = await p.proxy_manager.get_proxy() or ""
 
             use_nuclei = p.nuclei_runner is not None
             config = ReconConfig(
@@ -5085,7 +5085,7 @@ async def cmd_subs(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
     
-    domain = context.args[0].lstrip('https://').lstrip('http://').split('/')[0]
+    domain = context.args[0].removeprefix('https://').removeprefix('http://').split('/')[0]
     
     msg = await update.message.reply_text(f"🔍 Enumerating subdomains for:\n`{domain}`\n\n⏳ Please wait...", parse_mode="Markdown")
     
@@ -8420,7 +8420,7 @@ async def cmd_correlate(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
 
         args = context.args or []
-        domain = args[0].strip().lstrip("http://").lstrip("https://").lstrip("www.") if args else ""
+        domain = args[0].strip().removeprefix("http://").removeprefix("https://").removeprefix("www.") if args else ""
         if not domain:
             await update.message.reply_text(
                 "ℹ️ Usage: /correlate <domain>\nExample: /correlate example.com",
@@ -8513,7 +8513,7 @@ async def cmd_timeline_domain(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
 
         args = context.args or []
-        domain = args[0].strip().lstrip("http://").lstrip("https://").lstrip("www.") if args else ""
+        domain = args[0].strip().removeprefix("http://").removeprefix("https://").removeprefix("www.") if args else ""
         if not domain:
             await update.message.reply_text(
                 "ℹ️ Usage: /timeline <domain>\nExample: /timeline shopsite.com",

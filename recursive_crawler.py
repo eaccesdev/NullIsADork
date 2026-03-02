@@ -978,7 +978,7 @@ class RecursiveCrawler:
             from browser_engine import BrowserManager
         except ImportError:
             logger.warning("[SPA] BrowserManager not available, falling back to regular crawl")
-            return await self.crawl(seed_url, session, page_callback=page_callback)
+            return await self.crawl(seed_url, session, on_page=page_callback)
         
         parsed = urlparse(seed_url)
         domain = parsed.netloc
@@ -988,15 +988,15 @@ class RecursiveCrawler:
         self._seen.clear()
         self._counter = 0
         
-        bm = BrowserManager(headless=True, timeout=self.page_timeout * 1000)
+        bm = BrowserManager(headless=True, page_timeout=self.page_timeout * 1000)
         try:
             await bm.start()
             if not bm.available:
                 logger.warning("[SPA] Browser not available, falling back to regular crawl")
-                return await self.crawl(seed_url, session, page_callback=page_callback)
+                return await self.crawl(seed_url, session, on_page=page_callback)
         except Exception as e:
             logger.warning(f"[SPA] Browser start failed: {e}, falling back to regular crawl")
-            return await self.crawl(seed_url, session, page_callback=page_callback)
+            return await self.crawl(seed_url, session, on_page=page_callback)
         
         queue = [seed_url]
         depth = 0

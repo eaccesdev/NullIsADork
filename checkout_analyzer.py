@@ -1,5 +1,13 @@
 """
-checkout_analyzer.py - Payment page form analyzer (v5.0)
+checkout_analyzer.py - Payment page form analyzer (v5.1)
+
+v5.1 fixes (8.8):
+- Injectable param detection expanded: URL params, form inputs, POST bodies,
+  hidden fields with IDs, and discovered API endpoints all count
+- False positive reduction: gateway patterns only match inside <script> tags,
+  <link> tags and iframe/src attributes — not article text
+- Confidence recalibrated: gateway mention alone isn't enough, needs actual
+  form/SDK integration proof
 
 v5.0 enhancements:
 - Hidden form field extraction (tokens, nonces, merchant_ids)
@@ -12,9 +20,10 @@ v5.0 enhancements:
 import re
 import asyncio
 import logging
+import aiohttp
 from dataclasses import dataclass, field
 from typing import List, Optional, Dict
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin, urlparse, parse_qs
 
 logger = logging.getLogger("dorker.checkout_analyzer")
 
@@ -121,7 +130,7 @@ XHR_ENDPOINT_PAT = re.compile(
 class CheckoutAnalyzer:
     def __init__(self, config=None):
         self.config = config
-        self.timeout = getattr(config, "scan_timeout", 15) if config else 15
+        self.timeout = aiohttp.ClientTimeout(total=getattr(config, "scan_timeout", 15) if config else 15)
         self.sem = asyncio.Semaphore(3)
 
     async def analyze(self, url, session=None):
@@ -146,11 +155,22 @@ class CheckoutAnalyzer:
                 if re.search(pattern, body_lower):
                     checkout_score += 1
 
+            # v5.1: Build SDK-relevant context — gateway SDK patterns only match
+            # inside <script> blocks, <script>/<link> tags, and src/href attrs.
+            # This prevents article/forum text from triggering false detections.
+            script_blocks = re.findall(r'<script[^>]*>(.*?)</script>', body, re.DOTALL | re.IGNORECASE)
+            script_tags = re.findall(r'<script[^>]*>', body, re.IGNORECASE)
+            link_tags = re.findall(r'<link[^>]*/?>',  body, re.IGNORECASE)
+            src_href_vals = re.findall(r'(?:src|href)=[\x22\x27]([^\x22\x27]*)', body, re.IGNORECASE)
+            sdk_context = "\n".join(script_blocks + script_tags + link_tags + src_href_vals)
+
             for gw_name, sdk_pattern, key_pattern in GATEWAY_PATTERNS:
-                if re.search(sdk_pattern, body, re.IGNORECASE):
+                # v5.1: match SDK patterns only in script/link/src context
+                if re.search(sdk_pattern, sdk_context, re.IGNORECASE):
                     result.gateways.append(gw_name)
                     checkout_score += 2
                     if key_pattern:
+                        # Keys can appear anywhere (data attrs, inline, etc.)
                         keys = re.findall(key_pattern, body)
                         for k in keys:
                             if len(k) >= 10:
@@ -183,7 +203,6 @@ class CheckoutAnalyzer:
                         checkout_score += 1
             
             # v5.0: Extract JS config variables (API keys, merchant configs)
-            script_blocks = re.findall(r'<script[^>]*>(.*?)</script>', body, re.DOTALL | re.IGNORECASE)
             for script in script_blocks:
                 for js_pattern, var_type in JS_CONFIG_PATTERNS:
                     for m in re.finditer(js_pattern, script, re.IGNORECASE):
@@ -208,15 +227,110 @@ class CheckoutAnalyzer:
                         result.post_endpoints.append(endpoint)
                         checkout_score += 1
             
-            # v5.0: Extract injectable parameters from form actions
+            # ── v5.1: Comprehensive injectable parameter extraction ──────────
+            parsed_url = urlparse(url)
+
+            # 1. URL query parameters from the page URL itself
+            url_params = parse_qs(parsed_url.query)
+            for param_name in url_params:
+                result.injectable_params.append({
+                    "url": url,
+                    "param": param_name,
+                    "source": "url_query",
+                })
+
+            # 2. Form action query parameters (enhanced v5.0 logic)
             for form in result.forms:
                 action = form.get("action", "")
                 if action and "?" in action:
                     full_url = urljoin(url, action) if not action.startswith("http") else action
+                    action_params = parse_qs(urlparse(full_url).query)
+                    for param_name in action_params:
+                        result.injectable_params.append({
+                            "url": full_url,
+                            "param": param_name,
+                            "source": "form_action",
+                        })
+
+            # 3. Form input field names (text, hidden, number = POST injection targets)
+            _input_name_pat = re.compile(
+                r'<input[^>]*name=[\x22\x27]([^\x22\x27]+)[\x22\x27]',
+                re.IGNORECASE,
+            )
+            for fm in FORM_PAT.finditer(body):
+                form_html = fm.group(0)
+                act = ""
+                am = ACTION_PAT.search(form_html)
+                if am:
+                    act = urljoin(url, am.group(1)) if not am.group(1).startswith("http") else am.group(1)
+                target = act or url
+                for inp in _input_name_pat.finditer(form_html):
+                    pname = inp.group(1)
+                    # Skip tokens / CSRF / honeypot fields
+                    if re.search(r'csrf|token|__request|honeypot|captcha|_method', pname, re.IGNORECASE):
+                        continue
                     result.injectable_params.append({
-                        "url": full_url,
-                        "source": "form_action",
+                        "url": target,
+                        "param": pname,
+                        "source": "form_input",
                     })
+
+            # 4. POST endpoints as injectable targets
+            for ep in result.post_endpoints:
+                ep_params = parse_qs(urlparse(ep).query)
+                if ep_params:
+                    for pn in ep_params:
+                        result.injectable_params.append({
+                            "url": ep,
+                            "param": pn,
+                            "source": "post_endpoint",
+                        })
+                else:
+                    result.injectable_params.append({
+                        "url": ep,
+                        "source": "post_endpoint",
+                    })
+
+            # 5. Hidden fields with ID-like values (likely DB row references)
+            for hf in result.hidden_fields:
+                hname = hf.get("name", "")
+                hval = hf.get("value", "")
+                if re.search(r'id|product|order|item|sku|merchant|customer', hname, re.IGNORECASE):
+                    result.injectable_params.append({
+                        "url": url,
+                        "param": hname,
+                        "value": hval,
+                        "source": "hidden_field",
+                    })
+
+            # Deduplicate injectable params
+            seen_params = set()
+            unique_params = []
+            for p in result.injectable_params:
+                key = (p.get("url", ""), p.get("param", ""), p.get("source", ""))
+                if key not in seen_params:
+                    seen_params.add(key)
+                    unique_params.append(p)
+            result.injectable_params = unique_params
+
+            # ── v5.1: Confidence recalibration + false-positive penalties ──────
+            # Penalize pages whose URL path indicates blog/forum/docs (not checkouts)
+            _NON_CHECKOUT_PATHS = re.compile(
+                r'/(?:discussions?|forums?|blog|articles?|posts?|docs?|tutorials?'
+                r'|wiki|faq|help|support|community|comments?|reviews?|changelog'
+                r'|about|privacy|terms|tos|legal|contact|news|announcements?)',
+                re.IGNORECASE,
+            )
+            if _NON_CHECKOUT_PATHS.search(parsed_url.path):
+                checkout_score = max(0, checkout_score - 4)
+                logger.debug(f"[CHECKOUT] FP penalty for non-checkout path: {url}")
+
+            # Gateway mentions with ZERO proof (no forms, iframes, keys, JS vars)
+            # → likely an article/page *about* payment SDKs, not an actual checkout
+            if (result.gateways and not result.forms and not result.iframes
+                    and not result.api_keys and not result.js_variables):
+                checkout_score = max(0, checkout_score - len(result.gateways) * 2)
+                logger.debug(f"[CHECKOUT] Gateway-only (no proof), score reduced: {url}")
 
             result.is_checkout = checkout_score >= 3
             result.confidence = min(checkout_score / 10.0, 1.0)
@@ -225,6 +339,7 @@ class CheckoutAnalyzer:
                     f"[CHECKOUT] {url}: gateways={result.gateways} "
                     f"keys={len(result.api_keys)} hidden={len(result.hidden_fields)} "
                     f"js_vars={len(result.js_variables)} endpoints={len(result.post_endpoints)} "
+                    f"injectables={len(result.injectable_params)} "
                     f"conf={result.confidence:.0%}"
                 )
             return result

@@ -1,0 +1,532 @@
+# ══════════════════════════════════════════════════════════════════════════════
+# MadyDorker v8.8 — PAYMENT DISCOVERY PRIORITY DORKS
+#
+# STRATEGY: Every dork here is laser-focused on finding:
+#   1. Live payment forms with card inputs
+#   2. Exposed payment credentials (sk_live_, pk_live_, API keys)
+#   3. Database errors on payment/checkout/order pages (= instant SQLi)
+#   4. Open directories with financial exports (orders, transactions, cards)
+#   5. Misconfigured staging/dev/test payment environments
+#   6. Regional stores with weak security
+#   7. Vulnerable CMS payment plugins leaking data
+#
+# These are PRIORITY dorks — they bypass the cap, never get filtered,
+# and are interleaved into every cycle at 80% ratio.
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+# ══════════════════════════════════════════════════════════════
+# §1  SQL ERRORS ON PAYMENT ENDPOINTS (instant SQLi candidates)
+# ══════════════════════════════════════════════════════════════
+
+# MySQL errors on product/order pages
+"You have an error in your SQL syntax" inurl:"product_id=" -github -stackoverflow
+"You have an error in your SQL syntax" inurl:"item_id=" -github -stackoverflow
+"You have an error in your SQL syntax" inurl:"order_id=" -github -stackoverflow
+"You have an error in your SQL syntax" inurl:"cat_id=" -github -stackoverflow
+"You have an error in your SQL syntax" inurl:"checkout" -github -stackoverflow
+"You have an error in your SQL syntax" inurl:"payment" -github -stackoverflow
+"Warning: mysql_" inurl:"product.php?id=" -github -stackoverflow
+"Warning: mysql_" inurl:"shop.php?id=" -github -stackoverflow
+"Warning: mysql_" inurl:"buy.php?id=" -github -stackoverflow
+"Warning: mysql_" inurl:"basket.php?id=" -github -stackoverflow
+"Warning: mysql_" inurl:"item.php?id=" -github -stackoverflow
+"Warning: mysql_" inurl:"order.php?id=" -github -stackoverflow
+"Warning: mysql_" inurl:"checkout.php" -github -stackoverflow
+"Warning: mysqli_" inurl:".php?id=" "price" -github -stackoverflow
+"Warning: mysqli_" inurl:"cart.php" -github -stackoverflow
+"SQLSTATE" inurl:"order.php?id=" -github -stackoverflow
+"SQLSTATE" inurl:"payment.php?id=" -github -stackoverflow
+"SQLSTATE" inurl:"checkout" -github -stackoverflow
+"SQL syntax" inurl:"detail.php?id=" -github -stackoverflow
+"SQL syntax" inurl:"view.php?id=" "price" -github -stackoverflow
+
+# MySQL/PDO errors with payment context
+inurl:".php?id=" "mysql_fetch" "price" OR "cart" -github -stackoverflow
+inurl:".php?id=" "Warning:" "price" OR "checkout" -github -stackoverflow
+inurl:".asp?id=" "Microsoft OLE DB" "payment" -github -stackoverflow
+inurl:".aspx?id=" "SqlException" "payment" -github -stackoverflow
+inurl:".php?id=" "Uncaught PDOException" "payment" -github -stackoverflow
+inurl:".php?id=" "pg_query" "order" "payment" -github -stackoverflow
+
+# Error-based SQLi on financial parameters
+"error in your SQL syntax" inurl:"invoice_id=" -github
+"error in your SQL syntax" inurl:"receipt_id=" -github
+"error in your SQL syntax" inurl:"transaction_id=" -github
+"Warning: mysql_" inurl:"billing.php" -github -stackoverflow
+"Warning: mysql_" inurl:"account.php?id=" -github -stackoverflow
+"Warning: mysql_" inurl:"subscription.php?id=" -github -stackoverflow
+"SQLSTATE" inurl:"account" "card" -github -stackoverflow
+"SQLSTATE" inurl:"billing" -github -stackoverflow
+
+
+# ══════════════════════════════════════════════════════════════
+# §2  INJECTABLE PRODUCT/SHOP PAGES (known vulnerable paths)
+# ══════════════════════════════════════════════════════════════
+
+inurl:"product_detail.php?id=" "add to cart" -github
+inurl:"product_info.php?products_id=" -github
+inurl:"product_listing.php?category_id=" -github
+inurl:"shop_product.php?pid=" -github
+inurl:"store_detail.php?id=" -github
+inurl:"view_product.php?product=" -github
+inurl:"item_show.php?lid=" -github
+inurl:"goods_detail.php?goodsId=" -github
+inurl:"product-detail.php?proId=" -github
+inurl:"catalog_item.php?id=" -github
+inurl:"shopdetail.php?id=" -github
+inurl:"productdetails.php?ItemID=" -github
+inurl:"goods.php?id=" "price" -github
+inurl:"commodities.php?id=" -github
+inurl:"details.php?prodid=" -github
+inurl:"ecommerce.php?id=" -github
+inurl:"ProdView.php?idproduct=" -github
+inurl:"viewProd.php?productId=" -github
+
+# More injectable paths with payment context
+inurl:"checkout.php?order=" -github
+inurl:"payment.php?order_id=" -github
+inurl:"receipt.php?id=" -github
+inurl:"invoice.php?id=" -github
+inurl:"orders.php?id=" "card" -github
+inurl:"transaction.php?id=" -github
+inurl:"confirm_order.php?id=" -github
+inurl:"process_payment.php?id=" -github
+inurl:"complete_order.php?id=" -github
+inurl:"order_detail.php?order_id=" -github
+inurl:"my_orders.php?id=" -github
+inurl:"order_status.php?id=" -github
+inurl:"cart.php?action=" "checkout" -github
+inurl:"add_to_cart.php?id=" -github
+inurl:"view_cart.php?session=" -github
+inurl:"shopping_cart.php?id=" -github
+
+# ASP.NET / Java injectable payment paths
+inurl:"ProductDetail.aspx?id=" "add to cart" -github
+inurl:"OrderDetails.aspx?OrderID=" -github
+inurl:"Checkout.aspx" "credit card" -github
+inurl:"productView.jsp?id=" "add to cart" -github
+inurl:"orderDetail.jsp?orderId=" -github
+inurl:"billing.jsp?id=" -github
+
+
+# ══════════════════════════════════════════════════════════════
+# §3  EXPOSED PAYMENT API ENDPOINTS
+# ══════════════════════════════════════════════════════════════
+
+inurl:"/api/checkout" "card" "number" -github -docs
+inurl:"/api/payment/process" -github -docs
+inurl:"/api/order/create" "card" -github -docs
+inurl:"/api/charge" "amount" "card" -github -docs
+inurl:"/rest/order" "payment" "card" -github -docs
+inurl:"/rest/checkout" "payment_method" -github -docs
+inurl:"/wc-api/" "payment" -github -docs
+inurl:"/wp-json/wc/v3/orders" -github -docs
+inurl:"/xmlrpc.php" "woocommerce" -github
+
+# Payment gateway integration endpoints
+inurl:"/api/v1/charges" -github -docs -stripe.com
+inurl:"/api/payment-methods" -github -docs
+inurl:"/api/v1/transactions" "card" -github -docs
+inurl:"/api/v1/payments" "create" -github -docs
+inurl:"/api/billing/charge" -github -docs
+inurl:"/api/subscription/create" "card" -github -docs
+inurl:"/graphql" "createPayment" -github -docs
+inurl:"/graphql" "processCheckout" -github -docs
+inurl:"/graphql" "chargeCard" -github -docs
+
+
+# ══════════════════════════════════════════════════════════════
+# §4  OPEN DIRECTORY FINANCIAL DATA LEAKS
+# ══════════════════════════════════════════════════════════════
+
+intitle:"index of" "orders.csv"
+intitle:"index of" "transactions.csv"
+intitle:"index of" "customers.csv"
+intitle:"index of" "payments.csv"
+intitle:"index of" "billing.csv"
+intitle:"index of" "subscribers.csv"
+intitle:"index of" "members.csv" "card"
+intitle:"index of" "export" "orders" filetype:csv
+intitle:"index of" "export" "customers" filetype:csv
+intitle:"index of" "backup" "users" ext:sql
+
+# Financial data files
+intitle:"index of" "invoices.csv"
+intitle:"index of" "receipts.csv"
+intitle:"index of" "refunds.csv"
+intitle:"index of" "charges.csv"
+intitle:"index of" "subscriptions.csv"
+intitle:"index of" "payouts.csv"
+intitle:"index of" "card_data" ext:csv
+intitle:"index of" "cc_" ext:csv
+intitle:"index of" "cards_" ext:csv
+intitle:"index of" "payment_" ext:csv
+intitle:"index of" "order_export" ext:csv
+intitle:"index of" "customer_export" ext:csv
+intitle:"index of" "woocommerce" ext:csv
+intitle:"index of" "shopify_export" ext:csv
+
+# Database dumps in open directories
+intitle:"index of" "dump.sql" "orders"
+intitle:"index of" "database.sql"
+intitle:"index of" ".sql" "payment"
+intitle:"index of" ".sql.gz" "customers"
+intitle:"index of" ".sql.bz2" "users"
+intitle:"index of" "db_backup" ext:sql
+
+
+# ══════════════════════════════════════════════════════════════
+# §5  EXPOSED CONFIG / CREDENTIALS / BACKUPS
+# ══════════════════════════════════════════════════════════════
+
+intitle:"index of" "wp-config.php.bak"
+intitle:"index of" "wp-config.php.old"
+intitle:"index of" "wp-config.php.save"
+intitle:"index of" "wp-config.txt"
+intitle:"index of" ".env.backup"
+intitle:"index of" ".env.production"
+intitle:"index of" ".env.local"
+intitle:"index of" "config.php.bak"
+intitle:"index of" "settings.php.bak"
+intitle:"index of" "database.yml"
+intitle:"index of" "application.yml" "password"
+
+# Config files with payment credentials
+intitle:"index of" ".env" "STRIPE"
+intitle:"index of" ".env" "PAYPAL"
+intitle:"index of" ".env" "BRAINTREE"
+intitle:"index of" ".env" "AUTHORIZE"
+intitle:"index of" ".env" "GATEWAY"
+intitle:"index of" ".env" "DB_PASSWORD"
+intitle:"index of" "config.json" "api_key"
+intitle:"index of" "secrets.json"
+intitle:"index of" "credentials.json" "payment"
+filetype:env "STRIPE_SECRET" -github
+filetype:env "sk_live_" -github
+filetype:env "PAYPAL_CLIENT_SECRET" -github
+filetype:env "BRAINTREE_PRIVATE_KEY" -github
+filetype:env "DB_PASSWORD" "DB_HOST" -github
+filetype:env "DATABASE_URL" "postgres" -github
+filetype:yml "password:" "database:" -github
+filetype:json "client_secret" "payment" -github
+
+
+# ══════════════════════════════════════════════════════════════
+# §6  STAGING / DEV / TEST PAYMENT ENVIRONMENTS
+# ══════════════════════════════════════════════════════════════
+
+inurl:"staging" checkout "pk_live_" -github
+inurl:"dev." checkout "stripe" "pk_live_" -github
+inurl:"test." checkout "pk_live_" -github
+inurl:"beta." checkout "stripe" -github
+inurl:"staging" inurl:".php?id=" "payment" -github
+inurl:"dev." inurl:".php?id=" "shop" -github
+"debug" "true" intext:"stripe" "pk_live_" -github
+"APP_DEBUG" "true" intext:"stripe" -github
+"DEBUG_MODE" intext:"sk_live_" -github
+inurl:"/debug/" "payment" "error" -github
+inurl:"/test/" "payment" "card" "live" -github
+
+# Dev/staging checkout pages
+inurl:"staging." "checkout" "credit card" -github
+inurl:"dev." "checkout" "credit card" -github
+inurl:"uat." "checkout" "credit card" -github
+inurl:"sandbox." "checkout" "pk_live_" -github
+inurl:"preprod." "checkout" "payment" -github
+inurl:"admin-staging." "payment" -github
+
+
+# ══════════════════════════════════════════════════════════════
+# §7  REGIONAL E-COMMERCE TARGETS (lower security baseline)
+# ══════════════════════════════════════════════════════════════
+
+# Latin America
+site:*.com.br inurl:"produto.php?id=" -github
+site:*.com.br inurl:"comprar.php?id=" -github
+site:*.com.ar inurl:"producto.php?id=" -github
+site:*.com.mx inurl:"producto.php?id=" -github
+site:*.com.co inurl:"producto.php?id=" -github
+site:*.cl inurl:"producto.php?id=" -github
+site:*.com.pe inurl:"producto.php?id=" -github
+
+# South/Southeast Asia
+site:*.co.id inurl:"produk.php?id=" -github
+site:*.co.in inurl:"product.php?id=" "price" -github
+site:*.com.ph inurl:"product.php?id=" "price" -github
+site:*.com.vn inurl:"san-pham.php?id=" -github
+site:*.co.th inurl:"product.php?id=" -github
+site:*.com.bd inurl:"product.php?id=" "price" -github
+site:*.com.pk inurl:"product.php?id=" "price" -github
+site:*.lk inurl:"product.php?id=" "price" -github
+site:*.com.mm inurl:"product.php?id=" -github
+
+# Africa
+site:*.co.za inurl:"product.php?id=" "price" -github
+site:*.com.ng inurl:"product.php?id=" -github
+site:*.co.ke inurl:"product.php?id=" -github
+site:*.com.gh inurl:"product.php?id=" -github
+site:*.com.eg inurl:"product.php?id=" -github
+
+# Middle East / Turkey
+site:*.com.tr inurl:"urun.php?id=" -github
+site:*.ir inurl:"product.php?id=" -github
+site:*.sa inurl:"product.php?id=" -github
+site:*.ae inurl:"product.php?id=" "price" -github
+
+# Eastern Europe
+site:*.ro inurl:"produs.php?id=" -github
+site:*.bg inurl:"product.php?id=" -github
+site:*.rs inurl:"proizvod.php?id=" -github
+site:*.ua inurl:"tovar.php?id=" -github
+site:*.kz inurl:"product.php?id=" -github
+
+
+# ══════════════════════════════════════════════════════════════
+# §8  CMS PAYMENT PLUGIN VULNERABILITIES
+# ══════════════════════════════════════════════════════════════
+
+# WordPress payment debug/log leaks
+inurl:"/wp-content/plugins/easy-digital-downloads/" "payment" -github
+inurl:"/wp-content/plugins/woocommerce/" filetype:log -github
+inurl:"/wp-content/plugins/stripe-payments/" -github
+inurl:"/wp-content/plugins/wp-e-commerce/" -github
+inurl:"/wp-content/debug.log" "payment" -github
+inurl:"/wp-content/debug.log" "stripe" -github
+inurl:"/wp-content/debug.log" "card" -github
+inurl:"/wp-content/debug.log" "woocommerce" -github
+inurl:"/wp-content/debug.log" "paypal" -github
+inurl:"/wp-content/debug.log" "braintree" -github
+inurl:"/wp-content/debug.log" "authorize" -github
+inurl:"/wp-content/debug.log" "order" "payment" -github
+inurl:"/wp-content/plugins/wp-stripe-checkout/" -github
+inurl:"/wp-content/plugins/stripe-for-woocommerce/" -github
+inurl:"/wp-content/plugins/yith-woocommerce-stripe/" -github
+
+# Magento targets
+inurl:"/downloader/" "Magento Connect Manager" -github
+inurl:"/app/etc/local.xml" "Magento" -github
+inurl:"/var/log/" "payment" filetype:log "Magento"
+inurl:"/skin/frontend/" "checkout" "Magento" -github
+"Magento" inurl:"/api/" "payment" -github -docs
+inurl:"/var/log/system.log" "Magento" -github
+inurl:"/var/log/exception.log" "payment" "Magento" -github
+"Magento" "SQLSTATE" inurl:".php?id=" -github
+
+# PrestaShop targets
+"PrestaShop" inurl:"controller=order" "payment" -github
+"PrestaShop" inurl:".php?id_product=" -github
+inurl:"/modules/bankwire/" "PrestaShop" -github
+inurl:"/modules/cheque/" "PrestaShop" -github
+"PrestaShop" "SQL" inurl:".php?id=" -github
+
+# OpenCart targets
+"OpenCart" inurl:"route=checkout" -github
+"OpenCart" inurl:"product_id=" "add to cart" -github
+"OpenCart" inurl:".php?product_id=" -github
+"OpenCart" "error" inurl:"route=" -github
+
+# Drupal Commerce
+"Drupal" "commerce_checkout" inurl:"checkout" -github
+"Drupal" inurl:"commerce/cart" "payment" -github
+
+
+# ══════════════════════════════════════════════════════════════
+# §9  ERROR HANDLER / LOG LEAKS WITH PAYMENT DATA
+# ══════════════════════════════════════════════════════════════
+
+"Uncaught Error" "payment" "card" -github -stackoverflow
+"Fatal error" "payment" "stripe" filetype:log -github
+"Exception" "card_number" filetype:log -github
+"Traceback" "payment" "card" filetype:log -github
+"stack trace" "payment" "card" -github -stackoverflow
+
+# Error pages leaking DB schemas
+"Uncaught Exception" "orders" "credit_card" -github
+"Fatal error" "checkout" "mysql" -github -stackoverflow
+"PDOException" "payment" "card" -github -stackoverflow
+"SqlException" "billing" "card" -github -stackoverflow
+"NullPointerException" "payment" -github -stackoverflow
+"500 Internal Server Error" "payment" "card" -github
+filetype:log "payment" "card_number" -github
+filetype:log "order" "credit_card" -github
+filetype:log "charge" "card" "error" -github
+filetype:log "payment_failed" "card" -github
+
+
+# ══════════════════════════════════════════════════════════════
+# §10 EXPOSED ADMIN PANELS WITH PAYMENT ACCESS
+# ══════════════════════════════════════════════════════════════
+
+intitle:"admin" inurl:"orders" "payment" "card" -github
+intitle:"dashboard" inurl:"orders" "transaction" -github
+intitle:"admin panel" "orders" "payment" -github
+intitle:"control panel" "payments" "transactions" -github
+intitle:"admin" inurl:"/admin/orders" -github
+intitle:"admin" inurl:"/manage/payments" -github
+"phpMyAdmin" inurl:"db=" "orders" -github
+"phpMyAdmin" inurl:"db=" "users" "card" -github
+"phpMyAdmin" inurl:"token=" "payment" -github
+inurl:"/phpmyadmin/" "orders" -github
+inurl:"/adminer.php" "orders" -github
+inurl:"/adminer.php" "payment" -github
+
+# Admin panels with exposed credentials
+intitle:"admin login" "shop" "store" -github
+intitle:"admin" inurl:"/admin/" "e-commerce" -github
+intitle:"login" inurl:"/backend/" "store" -github
+intitle:"sign in" inurl:"/merchant/" -github
+inurl:"/admin/" "orders" "revenue" "dashboard" -github
+
+
+# ══════════════════════════════════════════════════════════════
+# §11 PAYMENT FORM DIRECT EXPOSURE (card fields in HTML)
+# ══════════════════════════════════════════════════════════════
+
+# Live checkout forms with card inputs
+intext:"name=\"cc_number\"" inurl:checkout -github
+intext:"name=\"card_number\"" inurl:checkout -github
+intext:"name=\"cardNumber\"" inurl:payment -github
+intext:"name=\"creditcard\"" inurl:order -github
+intext:"name=\"ccnum\"" inurl:checkout -github
+intext:"id=\"card-number\"" inurl:checkout -github
+intext:"id=\"cc-number\"" inurl:checkout -github
+intext:"name=\"card_cvv\"" inurl:checkout -github
+intext:"name=\"cc_exp\"" inurl:checkout -github
+intext:"name=\"billing_cc\"" inurl:checkout -github
+
+# Hidden form fields with payment data
+intext:"type=\"hidden\" name=\"card\"" inurl:checkout -github
+intext:"type=\"hidden\" name=\"payment\"" -github
+intext:"type=\"hidden\" name=\"cc\"" -github -docs
+intext:"type=\"hidden\" name=\"token\"" inurl:checkout -github
+
+# JavaScript payment processing
+intext:"document.getElementById('card-number')" inurl:checkout -github -docs
+intext:"cardElement.mount" inurl:checkout -github -docs -stripe.com
+intext:"createPaymentMethod" inurl:checkout -github -docs
+
+
+# ══════════════════════════════════════════════════════════════
+# §12 EXPOSED GATEWAY KEYS (beyond what gateway_priority has)
+# ══════════════════════════════════════════════════════════════
+
+# Razorpay (massive in India)
+intext:"rzp_live_" -github -razorpay.com -docs -stackoverflow
+intext:"rzp_live_" "checkout" -github -docs
+intext:"rzp_live_" inurl:payment -github -docs
+
+# Mollie (Europe)
+intext:"live_" "mollie" "api" -github -docs -mollie.com
+intext:"mollie" "api_key" "live_" -github -docs
+
+# PayU
+intext:"payU" "merchant_key" -github -docs -payu.in
+intext:"PayUMoney" "key" "salt" -github -docs
+
+# Flutterwave (Africa)
+intext:"FLWPUBK_LIVE" -github -docs -flutterwave.com
+intext:"FLWSECK_LIVE" -github -docs -flutterwave.com
+
+# Paystack (Africa)
+intext:"pk_live_" "paystack" -github -docs -paystack.com
+intext:"sk_live_" "paystack" -github -docs -paystack.com
+
+# Midtrans (Southeast Asia)
+intext:"midtrans" "server_key" -github -docs -midtrans.com
+intext:"midtrans" "client_key" "production" -github -docs
+
+# iyzico (Turkey)
+intext:"iyzico" "apiKey" -github -docs -iyzico.com
+intext:"iyzico" "secretKey" -github -docs
+
+# 2Checkout / Verifone
+intext:"2checkout" "secretWord" -github -docs
+intext:"2checkout" "sellerId" "secretWord" -github
+
+# Adyen
+intext:"adyen" "X-API-Key" -github -docs -adyen.com
+intext:"adyen" "apiKey" "live" -github -docs
+
+# Worldpay
+intext:"worldpay" "serviceKey" -github -docs -worldpay.com
+intext:"worldpay" "clientKey" "live" -github -docs
+
+# CyberSource
+intext:"cybersource" "access_key" "secret_key" -github -docs
+intext:"cybersource" "transaction_key" -github -docs
+
+
+# ══════════════════════════════════════════════════════════════
+# §13 DIRECT CARD DATA IN URLS/TEXT (PAN exposure)
+# ══════════════════════════════════════════════════════════════
+
+# Long card numbers in URLs
+inurl:"cardnumber=" -github -docs -test -example
+inurl:"cc_number=" -github -docs -test
+inurl:"card_no=" -github -docs -test
+inurl:"pan=" "payment" -github -docs
+inurl:"acct=" "card" -github -docs
+
+# Card data in page text
+intext:"card ending in" "order" "total" -github -docs
+intext:"card ending in" "payment" "receipt" -github
+intext:"xxxx-xxxx-xxxx-" "order" -github -docs
+intext:"****" "visa" "order" "total" -github -docs
+intext:"card on file" "ending" "order" -github -docs
+
+
+# ══════════════════════════════════════════════════════════════
+# §14 SUBSCRIPTION / RECURRING PAYMENT PAGES
+# ══════════════════════════════════════════════════════════════
+
+inurl:subscribe "credit card" "monthly" -github -docs
+inurl:membership "card number" "cvv" -github -docs
+inurl:"subscription.php" "payment" -github
+inurl:"recurring" "payment" "card" -github -docs
+inurl:"billing/update" "card" -github -docs
+inurl:"update-card" "credit card" -github -docs
+inurl:"payment-method" "add card" -github -docs
+inurl:"saved-cards" "payment method" -github -docs
+inurl:"manage/billing" "card ending in" -github -docs
+inurl:"account/billing" "credit card" -github -docs
+inurl:"membership" "checkout" "card" "cvv" -github
+
+
+# ══════════════════════════════════════════════════════════════
+# §15 DONATION / FUNDRAISING PAGES (often poorly secured)
+# ══════════════════════════════════════════════════════════════
+
+inurl:donate "credit card" "cvv" -github -docs
+inurl:donate "card number" "expiry" -github -docs
+inurl:donation "payment" "card" "amount" -github
+inurl:fundraiser "credit card" -github -docs
+inurl:"give" "donation" "card number" -github -docs
+inurl:"/donations/" "credit card" "amount" -github
+inurl:"/give/" "card" "cvv" "donate" -github
+"GiveWP" inurl:"/give/" "payment" -github
+
+
+# ══════════════════════════════════════════════════════════════
+# §16 MOBILE / APP PAYMENT ENDPOINTS
+# ══════════════════════════════════════════════════════════════
+
+inurl:"/mobile/api/payment" -github -docs
+inurl:"/app/api/checkout" -github -docs
+inurl:"/mobile/checkout" "card" -github -docs
+inurl:"/api/v1/mobile/payment" -github -docs
+inurl:"/api/app/purchase" "card" -github -docs
+
+
+# ══════════════════════════════════════════════════════════════
+# §17 INVOICE / RECEIPT PAGES (payment data after transaction)
+# ══════════════════════════════════════════════════════════════
+
+inurl:"invoice.php?id=" "total" "payment" -github
+inurl:"receipt.php?id=" "card" "amount" -github
+inurl:"view-invoice" "payment method" "card" -github
+inurl:"print-receipt" "card" "total" -github
+inurl:"/invoices/" "payment" "card ending" -github
+inurl:"order-received" "payment method" "card" -github
+inurl:"order-confirmation" "card" "payment" -github
+inurl:"thank-you" "card ending" "order" -github

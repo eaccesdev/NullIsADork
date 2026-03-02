@@ -1533,7 +1533,8 @@ class DorkerDB:
                 return True
             return False
 
-    def get_blocked_domains(self) -> List[str]:
+    def get_circuit_blocked_domains(self) -> List[str]:
+        """Get domains blocked by the circuit breaker (temporary time-based blocks)."""
         now = time.time()
         with self._lock:
             conn = self._get_conn()

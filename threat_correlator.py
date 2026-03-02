@@ -376,7 +376,7 @@ class ThreatCorrelator:
         try:
             from urllib.parse import urlparse
             parsed = urlparse(url if url.startswith("http") else "http://" + url)
-            return parsed.netloc.lower().lstrip("www.")
+            return parsed.netloc.lower().removeprefix("www.")
         except Exception:
             return url[:50]
 

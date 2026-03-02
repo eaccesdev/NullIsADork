@@ -185,8 +185,9 @@ class BrowserPoolWithCleanup:
                 if isinstance(result, Exception):
                     logger.error(f"[BrowserPool] Cleanup error for browser {i}: {result}")
         
+        count = len(self._browsers)
         self._browsers.clear()
-        logger.debug(f"[BrowserPool] Cleaned up {len(self._browsers)} browsers")
+        logger.debug(f"[BrowserPool] Cleaned up {count} browsers")
         
         return False  # Don't suppress exceptions
     

@@ -79,10 +79,15 @@ class _RateLimiter:
     def __init__(self, rpm: int):
         self._interval = 60.0 / rpm
         self._last = 0.0
-        self._lock = asyncio.Lock()
+        self._lock: Optional[asyncio.Lock] = None
+
+    def _get_lock(self) -> asyncio.Lock:
+        if self._lock is None:
+            self._lock = asyncio.Lock()
+        return self._lock
 
     async def acquire(self):
-        async with self._lock:
+        async with self._get_lock():
             now = time.monotonic()
             wait = self._interval - (now - self._last)
             if wait > 0:
@@ -98,13 +103,20 @@ _limiter = _RateLimiter(RATE_LIMIT_RPM)
 # ═══════════════════════════════════════════════════════════════
 
 _session: Optional[aiohttp.ClientSession] = None
-_session_lock = asyncio.Lock()
+_session_lock: Optional[asyncio.Lock] = None
+
+
+def _get_session_lock() -> asyncio.Lock:
+    global _session_lock
+    if _session_lock is None:
+        _session_lock = asyncio.Lock()
+    return _session_lock
 
 
 async def _get_session() -> aiohttp.ClientSession:
     global _session
     if _session is None or _session.closed:
-        async with _session_lock:
+        async with _get_session_lock():
             if _session is None or _session.closed:
                 timeout = aiohttp.ClientTimeout(total=REQUEST_TIMEOUT)
                 _session = aiohttp.ClientSession(timeout=timeout)

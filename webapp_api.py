@@ -1663,7 +1663,7 @@ class MadyWebApp:
             from threat_correlator import get_correlator
         except ImportError:
             return web.json_response({"error": "Correlation module not loaded"}, status=503)
-        domain = request.match_info["domain"].lstrip("http://").lstrip("https://").lstrip("www.")
+        domain = request.match_info["domain"].removeprefix("https://").removeprefix("http://").removeprefix("www.")
         try:
             correlator = get_correlator()
             chain = correlator.get_chain(domain)
@@ -1679,7 +1679,7 @@ class MadyWebApp:
             from threat_correlator import get_correlator
         except ImportError:
             return web.json_response({"events": [], "error": "Correlation module not loaded"})
-        domain = request.match_info["domain"].lstrip("http://").lstrip("https://").lstrip("www.")
+        domain = request.match_info["domain"].removeprefix("https://").removeprefix("http://").removeprefix("www.")
         try:
             from datetime import datetime
             correlator = get_correlator()

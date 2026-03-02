@@ -187,12 +187,12 @@ async def _handle_ssti(pipeline, url, results, result_dict):
 async def _handle_nosql(pipeline, url, results, result_dict):
     result_dict["nosql"] = [
         {"param": r.parameter, "type": r.nosql_type, "db": r.dbms,
-         "auth_bypass": getattr(r, "auth_bypass", False), "confidence": r.confidence,
+         "auth_bypass": r.nosql_type == "auth_bypass", "confidence": r.confidence,
          "data_leaked": bool(r.data_leaked), "severity": r.severity}
         for r in results
     ]
     for nr in results:
-        _bypass_tag = "🔴 AUTH BYPASS" if getattr(nr, "auth_bypass", False) else ""
+        _bypass_tag = "🔴 AUTH BYPASS" if nr.nosql_type == "auth_bypass" else ""
         _data_tag = "📦 DATA LEAKED" if nr.data_leaked else ""
         await pipeline._report_dedup(
             url, "nosql", f"{nr.parameter}:{nr.dbms}",
@@ -277,7 +277,7 @@ async def _handle_lfi(pipeline, url, results, result_dict):
 
 async def _handle_ssrf(pipeline, url, results, result_dict):
     result_dict["ssrf"] = [
-        {"param": r.parameter, "type": r.ssrf_type, "target": r.ssrf_target,
+        {"param": r.parameter, "type": r.ssrf_type, "target": r.target_reached,
          "confidence": r.confidence, "severity": r.severity}
         for r in results
     ]
@@ -290,19 +290,20 @@ async def _handle_ssrf(pipeline, url, results, result_dict):
             f"<b>Target:</b> <code>{url[:100]}</code>\n"
             f"<b>Param:</b>  <code>{sr.parameter}</code>\n"
             f"<b>Type:</b>   {sr.ssrf_type}\n"
-            f"<b>Reached:</b> <code>{sr.ssrf_target[:80]}</code>\n\n"
+            f"<b>Reached:</b> <code>{sr.target_reached[:80]}</code>\n\n"
             f"{bar} {sr.confidence:.0%} confidence\n"
             f"━━━━━━━━━━━━━━━━━━━━",
         )
         if pipeline.reporter:
             try:
                 await pipeline.reporter.report_ssrf(
-                    url=url, parameter=sr.parameter,
+                    url=url, param=sr.parameter,
                     ssrf_type=sr.ssrf_type,
-                    target_reached=sr.ssrf_target,
-                    evidence=sr.evidence if hasattr(sr, "evidence") else "",
+                    payload=sr.payload_used,
+                    evidence=sr.evidence,
+                    cloud_provider=sr.cloud_provider,
+                    target_reached=sr.target_reached,
                     confidence=sr.confidence,
-                    severity=sr.severity,
                 )
             except Exception:
                 pass
@@ -310,19 +311,19 @@ async def _handle_ssrf(pipeline, url, results, result_dict):
 
 async def _handle_cors(pipeline, url, results, result_dict):
     result_dict["cors"] = [
-        {"origin": r.origin_tested, "reflected": r.reflected,
-         "credentials": r.credentials_allowed, "severity": r.severity}
+        {"origin": r.payload_origin, "type": r.cors_type,
+         "credentials": r.acac_header, "severity": r.severity}
         for r in results
     ]
     for cr in results:
-        _cred_tag = "🔴 Credentials: Yes" if cr.credentials_allowed else "🟢 Credentials: No"
+        _cred_tag = "🔴 Credentials: Yes" if cr.acac_header and cr.acac_header.lower() == "true" else "🟢 Credentials: No"
         await pipeline._report_dedup(
-            url, "cors", f"{cr.origin_tested}:{cr.reflected}",
+            url, "cors", f"{cr.payload_origin}:{cr.cors_type}",
             f"━━━━━━━━━━━━━━━━━━━━\n"
             f"🔀 <b>CORS Misconfiguration</b>\n\n"
             f"<b>Target:</b>  <code>{url[:100]}</code>\n"
-            f"<b>Origin:</b>  <code>{cr.origin_tested}</code>\n"
-            f"<b>Reflect:</b> {cr.reflected}\n"
+            f"<b>Origin:</b>  <code>{cr.payload_origin}</code>\n"
+            f"<b>Type:</b> {cr.cors_type}\n"
             f"{_cred_tag}\n"
             f"<b>Severity:</b> {cr.severity}\n"
             f"━━━━━━━━━━━━━━━━━━━━",
@@ -330,10 +331,12 @@ async def _handle_cors(pipeline, url, results, result_dict):
         if pipeline.reporter:
             try:
                 await pipeline.reporter.report_cors(
-                    url=url, origin=cr.origin_tested,
-                    reflected=cr.reflected,
-                    credentials=cr.credentials_allowed,
+                    url=url, cors_type=cr.cors_type,
+                    poc_html=bool(cr.poc_html),
+                    sensitive_endpoint=getattr(cr, 'sensitive_endpoint', ''),
                     severity=cr.severity,
+                    confidence=cr.confidence if hasattr(cr, 'confidence') else 0.0,
+                    details=f"Origin: {cr.payload_origin}, ACAC: {cr.acac_header}",
                 )
             except Exception:
                 pass
@@ -342,28 +345,29 @@ async def _handle_cors(pipeline, url, results, result_dict):
 async def _handle_redirect(pipeline, url, results, result_dict):
     result_dict["redirect"] = [
         {"param": r.parameter, "payload": r.payload_used,
-         "redirect_url": r.redirect_url, "confidence": r.confidence}
+         "redirect_url": r.final_url, "confidence": r.confidence}
         for r in results
     ]
     for rr in results:
         bar = _conf_bar(rr.confidence)
         await pipeline._report_dedup(
-            url, "redirect", f"{rr.parameter}:{rr.redirect_url[:50]}",
+            url, "redirect", f"{rr.parameter}:{rr.final_url[:50]}",
             f"━━━━━━━━━━━━━━━━━━━━\n"
             f"↪️ <b>Open Redirect</b>\n\n"
             f"<b>Target:</b>   <code>{url[:100]}</code>\n"
             f"<b>Param:</b>    <code>{rr.parameter}</code>\n"
-            f"<b>Redirect:</b> <code>{rr.redirect_url[:80]}</code>\n\n"
+            f"<b>Redirect:</b> <code>{rr.final_url[:80]}</code>\n\n"
             f"{bar} {rr.confidence:.0%} confidence\n"
             f"━━━━━━━━━━━━━━━━━━━━",
         )
         if pipeline.reporter:
             try:
                 await pipeline.reporter.report_redirect(
-                    url=url, parameter=rr.parameter,
-                    payload=rr.payload_used,
-                    redirect_url=rr.redirect_url,
+                    url=url, redirect_type=rr.redirect_type,
+                    ssrf_confirmed=rr.ssrf_confirmed,
+                    token_theft=rr.token_theft,
                     confidence=rr.confidence,
+                    details=f"Param: {rr.parameter}, Redirect: {rr.final_url[:120]}",
                 )
             except Exception:
                 pass
@@ -372,28 +376,31 @@ async def _handle_redirect(pipeline, url, results, result_dict):
 async def _handle_crlf(pipeline, url, results, result_dict):
     result_dict["crlf"] = [
         {"param": r.parameter, "payload": r.payload_used,
-         "header_injected": r.header_injected, "confidence": r.confidence}
+         "header_injected": r.injected_header, "confidence": r.confidence}
         for r in results
     ]
     for cr in results:
         bar = _conf_bar(cr.confidence)
         await pipeline._report_dedup(
-            url, "crlf", f"{cr.parameter}:{cr.header_injected}",
+            url, "crlf", f"{cr.parameter}:{cr.injected_header}",
             f"━━━━━━━━━━━━━━━━━━━━\n"
             f"💉 <b>CRLF Injection</b>\n\n"
             f"<b>Target:</b>  <code>{url[:100]}</code>\n"
             f"<b>Param:</b>   <code>{cr.parameter}</code>\n"
-            f"<b>Header:</b>  <code>{cr.header_injected}</code>\n\n"
+            f"<b>Header:</b>  <code>{cr.injected_header}</code>\n\n"
             f"{bar} {cr.confidence:.0%} confidence\n"
             f"━━━━━━━━━━━━━━━━━━━━",
         )
         if pipeline.reporter:
             try:
                 await pipeline.reporter.report_crlf(
-                    url=url, parameter=cr.parameter,
-                    payload=cr.payload_used,
-                    header_injected=cr.header_injected,
+                    url=url, crlf_type=cr.crlf_type,
+                    xss_confirmed=cr.xss_confirmed,
+                    session_fixation=cr.session_fixation,
+                    cache_poisoned=cr.cache_poisoned,
+                    severity=cr.severity,
                     confidence=cr.confidence,
+                    details=f"Param: {cr.parameter}, Header: {cr.injected_header}",
                 )
             except Exception:
                 pass
@@ -401,17 +408,16 @@ async def _handle_crlf(pipeline, url, results, result_dict):
 
 async def _handle_xxe(pipeline, url, results, result_dict):
     result_dict["xxe"] = [
-        {"technique": r.technique, "entity_type": r.entity_type,
-         "data_exfiltrated": bool(r.data_exfiltrated),
-         "oob_confirmed": r.oob_confirmed, "confidence": r.confidence}
+        {"technique": r.technique, "injection_point": r.injection_point,
+         "data_exfiltrated": bool(r.exfiltrated),
+         "confidence": r.confidence}
         for r in results
     ]
     for xr in results:
         bar = _conf_bar(xr.confidence)
-        _oob_line = "\n<b>OOB:</b>       ✅ CONFIRMED" if xr.oob_confirmed else ""
         _data_line = (
-            f"\n<b>Data:</b>      <code>{xr.data_exfiltrated[:60]}</code>"
-            if xr.data_exfiltrated else ""
+            f"\n<b>Data:</b>      <code>{xr.exfiltrated[:60]}</code>"
+            if xr.exfiltrated else ""
         )
         await pipeline._report_dedup(
             url, "xxe", xr.technique,
@@ -419,20 +425,19 @@ async def _handle_xxe(pipeline, url, results, result_dict):
             f"📄 <b>XXE — XML External Entity</b>\n\n"
             f"<b>Target:</b>    <code>{url[:100]}</code>\n"
             f"<b>Technique:</b> {xr.technique}\n"
-            f"<b>Entity:</b>    {xr.entity_type}"
-            f"{_oob_line}{_data_line}\n\n"
+            f"<b>Point:</b>     {xr.injection_point}"
+            f"{_data_line}\n\n"
             f"{bar} {xr.confidence:.0%} confidence\n"
             f"━━━━━━━━━━━━━━━━━━━━",
         )
         if pipeline.reporter:
             try:
                 await pipeline.reporter.report_xxe(
-                    url=url, technique=xr.technique,
-                    entity_type=xr.entity_type,
-                    oob_confirmed=xr.oob_confirmed,
-                    data_exfiltrated=xr.data_exfiltrated[:200] if xr.data_exfiltrated else "",
+                    url=url, param=xr.injection_point,
+                    xxe_type=xr.technique,
+                    payload=xr.payload_used,
+                    data_extracted=xr.exfiltrated[:200] if xr.exfiltrated else "",
                     confidence=xr.confidence,
-                    severity=xr.severity,
                 )
             except Exception:
                 pass
@@ -440,7 +445,7 @@ async def _handle_xxe(pipeline, url, results, result_dict):
 
 async def _handle_jwt(pipeline, url, results, result_dict):
     result_dict["jwt"] = [
-        {"technique": r.technique, "algorithm": r.algorithm,
+        {"technique": r.technique,
          "forged": r.forged_token is not None, "confidence": r.confidence,
          "severity": r.severity}
         for r in results
@@ -456,8 +461,7 @@ async def _handle_jwt(pipeline, url, results, result_dict):
             f"━━━━━━━━━━━━━━━━━━━━\n"
             f"🔑 <b>JWT Vulnerability</b>\n\n"
             f"<b>Target:</b>    <code>{url[:100]}</code>\n"
-            f"<b>Technique:</b> {jr.technique}\n"
-            f"<b>Algorithm:</b> {jr.algorithm}"
+            f"<b>Technique:</b> {jr.technique}"
             f"{_forge_line}\n\n"
             f"{bar} {jr.confidence:.0%} confidence\n"
             f"━━━━━━━━━━━━━━━━━━━━",
@@ -466,10 +470,11 @@ async def _handle_jwt(pipeline, url, results, result_dict):
             try:
                 await pipeline.reporter.report_jwt(
                     url=url, technique=jr.technique,
-                    algorithm=jr.algorithm,
-                    forged=jr.forged_token is not None,
+                    forged_verified=jr.forged_verified,
+                    admin_escalated=jr.admin_escalated,
                     severity=jr.severity,
                     confidence=jr.confidence,
+                    details=jr.details,
                 )
             except Exception:
                 pass
@@ -478,13 +483,13 @@ async def _handle_jwt(pipeline, url, results, result_dict):
 async def _handle_graphql(pipeline, url, results, result_dict):
     result_dict["graphql"] = [
         {"technique": r.technique, "data_dumped": bool(r.data_dumped),
-         "sensitive_fields": r.sensitive_fields[:10] if r.sensitive_fields else [],
+         "sensitive_types": r.sensitive_types[:10] if r.sensitive_types else [],
          "confidence": r.confidence}
         for r in results
     ]
     for gr in results:
         bar = _conf_bar(gr.confidence)
-        sens = ", ".join(gr.sensitive_fields[:5]) if gr.sensitive_fields else "none"
+        sens = ", ".join(gr.sensitive_types[:5]) if gr.sensitive_types else "none"
         await pipeline._report_dedup(
             url, "graphql", gr.technique,
             f"━━━━━━━━━━━━━━━━━━━━\n"
@@ -718,7 +723,7 @@ async def _handle_cmdi(pipeline, url, results, result_dict):
 async def _handle_upload(pipeline, url, results, result_dict):
     result_dict["upload"] = [
         {"endpoint": r.upload_url, "technique": r.technique,
-         "file_type": r.file_type, "severity": r.severity}
+         "upload_type": r.upload_type, "severity": r.severity}
         for r in results
     ]
     for ur in results:
@@ -729,27 +734,27 @@ async def _handle_upload(pipeline, url, results, result_dict):
             f"<b>Target:</b>    <code>{url[:100]}</code>\n"
             f"<b>Endpoint:</b>  <code>{ur.upload_url[:100]}</code>\n"
             f"<b>Technique:</b> {ur.technique}\n"
-            f"<b>Type:</b>      {ur.file_type}\n"
+            f"<b>Type:</b>      {ur.upload_type}\n"
             f"━━━━━━━━━━━━━━━━━━━━",
         )
 
 
 async def _handle_idor(pipeline, url, results, result_dict):
     result_dict["idor"] = [
-        {"param": r.parameter, "original_id": r.original_value,
-         "test_id": r.tested_value, "data_type": r.data_type,
+        {"param": r.parameter, "original_id": r.original_id,
+         "test_id": r.tested_id, "data_type": r.data_type,
          "confidence": r.confidence, "severity": r.severity}
         for r in results
     ]
     for ir in results:
         bar = _conf_bar(ir.confidence)
         await pipeline._report_dedup(
-            url, "idor", f"{ir.parameter}:{ir.original_value}",
+            url, "idor", f"{ir.parameter}:{ir.original_id}",
             f"━━━━━━━━━━━━━━━━━━━━\n"
             f"🔓 <b>IDOR — Insecure Direct Object Ref</b>\n\n"
             f"<b>Target:</b>  <code>{url[:100]}</code>\n"
             f"<b>Param:</b>   <code>{ir.parameter}</code>\n"
-            f"<b>ID:</b>      {ir.original_value} → {ir.tested_value}\n"
+            f"<b>ID:</b>      {ir.original_id} → {ir.tested_id}\n"
             f"<b>Data:</b>    {ir.data_type}\n\n"
             f"{bar} {ir.confidence:.0%} confidence\n"
             f"━━━━━━━━━━━━━━━━━━━━",
@@ -836,7 +841,7 @@ register_scanner(ScannerSpec(
 register_scanner(ScannerSpec(
     name="Open Redirect",
     scanner_attr="redirect_scanner",
-    result_key="redirect",
+    result_key="redirects",
     error_label="Redirect scan error",
     require_guards=Guard.NOT_STATIC | Guard.HAS_PARAMS,
     result_handler=_handle_redirect,

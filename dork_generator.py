@@ -1964,6 +1964,8 @@ class DorkGenerator:
         '"coinbase_commerce" "api_key" -github -docs -coinbase.com',
         '"crypto" "payment" "wallet" "private_key" -github -docs',
         '"lightning" "payment" "invoice" inurl:api -github -docs',
+
+        # v8.8 payment discovery dorks moved to params/payment_discovery_dorks.txt (PRIORITY)
     ]
 
 
@@ -2564,7 +2566,19 @@ class DorkGenerator:
         except Exception as e:
             logger.debug(f"[v8.0] Time-bombed dork generation failed: {e}")
         
-        # 1. Custom dorks (user-supplied pool) — always included
+        # 1. Static dorks FIRST (operator-rich, hand-crafted, highest value)
+        if dork_mode in ("static", "both"):
+            static_pool = list(self.STATIC_DORKS)
+            random.shuffle(static_pool)
+            for dork in static_pool:
+                _add_other(dork)
+            static_count = len(other_list)
+            logger.info(f"Added {static_count:,} static dorks")
+        else:
+            static_count = 0
+            logger.info(f"Skipping static dorks (dork_mode={dork_mode})")
+        
+        # 2. Custom dorks (user-supplied pool) — fill remaining capacity
         custom_pool = self.custom_dorks.copy()
         random.shuffle(custom_pool)
         for dork in custom_pool:
@@ -2572,17 +2586,8 @@ class DorkGenerator:
                 break
             _add_other(dork)
         
-        custom_count = len(other_list)
+        custom_count = len(other_list) - static_count
         logger.info(f"Added {custom_count:,} custom dorks (from {len(self.custom_dorks):,} loaded)")
-        
-        # 2. Static dorks as supplement (operator-rich, hand-crafted)
-        if dork_mode in ("static", "both"):
-            for dork in self.STATIC_DORKS:
-                _add_other(dork)
-            static_added = len(other_list) - custom_count
-            logger.info(f"Added {static_added} static dorks")
-        else:
-            logger.info(f"Skipping static dorks (dork_mode={dork_mode})")
         
         # 3. Pattern-generated dorks as fallback (fill remaining capacity)
         if dork_mode in ("dynamic", "both"):
@@ -2638,7 +2643,7 @@ class DorkGenerator:
         
         logger.info(f"Generated {len(ordered):,} total unique dorks "
                     f"({len(priority_list):,} priority + {custom_count:,} custom + "
-                    f"{static_added} static + {len(other_list) - custom_count - static_added:,} dynamic)")
+                    f"{static_count:,} static + {len(other_list) - custom_count - static_count:,} dynamic)")
         
         # ── v7.0 C.3: Quality filter + fuzzy dedup ───────────────────────
         # v9.5: Priority dorks (incl. natural language) are exempt from operator requirement

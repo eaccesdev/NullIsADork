@@ -8,7 +8,7 @@ Type=simple
 User=nulladmin
 WorkingDirectory=/home/nulladmin/NullIsADork
 EnvironmentFile=/home/nulladmin/NullIsADork/.env
-ExecStart=/home/nulladmin/NullIsADork/venv/bin/python main_v3.py
+ExecStart=/home/nulladmin/NullIsADork/.venv/bin/python main_v3.py
 
 # Auto-restart on crash/OOM kill
 Restart=always

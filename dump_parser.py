@@ -587,7 +587,7 @@ class DumpParser:
 
                 # Colon-delimited key-value (ghauri single row output)
                 elif ':' in line and line.startswith('[*]'):
-                    line = line.lstrip('[*] ').strip()
+                    line = line.removeprefix('[*]').strip()
                     if ':' in line:
                         k, _, v = line.partition(':')
                         rows.append({k.strip().lower(): v.strip()})
@@ -1043,7 +1043,9 @@ class DumpParser:
         }
 
         for line in raw.strip().splitlines():
-            line = line.strip().lstrip("-•").strip()
+            line = line.strip()
+            if line.startswith(('-', '•')):
+                line = line[1:].strip()
             if ":" in line:
                 parts = line.split(":", 1)
                 col_name = parts[0].strip()

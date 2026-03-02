@@ -1,0 +1,1 @@
+{"time": "2026-03-01T13:47:37.442732", "category": "sqli", "url": "http://testphp.vulnweb.com/listproducts.php?cat=1", "severity": "CRITICAL", "score": 9.3, "details": {"param": "cat", "dbms": "mysql", "type": "error"}}

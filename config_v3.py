@@ -53,6 +53,7 @@ class DorkerConfig:
         os.path.join(os.path.dirname(__file__), "params", "gateway_priority_dorks.txt"),
         os.path.join(os.path.dirname(__file__), "params", "ecommerce_priority_dorks.txt"),
         os.path.join(os.path.dirname(__file__), "params", "store_inject_dorks.txt"),
+        os.path.join(os.path.dirname(__file__), "params", "payment_discovery_dorks.txt"),
     ])  # v9.4: Natural language dorks FIRST, then operator dorks, then store injection dorks
     max_dorks: int = 15000  # v10h: 15k — 23GB free RAM can hold this list easily
     max_per_pattern: int = 50  # v9.4: Tighter pattern expansion
@@ -441,7 +442,8 @@ class DorkerConfig:
     stage_timeout_cookies: float = 3.0
     stage_timeout_cookie_hunter: float = 4.0
     stage_timeout_ecommerce: float = 3.0
-    stage_timeout_crawl: float = 10.0  # BEAST MODE: more crawl time
+    stage_timeout_checkout: float = 20.0  # v8.8: checkout page analysis (extended)
+    stage_timeout_crawl: float = 25.0  # v8.8: deep crawl needs time to reach payment pages
     stage_timeout_js_analysis: float = 8.0  # BEAST MODE: more JS analysis time
     stage_timeout_api_brute: float = 8.0  # BEAST MODE: more API brute time
     stage_timeout_dir_fuzz: float = 6.0

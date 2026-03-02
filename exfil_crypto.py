@@ -22,7 +22,7 @@ import os
 try:
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
     from cryptography.hazmat.backends import default_backend
-    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
     from cryptography.hazmat.primitives import hashes
     HAS_CRYPTO = True
 except ImportError:
@@ -55,7 +55,7 @@ class ExfilCrypto:
             # Fallback: simple PBKDF2-like simple hash
             return hashlib.pbkdf2_hmac('sha256', self.master_key.encode(), salt, 100000)
         
-        kdf = PBKDF2(
+        kdf = PBKDF2HMAC(
             algorithm=hashes.SHA256(),
             length=32,
             salt=salt,

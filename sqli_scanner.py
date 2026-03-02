@@ -2986,17 +2986,11 @@ class SQLiScanner:
                     _type_priority = {"error": 0, "union": 1, "boolean": 2, "stacked": 3, "time": 4, "orderby": 5}
                     results.sort(key=lambda r: _type_priority.get(r.injection_type, 9))
             
-            # If URL param injection already confirmed, skip slower injection points
-            # — but still do POST discovery since POST forms may have different injection surfaces
-            if results:
-                logger.info(f"SQLi confirmed via URL params — skipping cookie/header injection for {url[:60]}")
-                # Still do POST/JSON discovery even when GET params are vulnerable
-                forms = await self.discover_post_params(url, session)
-                for form in forms:
-                    post_results = await self.test_post_injection(form, session, waf_name)
-                    results.extend(post_results)
-                return results
-            
+            # v8.8: ALL injection vectors run on EVERY URL — no early returns.
+            # Previously, finding URL param injection caused an early return that
+            # skipped cookie/header/JSON/multi-byte/HPP/chunked/multipart/second-order.
+            # Now every URL gets the full treatment uniformly.
+
             # ═══ 2. Cookie Injection ═══
             cookie_results = await self.test_cookie_injection(url, session, waf_name)
             results.extend(cookie_results)
@@ -3016,12 +3010,9 @@ class SQLiScanner:
             results.extend(json_results)
             
             # ═══ 6. Second-Order SQLi (v3.2) ═══
-            if not results and HAS_ADVANCED:
+            if HAS_ADVANCED:
                 try:
-                    # Collect forms from crawl or POST discovery
-                    forms_for_2nd_order = []
-                    if forms:
-                        forms_for_2nd_order = forms
+                    forms_for_2nd_order = forms if forms else []
                     findings = await SecondOrderSQLi.test_second_order(
                         url, forms_for_2nd_order, session, timeout=self.timeout,
                     )
@@ -3041,46 +3032,42 @@ class SQLiScanner:
                     logger.debug(f"Second-order SQLi test failed: {e}")
 
             # ═══ 7. Multi-byte (GBK/Shift-JIS) Injection (v7.0 B.7) ═══
-            if not results:
-                try:
-                    mb_results = await self.test_multibyte_injection(url, session, waf_name)
-                    results.extend(mb_results)
-                except Exception as e:
-                    logger.debug(f"Multi-byte injection test failed: {e}")
+            try:
+                mb_results = await self.test_multibyte_injection(url, session, waf_name)
+                results.extend(mb_results)
+            except Exception as e:
+                logger.debug(f"Multi-byte injection test failed: {e}")
 
-            # ═══ 8. HTTP Parameter Pollution (v7.0 B.3 — promoted from last-resort) ═══
-            if not results:
-                try:
-                    hpp_results = await self.test_hpp_injection(url, session, waf_name)
-                    results.extend(hpp_results)
-                except Exception as e:
-                    logger.debug(f"HPP injection test failed: {e}")
+            # ═══ 8. HTTP Parameter Pollution (v7.0 B.3) ═══
+            try:
+                hpp_results = await self.test_hpp_injection(url, session, waf_name)
+                results.extend(hpp_results)
+            except Exception as e:
+                logger.debug(f"HPP injection test failed: {e}")
 
-            # ═══ 9. Chunked Transfer WAF Bypass (v7.0 B.6 — promoted from last-resort) ═══
-            if not results and waf_name:
+            # ═══ 9. Chunked Transfer WAF Bypass (v7.0 B.6) ═══
+            if waf_name:
                 try:
                     chunked_results = await self.test_chunked_transfer_injection(url, session, waf_name)
                     results.extend(chunked_results)
                 except Exception as e:
                     logger.debug(f"Chunked transfer injection test failed: {e}")
 
-            # ═══ 10. Multipart Injection (always as additional vector) ═══
-            if not results:
-                try:
-                    multipart_results = await self.test_multipart_injection(url, session, waf_name)
-                    results.extend(multipart_results)
-                except Exception as e:
-                    logger.debug(f"Multipart injection test failed: {e}")
+            # ═══ 10. Multipart Injection ═══
+            try:
+                multipart_results = await self.test_multipart_injection(url, session, waf_name)
+                results.extend(multipart_results)
+            except Exception as e:
+                logger.debug(f"Multipart injection test failed: {e}")
 
-            # ═══ 11. Second-Order SQLi (native — when URL matches store patterns) ═══
-            if not results:
-                url_path = urlparse(url).path.lower()
-                if self._STORE_PATTERNS.search(url_path):
-                    try:
-                        second_order_results = await self.test_second_order_injection(url, session, waf_name)
-                        results.extend(second_order_results)
-                    except Exception as e:
-                        logger.debug(f"Second-order SQLi test failed: {e}")
+            # ═══ 11. Second-Order SQLi (native — store URL patterns) ═══
+            url_path = urlparse(url).path.lower()
+            if self._STORE_PATTERNS.search(url_path):
+                try:
+                    second_order_results = await self.test_second_order_injection(url, session, waf_name)
+                    results.extend(second_order_results)
+                except Exception as e:
+                    logger.debug(f"Second-order SQLi test failed: {e}")
         
         except Exception as e:
             logger.error(f"Scan error for {url}: {e}")
