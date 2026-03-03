@@ -66,8 +66,8 @@ def _parse_cron(expr: str) -> Dict[str, Set[int]]:
 
 def _next_cron_match(cron: Dict[str, Set[int]], after: datetime) -> datetime:
     """Find the next datetime matching the cron schedule after `after`."""
-    dt = after.replace(second=0, microsecond=0)
-    dt = dt.replace(minute=dt.minute + 1)  # Start from next minute
+    from datetime import timedelta
+    dt = after.replace(second=0, microsecond=0) + timedelta(minutes=1)  # Start from next minute
     # Brute-force search (max ~525,600 minutes = 1 year)
     for _ in range(525_600):
         if (dt.minute in cron["minute"] and
@@ -76,18 +76,7 @@ def _next_cron_match(cron: Dict[str, Set[int]], after: datetime) -> datetime:
             dt.month in cron["month"] and
             dt.weekday() in cron["weekday"]):
             return dt
-        dt = dt.replace(minute=dt.minute + 1) if dt.minute < 59 else \
-             dt.replace(hour=dt.hour + 1, minute=0) if dt.hour < 23 else \
-             dt.replace(day=dt.day + 1, hour=0, minute=0) if True else dt
-        # Handle overflow properly
-        try:
-            dt = datetime(dt.year, dt.month, dt.day, dt.hour, dt.minute, tzinfo=timezone.utc)
-        except ValueError:
-            # Month overflow
-            if dt.month < 12:
-                dt = datetime(dt.year, dt.month + 1, 1, 0, 0, tzinfo=timezone.utc)
-            else:
-                dt = datetime(dt.year + 1, 1, 1, 0, 0, tzinfo=timezone.utc)
+        dt += timedelta(minutes=1)
     raise RuntimeError("Could not find next cron match within 1 year")
 
 

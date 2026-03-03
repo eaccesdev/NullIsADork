@@ -524,6 +524,10 @@ class TelegramReporter:
                                 error = await resp.text()
                                 logger.error(f"Telegram API error (buttons): {error}")
                                 return None
+                            # Parse successful response to return message object
+                            body = await resp.json(content_type=None)
+                            if body and body.get("ok"):
+                                msg = body.get("result")
 
                 self._last_send = asyncio.get_running_loop().time()
                 self.stats.messages_sent += 1
@@ -552,8 +556,16 @@ class TelegramReporter:
         chunks = []
         current = ""
         for line in text.split("\n"):
+            # Guard: if a single line exceeds 4000 chars, force-split it
+            while len(line) > 4000:
+                if current:
+                    chunks.append(current)
+                    current = ""
+                chunks.append(line[:4000])
+                line = line[4000:]
             if len(current) + len(line) + 1 > 4000:
-                chunks.append(current)
+                if current:
+                    chunks.append(current)
                 current = line
             else:
                 current += "\n" + line if current else line
@@ -1962,9 +1974,13 @@ class TelegramReporter:
         """Add a message to the send queue."""
         self._queue.put_nowait(text)
 
-    def stop(self):
-        """Stop the queue worker."""
+    async def stop(self):
+        """Stop the queue worker and close resources."""
         self._running = False
+        try:
+            await self._webhooks.close()
+        except Exception:
+            pass
 
     def _log_finding(self, category: str, url: str, severity: str = "",
                       score: float = 0.0, details: Dict = None):
@@ -1981,7 +1997,8 @@ class TelegramReporter:
         # v7.2 R4+R7: Append to persistent JSONL findings log
         try:
             import json as _json
-            with open("findings.jsonl", "a", encoding="utf-8") as f:
+            _findings_path = os.path.join(os.path.dirname(__file__), "findings.jsonl")
+            with open(_findings_path, "a", encoding="utf-8") as f:
                 f.write(_json.dumps(entry, default=str) + "\n")
         except Exception:
             pass  # Don't let logging failure break the pipeline

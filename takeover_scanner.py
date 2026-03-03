@@ -302,6 +302,8 @@ class SubdomainTakeoverScanner:
             for r in check_results:
                 if isinstance(r, TakeoverResult) and r.vulnerable:
                     results.append(r)
+                elif isinstance(r, Exception):
+                    logger.debug(f"[Takeover] Check failed: {r}")
         except Exception as e:
             logger.debug(f"[Takeover] Scan error: {e}")
         finally:

@@ -276,76 +276,93 @@ class ThreatCorrelator:
 
     def _rebuild_from_db(self):
         """Bootstrap chains from all existing DB tables on startup."""
+        conn = None
         try:
             conn = sqlite3.connect(self.db_path)
             conn.row_factory = sqlite3.Row
 
             # Vulnerable URLs → discovery + vulnerability steps
-            for row in conn.execute(
-                "SELECT url, injection_type, confidence, found_at FROM vulnerable_urls"
-            ).fetchall():
-                domain = self._extract_domain(row["url"])
-                chain = self._get_or_create_chain(domain, ts=row["found_at"])
-                chain.steps.append(ChainStep("7a", "sqli_found", row["found_at"],
-                                             f"{row['injection_type']} conf={row['confidence']:.2f}",
-                                             "high"))
+            try:
+                for row in conn.execute(
+                    "SELECT url, injection_type, confidence, found_at FROM vulnerable_urls"
+                ).fetchall():
+                    domain = self._extract_domain(row["url"])
+                    chain = self._get_or_create_chain(domain, ts=row["found_at"])
+                    chain.steps.append(ChainStep("7a", "sqli_found", row["found_at"],
+                                                 f"{row['injection_type']} conf={row['confidence']:.2f}",
+                                                 "high"))
+            except Exception as e:
+                logger.debug(f"[Phase 7g] vulnerable_urls table: {e}")
 
             # Card data → extraction step
-            for row in conn.execute(
-                "SELECT url, found_at FROM card_data WHERE url IS NOT NULL"
-            ).fetchall():
-                domain = self._extract_domain(row["url"] or "")
-                if domain:
-                    chain = self._get_or_create_chain(domain, ts=row["found_at"])
-                    chain.cards_found += 1
-                    chain.steps.append(ChainStep("7d", "card_found", row["found_at"],
-                                                 "card extracted", "critical", data_extracted=True))
+            try:
+                for row in conn.execute(
+                    "SELECT url, found_at FROM card_data WHERE url IS NOT NULL"
+                ).fetchall():
+                    domain = self._extract_domain(row["url"] or "")
+                    if domain:
+                        chain = self._get_or_create_chain(domain, ts=row["found_at"])
+                        chain.cards_found += 1
+                        chain.steps.append(ChainStep("7d", "card_found", row["found_at"],
+                                                     "card extracted", "critical", data_extracted=True))
+            except Exception as e:
+                logger.debug(f"[Phase 7g] card_data table: {e}")
 
             # Credentials
-            for row in conn.execute(
-                "SELECT url, found_at FROM credentials WHERE url IS NOT NULL"
-            ).fetchall():
-                domain = self._extract_domain(row["url"] or "")
-                if domain:
-                    chain = self._get_or_create_chain(domain, ts=row["found_at"])
-                    chain.creds_found += 1
-                    chain.steps.append(ChainStep("7d", "cred_found", row["found_at"],
-                                                 "credential extracted", "high", data_extracted=True))
+            try:
+                for row in conn.execute(
+                    "SELECT url, found_at FROM credentials WHERE url IS NOT NULL"
+                ).fetchall():
+                    domain = self._extract_domain(row["url"] or "")
+                    if domain:
+                        chain = self._get_or_create_chain(domain, ts=row["found_at"])
+                        chain.creds_found += 1
+                        chain.steps.append(ChainStep("7d", "cred_found", row["found_at"],
+                                                     "credential extracted", "high", data_extracted=True))
+            except Exception as e:
+                logger.debug(f"[Phase 7g] credentials table: {e}")
 
             # Stripe keys → key found
-            for row in conn.execute(
-                "SELECT url, found_at FROM stripe_keys WHERE url IS NOT NULL"
-            ).fetchall():
-                domain = self._extract_domain(row["url"] or "")
-                if domain:
-                    chain = self._get_or_create_chain(domain, ts=row["found_at"])
-                    chain.keys_found += 1
-                    chain.steps.append(ChainStep("7b", "key_found", row["found_at"],
-                                                 "stripe key found", "critical", data_extracted=True))
+            try:
+                for row in conn.execute(
+                    "SELECT url, found_at FROM stripe_keys WHERE url IS NOT NULL"
+                ).fetchall():
+                    domain = self._extract_domain(row["url"] or "")
+                    if domain:
+                        chain = self._get_or_create_chain(domain, ts=row["found_at"])
+                        chain.keys_found += 1
+                        chain.steps.append(ChainStep("7b", "key_found", row["found_at"],
+                                                     "stripe key found", "critical", data_extracted=True))
+            except Exception as e:
+                logger.debug(f"[Phase 7g] stripe_keys table: {e}")
 
             # Found secrets
-            for row in conn.execute(
-                "SELECT url, secret_type, found_at FROM found_secrets WHERE url IS NOT NULL"
-            ).fetchall():
-                domain = self._extract_domain(row["url"] or "")
-                if domain:
-                    chain = self._get_or_create_chain(domain, ts=row["found_at"])
-                    chain.secrets_found += 1
-                    chain.steps.append(ChainStep("7c", "secret_found", row["found_at"],
-                                                 row["secret_type"] or "unknown", "high",
-                                                 data_extracted=True))
+            try:
+                for row in conn.execute(
+                    "SELECT url, secret_type, found_at FROM found_secrets WHERE url IS NOT NULL"
+                ).fetchall():
+                    domain = self._extract_domain(row["url"] or "")
+                    if domain:
+                        chain = self._get_or_create_chain(domain, ts=row["found_at"])
+                        chain.secrets_found += 1
+                        chain.steps.append(ChainStep("7c", "secret_found", row["found_at"],
+                                                     row["secret_type"] or "unknown", "high",
+                                                     data_extracted=True))
+            except Exception as e:
+                logger.debug(f"[Phase 7g] found_secrets table: {e}")
 
             # Payment sites → discovery
-            for row in conn.execute(
-                "SELECT url, gateway, discovered_at FROM payment_sites"
-            ).fetchall():
-                domain = self._extract_domain(row["url"] or "")
-                if domain:
-                    chain = self._get_or_create_chain(domain, ts=row["discovered_at"])
-                    chain.steps.append(ChainStep("7b", "payment_site", row["discovered_at"],
-                                                 f"gateway={row['gateway']}", "medium"))
-
-            conn.close()
+            try:
+                for row in conn.execute(
+                    "SELECT url, gateway, discovered_at FROM payment_sites"
+                ).fetchall():
+                    domain = self._extract_domain(row["url"] or "")
+                    if domain:
+                        chain = self._get_or_create_chain(domain, ts=row["discovered_at"])
+                        chain.steps.append(ChainStep("7b", "payment_site", row["discovered_at"],
+                                                     f"gateway={row['gateway']}", "medium"))
+            except Exception as e:
+                logger.debug(f"[Phase 7g] payment_sites table: {e}")
 
             # Now recalculate all chains
             for chain in self._chains.values():
@@ -358,6 +375,9 @@ class ThreatCorrelator:
                         f"{len(self.get_complete_chains())} complete")
         except Exception as e:
             logger.warning(f"[Phase 7g] DB rebuild skipped: {e}")
+        finally:
+            if conn:
+                conn.close()
 
     def _get_or_create_chain(self, domain: str, ts: float = None) -> ExploitChain:
         if domain not in self._chains:
@@ -376,7 +396,8 @@ class ThreatCorrelator:
         try:
             from urllib.parse import urlparse
             parsed = urlparse(url if url.startswith("http") else "http://" + url)
-            return parsed.netloc.lower().removeprefix("www.")
+            host = parsed.netloc.lower()
+            return host[4:] if host.startswith("www.") else host
         except Exception:
             return url[:50]
 
@@ -451,10 +472,13 @@ class ThreatCorrelator:
 # ─────────────────────────────────────────────────────────────────────────────
 
 _correlator: Optional[ThreatCorrelator] = None
+_correlator_lock = __import__('threading').Lock()
 
 
 def get_correlator(db_path: str = "dorker.db") -> ThreatCorrelator:
     global _correlator
     if _correlator is None:
-        _correlator = ThreatCorrelator(db_path)
+        with _correlator_lock:
+            if _correlator is None:
+                _correlator = ThreatCorrelator(db_path)
     return _correlator

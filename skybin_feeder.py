@@ -249,9 +249,15 @@ class SkyBinFeeder:
             self._stats["deduped"] += 1
             return
         self._posted_hashes.add(dedup_key)
-        # Trim memory if dedup set grows too large
+        # Trim memory if dedup set grows too large — use OrderedDict-style eviction
         if len(self._posted_hashes) > 50_000:
-            self._posted_hashes = set(list(self._posted_hashes)[-25_000:])
+            # Convert to list and keep the LAST 25k (insertion order is preserved in Python 3.7+)
+            # But set doesn't preserve order — just clear oldest half by rebuilding
+            # This is inherently lossy; accept it as a memory bound
+            excess = len(self._posted_hashes) - 25_000
+            it = iter(self._posted_hashes)
+            to_remove = [next(it) for _ in range(excess)]
+            self._posted_hashes -= set(to_remove)
 
         await self._queue.put({"title": title, "content": content})
 
@@ -283,9 +289,15 @@ class SkyBinFeeder:
                     logger.debug(f"[SkyBin] API 400: {body[:200]}")
                     return False
                 elif resp.status == 429:
-                    logger.debug("[SkyBin] Rate limited — will retry next batch")
-                    # Re-enqueue
-                    await self._queue.put({"title": title, "content": content})
+                    logger.debug("[SkyBin] Rate limited — backing off before retry")
+                    await asyncio.sleep(30)
+                    # Re-enqueue with retry count
+                    _retries = payload.get("_retries", 0) + 1 if isinstance(payload, dict) else 1
+                    if _retries < 3:
+                        await self._queue.put({"title": title, "content": content, "_retries": _retries})
+                    else:
+                        logger.warning("[SkyBin] Dropping paste after 3 rate-limit retries")
+                        self._stats["failed"] = self._stats.get("failed", 0) + 1
                     return False
                 else:
                     logger.debug(f"[SkyBin] API {resp.status}")

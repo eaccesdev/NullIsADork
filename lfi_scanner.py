@@ -928,8 +928,10 @@ class LFIScanner:
                 if prefix.startswith("php://filter"):
                     payload = f"{prefix}{target_file}"
                 else:
-                    clean_file = target_file.lstrip("/")
-                    if clean_file.startswith("C:\\"):
+                    clean_file = target_file
+                    if clean_file.startswith('/'):
+                        clean_file = clean_file[1:]
+                    elif clean_file.startswith('C:\\'):
                         clean_file = clean_file[3:]
                     payload = f"{prefix}{clean_file}"
 

@@ -24,14 +24,13 @@ import asyncio
 import aiohttp
 import base64
 import codecs
-import logging
 import re
 import uuid
 from dataclasses import dataclass, field
 from typing import List, Optional, Dict
 from urllib.parse import urlparse
 
-logger = logging.getLogger("madydorker.xxe")
+from loguru import logger
 
 
 @dataclass

@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -203,9 +204,9 @@ class WebhookManager:
 
         payload = self._build_payload(wh.platform, message)
 
-        for attempt in range(3):
-            try:
-                async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession() as session:
+            for attempt in range(3):
+                try:
                     async with session.post(
                         wh.url,
                         json=payload,
@@ -218,8 +219,11 @@ class WebhookManager:
                             self._save()
                             return True
                         elif resp.status == 429:
-                            body = await resp.json(content_type=None)
-                            retry_after = body.get("retry_after", 5)
+                            try:
+                                body = await resp.json(content_type=None)
+                                retry_after = body.get("retry_after", 5)
+                            except Exception:
+                                retry_after = 5
                             await asyncio.sleep(retry_after)
                             continue
                         else:
@@ -229,10 +233,10 @@ class WebhookManager:
                                 f"[Webhooks] {wh.platform} {wh.id[:8]} "
                                 f"returned {resp.status}: {body_text[:80]}"
                             )
-            except Exception as e:
-                wh.last_error = str(e)[:200]
-                if attempt < 2:
-                    await asyncio.sleep(2 ** attempt)
+                except Exception as e:
+                    wh.last_error = str(e)[:200]
+                    if attempt < 2:
+                        await asyncio.sleep(2 ** attempt)
 
         self._save()
         return False
@@ -242,7 +246,6 @@ class WebhookManager:
         """Build platform-specific payload."""
         if platform == "discord":
             # Strip HTML tags for Discord
-            import re
             clean = re.sub(r'<[^>]+>', '', message)
             return {
                 "content": clean[:2000],
@@ -250,7 +253,6 @@ class WebhookManager:
                 "avatar_url": "https://em-content.zobj.net/source/twitter/53/cherry-blossom_1f338.png",
             }
         elif platform == "slack":
-            import re
             # Convert HTML bold to Slack bold
             clean = re.sub(r'<b>(.*?)</b>', r'*\1*', message)
             clean = re.sub(r'<code>(.*?)</code>', r'`\1`', clean)

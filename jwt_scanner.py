@@ -25,7 +25,6 @@ import base64
 import hashlib
 import hmac
 import json
-import logging
 import re
 import struct
 import time
@@ -33,7 +32,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Dict, Tuple
 from urllib.parse import urlparse
 
-logger = logging.getLogger("madydorker.jwt")
+from loguru import logger
 
 
 @dataclass
@@ -131,6 +130,8 @@ class JWTScanner:
         
         If token is not provided, attempts to extract one from the page.
         """
+        if not url:
+            return []
         self._waf_name = waf_name  # v7.8: WAF-aware routing (stored for logging)
         results = []
 
@@ -556,11 +557,11 @@ class JWTScanner:
             x_val = jwk.get("x", "")
             y_val = jwk.get("y", "")
             if x_val:
-                key_variants.append(_b64url_decode(x_val).decode("latin-1"))
+                key_variants.append(_b64url_decode(x_val))
             if x_val and y_val:
                 # Concatenated x||y as key material
                 xy = _b64url_decode(x_val) + _b64url_decode(y_val)
-                key_variants.append(xy.decode("latin-1"))
+                key_variants.append(xy)
         except Exception:
             pass
 
@@ -923,7 +924,7 @@ class JWTScanner:
             n_val = jwk.get("n", "")
             if n_val:
                 n_bytes = _b64url_decode(n_val)
-                key_variants.append(n_bytes.decode("latin-1"))
+                key_variants.append(n_bytes)  # keep as bytes, don't decode to str
         except Exception as _exc:
             logger.debug(f"Suppressed Exception: {_exc}")
             pass

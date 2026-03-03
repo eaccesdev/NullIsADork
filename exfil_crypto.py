@@ -13,6 +13,7 @@ Phase 7e: Data Exfiltration Paths
 import asyncio
 import zlib
 import hashlib
+import hmac as _hmac_mod
 import base64
 from typing import Tuple, Optional
 from loguru import logger
@@ -32,12 +33,16 @@ except ImportError:
 class ExfilCrypto:
     """Encryption and compression for exfiltration."""
     
-    def __init__(self, master_key: str = "NullIsADork"):
+    def __init__(self, master_key: str = None):
         """Initialize crypto engine.
         
         Args:
-            master_key: Master encryption key
+            master_key: Master encryption key (required — reads EXFIL_MASTER_KEY env var as fallback)
         """
+        if master_key is None:
+            master_key = os.environ.get("EXFIL_MASTER_KEY", "")
+        if not master_key:
+            raise ValueError("master_key is required — pass explicitly or set EXFIL_MASTER_KEY env var")
         self.master_key = master_key
         self.logger = logger
         self.backend = default_backend() if HAS_CRYPTO else None
@@ -129,6 +134,11 @@ class ExfilCrypto:
                 # Fallback: simple XOR decryption
                 key = self._derive_key(salt)
                 plaintext = bytes([ciphertext[i] ^ key[i % len(key)] for i in range(len(ciphertext))])
+                # Verify integrity tag
+                expected_tag = hashlib.sha256(plaintext).digest()[:16]
+                if not _hmac_mod.compare_digest(expected_tag, tag):
+                    self.logger.error("[Crypto] Fallback XOR decrypt: integrity check failed")
+                    return None
                 self.logger.debug(f"[Crypto] Fallback XOR decrypted {len(plaintext)} bytes")
                 return plaintext
             
@@ -165,7 +175,9 @@ class ExfilCrypto:
         """
         try:
             # Use zlib as fallback (native ZSTD might not be available)
-            compressed = zlib.compress(data, level=9)
+            # Clamp level to zlib range (1-9)
+            zlib_level = max(1, min(9, level))
+            compressed = zlib.compress(data, level=zlib_level)
             ratio = len(compressed) / len(data) if len(data) > 0 else 0
             self.logger.debug(f"[Crypto] Compressed {len(data)} → {len(compressed)} bytes ({ratio:.1%})")
             return compressed
@@ -199,12 +211,7 @@ class ExfilCrypto:
         Returns:
             32-byte HMAC
         """
-        return hashlib.pbkdf2_hmac(
-            'sha256',
-            data,
-            self.master_key.encode(),
-            1
-        )
+        return _hmac_mod.new(self.master_key.encode(), data, 'sha256').digest()
     
     def verify_hmac(self, data: bytes, expected_hmac: bytes) -> bool:
         """Verify HMAC.
@@ -217,7 +224,7 @@ class ExfilCrypto:
             True if HMAC matches
         """
         computed = self.compute_hmac(data)
-        return computed == expected_hmac
+        return _hmac_mod.compare_digest(computed, expected_hmac)
     
     async def secure_package(self, data: bytes) -> str:
         """Create secure encrypted + compressed package.
@@ -237,6 +244,11 @@ class ExfilCrypto:
             
             # Step 3: Encrypt
             ciphertext, iv, tag, salt = self.encrypt_aes256_gcm(compressed)
+            
+            # Check for encryption failure
+            if not ciphertext:
+                self.logger.error("[Crypto] Encryption returned empty ciphertext")
+                return ""
             
             # Step 4: Package: salt || iv || tag || ciphertext || hmac
             package = salt + iv + tag + ciphertext + hmac

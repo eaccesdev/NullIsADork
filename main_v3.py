@@ -76,6 +76,13 @@ from pipeline.utilities import (
     normalize_url,
 )
 
+# M7 fix: Tracking-only URL params — hoisted from per-call local to module constant
+_TRACKING_ONLY_PARAMS = frozenset({
+    'utm_source', 'utm_medium', 'utm_campaign', 'utm_term',
+    'utm_content', 'fbclid', 'gclid', 'msclkid', 'mc_cid',
+    'mc_eid', '_ga', '_gid', 'ref', 'source', 'origin',
+})
+
 # Gateway key types that are pure noise — object IDs, merchant numbers.
 # These are SKIPPED entirely: no validation, no Telegram, no DB storage.
 _TRULY_SKIP_TYPES = frozenset({
@@ -392,6 +399,13 @@ except ImportError:
 # Canonical implementations in pipeline/utilities.py (Step 3 dedup)
 from pipeline.utilities import _CachedResponse, ResponseCache
 
+import contextlib
+
+@contextlib.asynccontextmanager
+async def _noop_ctx():
+    """No-op async context manager for Python <3.11 asyncio.timeout fallback."""
+    yield
+
 
 class MadyDorkerPipeline:
     """The main v3.1 pipeline: Generate → Search → Detect → Exploit → Dump → Report."""
@@ -449,6 +463,9 @@ class MadyDorkerPipeline:
         self._task = None
         self._bot = None
         self._chat_id = None
+        # Pre-declare key_validator so _init_extended_components() can reference it
+        # before _init_phase4_scanners() fully initializes it
+        self.key_validator = None
 
     def _init_dork_engines(self):
         """Initialize dork generators, nuclei, AI dorker, and recon pipeline."""
@@ -764,6 +781,7 @@ class MadyDorkerPipeline:
                 reporter=self.reporter,
                 db=self.db,
                 proxy_manager=self.proxy_manager,
+                key_validator=self.key_validator,
             )
             logger.info(
                 "🛍️ E-commerce checker enabled — Shopify/WooCommerce/Magento/PrestaShop/OpenCart"
@@ -1071,6 +1089,11 @@ class MadyDorkerPipeline:
 
         # Shared HTTP session for URL processing (high-concurrency connection pool)
         self._shared_session = None
+        self._session_lock = asyncio.Lock()  # C1 fix: protect lazy session creation
+
+        # H1 fix: Pre-init lazy attrs to avoid hasattr races
+        self._domain_timeout_cooldown: Dict[str, float] = {}
+        self._profiled_domains: set = set()
 
         # Soft-404 fingerprints per domain (M6: capped at 10k domains)
         self._soft404_cache: Dict[str, str] = {}
@@ -1435,13 +1458,8 @@ class MadyDorkerPipeline:
             # ── Skip URLs where ALL param values look non-injectable ──
             # (e.g. ?utm_source=google&utm_medium=cpc — pure tracking)
             if parsed.query:
-                _tracking_only_params = {
-                    'utm_source', 'utm_medium', 'utm_campaign', 'utm_term',
-                    'utm_content', 'fbclid', 'gclid', 'msclkid', 'mc_cid',
-                    'mc_eid', '_ga', '_gid', 'ref', 'source', 'origin',
-                }
                 param_names = set(p.split('=')[0].lower() for p in parsed.query.split('&') if '=' in p)
-                if param_names and param_names.issubset(_tracking_only_params):
+                if param_names and param_names.issubset(_TRACKING_ONLY_PARAMS):
                     return True
                 # v10f: Skip URLs where ALL params are useless for injection
                 # (e.g. ?hl=en&theme=dark — display/locale params, no DB interaction)
@@ -2057,8 +2075,14 @@ class MadyDorkerPipeline:
         
         v7.0 E.2: Tuned pool — higher per-host limit, keepalive, force_close=False.
         v7.0 E.3: Uses aiodns AsyncResolver when available for non-blocking DNS.
+        C1 fix: Double-check locking to prevent duplicate session creation.
         """
-        if self._shared_session is None or self._shared_session.closed:
+        if self._shared_session is not None and not self._shared_session.closed:
+            return self._shared_session
+        async with self._session_lock:
+            # Double-check after acquiring lock
+            if self._shared_session is not None and not self._shared_session.closed:
+                return self._shared_session
             import aiohttp as _aio
 
             # v7.0 E.3: Async DNS — use aiodns if installed for non-blocking resolution
@@ -2197,8 +2221,6 @@ class MadyDorkerPipeline:
             # v10g: Per-domain 30-min timeout cooldown — if a domain timed out
             # recently, skip without burning a semaphore slot or the 90s clock.
             import time as _time_pre
-            if not hasattr(self, '_domain_timeout_cooldown'):
-                self._domain_timeout_cooldown = {}
             _cooldown_until = self._domain_timeout_cooldown.get(domain, 0)
             if _time_pre.monotonic() < _cooldown_until:
                 _cd_left = int(_cooldown_until - _time_pre.monotonic())
@@ -3212,8 +3234,8 @@ class MadyDorkerPipeline:
 
                                     # v9.1: Only feed VALIDATED LIVE gateways to Mady (no false positives)
                                     # PK types (_MADY_SKIP_TYPES) are validated/posted but never fed to mady
-                                    feed_to_mady = is_validated_live is True and secret.type not in _MADY_SKIP_TYPES
-                                    if self.mady_feeder and feed_to_mady:
+                                    should_feed_mady = is_validated_live is True and secret.type not in _MADY_SKIP_TYPES
+                                    if self.mady_feeder and should_feed_mady:
                                         try:
                                             fed = self.mady_feeder.feed_gateway(
                                                 url,
@@ -5140,8 +5162,8 @@ class MadyDorkerPipeline:
                     except Exception as e:
                         logger.debug(f"getting proxy URL for precheck: {e}")
                 _s = await self._get_shared_session()
-                async with asyncio.timeout(_precheck_timeout):
-                    async with _s.head(url, allow_redirects=True, ssl=False, proxy=_proxy_url) as _r:
+                async with asyncio.timeout(_precheck_timeout) if hasattr(asyncio, 'timeout') else _noop_ctx():
+                    async with _s.head(url, allow_redirects=True, ssl=False, proxy=_proxy_url, timeout=aiohttp.ClientTimeout(total=_precheck_timeout)) as _r:
                         pass  # Just checking connectivity
             except Exception as _pre_err:
                 # Site didn't respond in time — skip it
@@ -5254,8 +5276,6 @@ class MadyDorkerPipeline:
                 # v10g: Put domain on 30-min cooldown so it doesn't eat semaphore
                 # slots again this cycle. Cleared automatically on next cycle start.
                 import time as _time_cd
-                if not hasattr(self, '_domain_timeout_cooldown'):
-                    self._domain_timeout_cooldown = {}
                 self._domain_timeout_cooldown[domain] = _time_cd.monotonic() + 1800
                 logger.debug(f"[DomainCooldown] {domain} → 30-min cooldown after timeout")
             except Exception as e:
@@ -5592,9 +5612,7 @@ class MadyDorkerPipeline:
             logger.info(f"Prepended {len(_cycle_priority_dorks)} priority dorks to cycle")
 
         # Compute dork list fingerprint for checkpoint validation
-        import hashlib as _hl
-
-        dork_hash = _hl.md5("|".join(cycle_dorks[:20]).encode()).hexdigest()[:12]
+        dork_hash = hashlib.md5("|".join(cycle_dorks[:20]).encode()).hexdigest()[:12]
 
         # Check for resume checkpoint from previous crash/reboot
         resume_index = 0
@@ -5752,8 +5770,7 @@ class MadyDorkerPipeline:
             async def _search_one_dork(dork_text):
                 try:
                     # v7.1: Check dork result cache first (avoid re-fetching from search engines)
-                    import hashlib as _hl
-                    _dk_hash = _hl.md5(dork_text.encode()).hexdigest()
+                    _dk_hash = hashlib.md5(dork_text.encode()).hexdigest()
                     _cached = self.db.get_cached_dork_urls(_dk_hash, "all", max_age_hours=48)
                     if _cached:
                         logger.debug(f"Dork cache hit: {len(_cached)} URLs for {dork_text[:40]}")
@@ -5974,7 +5991,7 @@ class MadyDorkerPipeline:
             # v5.0: Domain intelligence profiling
             if self.domain_intel:
                 try:
-                    _profiled_domains = getattr(self, '_profiled_domains', set())
+                    _profiled_domains = self._profiled_domains
                     for u in all_batch_urls[:5]:
                         from urllib.parse import urlparse as _dp
                         _d = _dp(u).hostname
@@ -6122,7 +6139,6 @@ class MadyDorkerPipeline:
         # This runs after for-loop completes normally or via break.
         # For unhandled exceptions, the start() try/except catches them,
         # which is why we also store _active_consumers for cleanup.
-        self._active_consumer_tasks = None
         self._active_url_queue = None
         for _ in range(_num_consumers):
             try:
@@ -6130,6 +6146,8 @@ class MadyDorkerPipeline:
             except Exception:
                 pass
         await asyncio.gather(*consumer_tasks, return_exceptions=True)
+        # H5 fix: Clear refs AFTER gather completes (was before, causing cleanup race)
+        self._active_consumer_tasks = None
         logger.info(
             f"[ProdCon] All {_num_consumers} consumers shut down — "
             f"{len(_consumer_counter)} URLs processed"
@@ -6487,6 +6505,12 @@ class MadyDorkerPipeline:
             except Exception as _exc:
                 logger.debug(f"Suppressed Exception: {_exc}")
                 pass
+        # H6 fix: Close MultiSearch session (searcher)
+        if hasattr(self, 'searcher') and self.searcher:
+            try:
+                await self.searcher.close()
+            except Exception as e:
+                logger.debug(f"MultiSearch close error: {e}")
         logger.info("Pipeline stop requested")
 
     async def _status_loop(self):
@@ -6786,8 +6810,8 @@ class MadyDorkerPipeline:
             if b3_cookies:
                 lines.append("--- B3 COOKIES ---")
                 for bc in b3_cookies:
-                    lines.append(f"  {bc.get('name', '?')}={bc.get('value', '?')}")
-                    lines.append(f"    Domain: {bc.get('domain', '?')}")
+                    lines.append(f"  {bc.get('header_name', '?')}={bc.get('header_value', '?')}")
+                    lines.append(f"    URL: {bc.get('url', '?')}")
                 lines.append("")
         except Exception as e:
             logger.debug(f"building cookie report: {e}")

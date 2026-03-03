@@ -108,7 +108,7 @@ WEAK_PASSWORDS = frozenset({
     "summer", "love", "ashley", "6969", "nicole", "chelsea",
     "biteme", "matthew", "access", "yankees", "987654321", "dallas",
     "austin", "thunder", "taylor", "matrix", "admin", "password1",
-    "Password1", "p@ssw0rd", "P@ssw0rd", "Welcome1", "welcome",
+    "welcome", "p@ssw0rd",
 })
 
 # Password strength regex patterns
@@ -664,10 +664,11 @@ class CredentialTester:
                         # Check Set-Cookie for session tokens (strong success signal)
                         cookies = resp.headers.getall("Set-Cookie", [])
                         for cookie in cookies:
-                            cookie_lower = cookie.lower()
-                            for token_name in ("session", "auth", "token", "logged_in",
+                            # Extract only the cookie name (before '=')
+                            cookie_name = cookie.split("=", 1)[0].strip().lower()
+                            for token_name in ("session", "auth_token", "logged_in",
                                                "wordpress_logged_in", "cpsess"):
-                                if token_name in cookie_lower:
+                                if cookie_name == token_name or cookie_name.startswith(token_name + "_"):
                                     result.success = True
                                     result.indicators.append(f"cookie:{token_name}")
                                     break

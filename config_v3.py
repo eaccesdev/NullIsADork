@@ -21,6 +21,16 @@ except ImportError:
     pass
 
 
+def _safe_int(env_key: str, default: int) -> int:
+    """M2 fix: Parse env var as int, falling back to default on non-numeric values."""
+    val = os.getenv(env_key, str(default))
+    try:
+        return int(val)
+    except (ValueError, TypeError):
+        logger.warning(f"Non-numeric value for {env_key}={val!r}, using default {default}")
+        return default
+
+
 @dataclass
 class DorkerConfig:
     """Configuration for MadyDorker v7.1."""
@@ -31,11 +41,11 @@ class DorkerConfig:
     telegram_bot_token: str = os.getenv("DORKER_BOT_TOKEN", "")
     telegram_chat_id: str = os.getenv("DORKER_CHAT_ID", "")
     telegram_group_id: str = os.getenv("DORKER_GROUP_ID", "")  # Channel for ALL findings
-    owner_user_id: int = int(os.getenv("DORKER_OWNER_ID", "0"))
+    owner_user_id: int = _safe_int("DORKER_OWNER_ID", 0)
 
     # =============== WEBAPP PANEL (v8.4.2) ===============
     webapp_enabled: bool = os.getenv("DORKER_WEBAPP_ENABLED", "1") == "1"
-    webapp_port: int = int(os.getenv("DORKER_WEBAPP_PORT", "8443"))
+    webapp_port: int = _safe_int("DORKER_WEBAPP_PORT", 8443)
     webapp_host: str = os.getenv("DORKER_WEBAPP_HOST", "0.0.0.0")
     webapp_api_key: str = os.getenv("DORKER_WEBAPP_KEY", "")  # Static API key for non-TG auth
     webapp_public_url: str = os.getenv("DORKER_WEBAPP_URL", "")  # Public URL for /panel command

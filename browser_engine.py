@@ -987,8 +987,13 @@ class BrowserManager:
                 _dead = True
             if _dead:
                 logger.warning("[Browser] Dead browser detected — restarting...")
-                await self._cleanup()
-                await self.start()
+                async with self._lock:
+                    # Double-check after acquiring lock
+                    if self._context is None or self._browser is None or (
+                        hasattr(self._browser, 'is_connected') and not self._browser.is_connected()
+                    ):
+                        await self._cleanup()
+                        await self.start()
         if not self._started:
             raise RuntimeError("Browser failed to start")
 
@@ -1126,9 +1131,12 @@ class BrowserManager:
                     return []
 
             tasks = [_search_one(name) for name in engine_order]
-            results_per_engine = await asyncio.gather(*tasks)
+            results_per_engine = await asyncio.gather(*tasks, return_exceptions=True)
             all_urls = []
             for urls in results_per_engine:
+                if isinstance(urls, Exception):
+                    logger.debug(f"[Browser] Parallel search error: {urls}")
+                    continue
                 all_urls.extend(urls)
             return _dedup(all_urls)[:num_results]
         else:

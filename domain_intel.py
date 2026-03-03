@@ -416,7 +416,7 @@ class DomainIntel:
         profile.cms = self._detect_cms(html_body, headers_dict)
 
         # 5 -- CDN detection -------------------------------------------------
-        profile.cdn_provider = self._detect_cdn(headers_dict, domain)
+        profile.cdn_provider = await self._detect_cdn(headers_dict, domain)
 
         # 6 -- WAF detection (delegate to waf_detector if available) ---------
         if self._waf_detector is not None:
@@ -448,7 +448,7 @@ class DomainIntel:
                 logger.debug(f"[DomainIntel] Port scan error: {exc}")
 
         # 9 -- Hosting provider guess ----------------------------------------
-        profile.hosting_provider = self._guess_hosting(profile)
+        profile.hosting_provider = await self._guess_hosting(profile)
 
         # 9b -- ASN / BGP lookup ---------------------------------------------
         if profile.ip_addresses:
@@ -574,7 +574,7 @@ class DomainIntel:
     #  CDN Detection
     # ------------------------------------------------------------------
 
-    def _detect_cdn(self, headers: Dict[str, str], domain: str) -> str:
+    async def _detect_cdn(self, headers: Dict[str, str], domain: str) -> str:
         """Return CDN provider name or empty string."""
         for name, hdr_checks, cname_pats in _CDN_PATTERNS:
             for hdr_key, hdr_pat in hdr_checks.items():
@@ -586,7 +586,8 @@ class DomainIntel:
             # NOT socket.getfqdn() which returns the LOCAL machine's FQDN.
             if cname_pats:
                 try:
-                    results = socket.getaddrinfo(domain, None, socket.AF_INET)
+                    _loop = asyncio.get_event_loop()
+                    results = await _loop.run_in_executor(None, socket.getaddrinfo, domain, None, socket.AF_INET)
                     if results:
                         # Get the canonical hostname from DNS
                         canonical = results[0][3]  # canonname field
@@ -594,7 +595,7 @@ class DomainIntel:
                             # Fallback: resolve and do reverse lookup
                             ip = results[0][4][0]
                             try:
-                                canonical = socket.gethostbyaddr(ip)[0]
+                                canonical = (await _loop.run_in_executor(None, socket.gethostbyaddr, ip))[0]
                             except (socket.herror, socket.gaierror):
                                 canonical = ""
                         for cpat in cname_pats:
@@ -850,11 +851,12 @@ class DomainIntel:
     #  Hosting Provider Guess
     # ------------------------------------------------------------------
 
-    def _guess_hosting(self, profile: DomainProfile) -> str:
+    async def _guess_hosting(self, profile: DomainProfile) -> str:
         """Best-effort hosting provider identification from IPs & rDNS."""
         for ip in profile.ip_addresses:
             try:
-                rdns = socket.getfqdn(ip)
+                _loop = asyncio.get_event_loop()
+                rdns = await _loop.run_in_executor(None, socket.getfqdn, ip)
                 for provider, pat in _HOSTING_HINTS:
                     if pat.search(rdns):
                         return provider

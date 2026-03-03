@@ -12,7 +12,6 @@ and the SQLi scanner can all consume.
 import asyncio
 import hashlib
 import heapq
-import logging
 import re
 import time
 from dataclasses import dataclass, field
@@ -34,8 +33,7 @@ from urllib.parse import (
 )
 
 import aiohttp
-
-logger = logging.getLogger("recursive_crawler")
+from loguru import logger
 
 
 # ═══════════════════════════════════════════════════════════════

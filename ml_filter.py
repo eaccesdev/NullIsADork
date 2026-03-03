@@ -27,7 +27,6 @@ Falls back to rule-based scoring if training data insufficient.
 
 import hashlib
 import json
-import logging
 import math
 import os
 import random
@@ -35,7 +34,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-logger = logging.getLogger("ml_filter")
+from loguru import logger
 
 
 # ═══════════════════════════════════════════════════════════════

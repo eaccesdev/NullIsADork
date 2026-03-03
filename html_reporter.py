@@ -25,6 +25,7 @@ import os
 import re
 import json
 import html
+import asyncio
 import sqlite3
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple, Any
@@ -269,10 +270,13 @@ class HTMLReporter:
             except sqlite3.OperationalError:
                 pass
 
-            conn.close()
-
         except Exception as e:
             logger.error(f"Failed to load DB for report: {e}")
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
         return reporter
 
@@ -304,7 +308,7 @@ class HTMLReporter:
             Path to the generated file.
         """
         await self._generate_llm_narrative()
-        return self.generate(output_path)
+        return await asyncio.to_thread(self.generate, output_path)
 
     async def _generate_llm_narrative(self) -> None:
         """Build a 3-paragraph executive summary via the LLM."""

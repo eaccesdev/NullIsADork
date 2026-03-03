@@ -77,7 +77,9 @@ class CloudMisconfigScanner:
             )
 
             for check in checks:
-                if isinstance(check, list):
+                if isinstance(check, Exception):
+                    logger.debug(f"[CloudMisconfig] Check failed: {check}")
+                elif isinstance(check, list):
                     results.extend([r for r in check if r.vulnerable])
                 elif isinstance(check, CloudMisconfigResult) and check.vulnerable:
                     results.append(check)

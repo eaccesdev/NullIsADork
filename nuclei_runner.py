@@ -569,6 +569,7 @@ class NucleiRunner:
                 stderr=asyncio.subprocess.PIPE,
             )
 
+            stdout, stderr = b"", b""
             try:
                 stdout, stderr = await asyncio.wait_for(
                     proc.communicate(), timeout=scan_timeout

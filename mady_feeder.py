@@ -9,6 +9,7 @@ Automatically feeds found gateway keys to:
 import os
 import json
 import asyncio
+import threading
 import aiohttp
 from datetime import datetime
 from typing import Dict, List, Optional
@@ -277,6 +278,7 @@ class MadyFeeder:
         self._fed_keys: set = set()  # Track what we've already fed
         self._telegram_sent: int = 0  # Count of telegram messages sent
         self._disk_saved: int = 0     # Count of disk saves
+        self._file_lock = threading.Lock()  # Guard disk read-modify-write
         self._load_existing_keys()
     
     def _load_existing_keys(self):
@@ -289,9 +291,14 @@ class MadyFeeder:
                 with open(self.scraped_keys_path, 'r') as f:
                     data = json.load(f)
                     for entry in data:
-                        for key_type, keys in entry.get('keys', []):
-                            for key in keys:
-                                self._fed_keys.add(key)
+                        for item in entry.get('keys', []):
+                            if isinstance(item, (list, tuple)) and len(item) >= 2:
+                                keys = item[1]
+                                if isinstance(keys, list):
+                                    for key in keys:
+                                        self._fed_keys.add(key)
+                                elif isinstance(keys, str):
+                                    self._fed_keys.add(keys)
                 logger.debug(f"Loaded {len(self._fed_keys)} existing keys from Mady")
         except Exception as e:
             logger.warning(f"Could not load existing Mady keys: {e}")
@@ -666,6 +673,7 @@ class MadyFeeder:
         # ===== 1. Save to disk =====
         disk_ok = False
         try:
+          with self._file_lock:
             existing = []
             if os.path.exists(self.scraped_keys_path):
                 with open(self.scraped_keys_path, 'r') as f:
@@ -730,9 +738,10 @@ class MadyFeeder:
         
         normalized_type = self._normalize_key_type(key_type)
         
-        # 1. Disk save (sync I/O is fine for small JSON)
+        # 1. Disk save (sync I/O guarded by lock)
         disk_ok = False
         try:
+          with self._file_lock:
             existing = []
             if os.path.exists(self.scraped_keys_path):
                 with open(self.scraped_keys_path, 'r') as f:

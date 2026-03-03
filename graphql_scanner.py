@@ -16,14 +16,15 @@ Tests for:
 
 import asyncio
 import aiohttp
+import hashlib
 import json
-import logging
 import re
+import time
 from dataclasses import dataclass, field
 from typing import List, Optional, Dict
 from urllib.parse import urlparse, urljoin
 
-logger = logging.getLogger("madydorker.graphql")
+from loguru import logger
 
 
 @dataclass
@@ -731,10 +732,9 @@ class GraphQLScanner:
             query = f"{{ {query_root} {{ {inner} }} }}"
 
             try:
-                import time as _time
-                start = _time.monotonic()
+                start = time.monotonic()
                 resp = await self._send_gql(url, session, {"query": query})
-                elapsed = _time.monotonic() - start
+                elapsed = time.monotonic() - start
 
                 if resp:
                     body_str = json.dumps(resp).lower()
@@ -794,11 +794,10 @@ class GraphQLScanner:
         supports APQ without allowlisting, attackers can register arbitrary
         queries and invoke them by hash.
         """
-        import hashlib as _hl
 
         # Step 1: Check if APQ is supported by sending a hash-only request
         test_query = "{ __typename }"
-        query_hash = _hl.sha256(test_query.encode()).hexdigest()
+        query_hash = hashlib.sha256(test_query.encode()).hexdigest()
 
         # APQ probe: send hash without query
         apq_probe = {
@@ -1021,7 +1020,6 @@ class GraphQLScanner:
         implemented GraphQL servers:
         { ...A } fragment A on Query { ...B } fragment B on Query { ...A }
         """
-        import time as _time
 
         cycle_query = {
             "query": """
@@ -1040,9 +1038,9 @@ class GraphQLScanner:
         }
 
         try:
-            t0 = _time.monotonic()
+            t0 = time.monotonic()
             data = await self._send_gql(url, session, cycle_query)
-            elapsed = _time.monotonic() - t0
+            elapsed = time.monotonic() - t0
 
             if data:
                 errors = data.get("errors", [])
@@ -1213,7 +1211,6 @@ class GraphQLScanner:
         rate limiting. Opening many subscriptions can cause DoS.
         Also tests if subscriptions leak sensitive event data.
         """
-        import time as _time
 
         # Step 1: Check if subscriptions are advertised
         intro_query = {
@@ -1274,9 +1271,9 @@ class GraphQLScanner:
                             sensitive_sub_fields.append(field_name)
 
                 # Wait briefly for any data or error
-                t0 = _time.monotonic()
+                t0 = time.monotonic()
                 got_data = False
-                while _time.monotonic() - t0 < 3.0:
+                while time.monotonic() - t0 < 3.0:
                     try:
                         msg = await asyncio.wait_for(ws.receive_json(), timeout=1.5)
                         if msg.get("type") in ("next", "data"):

@@ -346,11 +346,12 @@ def normalize_url(url: str) -> str:
     scheme = parsed.scheme.lower()
     netloc = parsed.netloc.lower()
 
-    # Remove default ports
-    if ':80' in netloc and scheme == 'http':
-        netloc = netloc.replace(':80', '')
-    if ':443' in netloc and scheme == 'https':
-        netloc = netloc.replace(':443', '')
+    # Remove default ports (anchored to end to avoid mangling :8080, :4430, etc.)
+    import re as _re_nu
+    if scheme == 'http':
+        netloc = _re_nu.sub(r':80$', '', netloc)
+    if scheme == 'https':
+        netloc = _re_nu.sub(r':443$', '', netloc)
 
     # Strip trailing slash from path (unless root)
     path = parsed.path.rstrip('/') or '/'

@@ -507,36 +507,37 @@ class PortScanner:
                 except (asyncio.TimeoutError, ConnectionRefusedError, OSError):
                     return result
 
-                result.state = "open"
-                result.service = PORT_SERVICE_MAP.get(port, "")
-                result.risk = PORT_RISK.get(port, "info")
-
-                # Banner grabbing
-                if self.grab_banners:
-                    banner = await self._grab_banner(reader, writer, port, domain)
-                    if banner:
-                        result.banner = banner
-                        svc, ver = self._parse_banner(banner, port)
-                        if svc:
-                            result.service = svc
-                        if ver:
-                            result.version = ver
-
-                    # TLS check for non-standard TLS ports
-                    if port not in (443, 8443, 993, 995, 465, 636, 2083, 2087):
-                        # Already connected; just note it's not TLS
-                        pass
-                    else:
-                        result.tls = True
-
-                # Generate notes
-                result.notes = self._generate_notes(result, domain)
-
                 try:
-                    writer.close()
-                    await writer.wait_closed()
-                except Exception as e:
-                    logger.debug(f"closing writer: {e}")
+                    result.state = "open"
+                    result.service = PORT_SERVICE_MAP.get(port, "")
+                    result.risk = PORT_RISK.get(port, "info")
+
+                    # Banner grabbing
+                    if self.grab_banners:
+                        banner = await self._grab_banner(reader, writer, port, domain)
+                        if banner:
+                            result.banner = banner
+                            svc, ver = self._parse_banner(banner, port)
+                            if svc:
+                                result.service = svc
+                            if ver:
+                                result.version = ver
+
+                        # TLS check for non-standard TLS ports
+                        if port not in (443, 8443, 993, 995, 465, 636, 2083, 2087):
+                            # Already connected; just note it's not TLS
+                            pass
+                        else:
+                            result.tls = True
+
+                    # Generate notes
+                    result.notes = self._generate_notes(result, domain)
+                finally:
+                    try:
+                        writer.close()
+                        await writer.wait_closed()
+                    except Exception as e:
+                        logger.debug(f"closing writer: {e}")
 
         except Exception as e:
             logger.debug(f"port scan outer except: {e}")

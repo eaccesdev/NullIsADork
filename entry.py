@@ -82,10 +82,14 @@ def main(config: DorkerConfig = None):
             "python-telegram-bot not installed, running pipeline without bot interface"
         )
         p = get_pipeline(config)
-        try:
-            asyncio.run(p.start())
-        finally:
-            asyncio.run(cleanup_all_pools())
+
+        async def _headless_run():
+            try:
+                await p.start()
+            finally:
+                await cleanup_all_pools()
+
+        asyncio.run(_headless_run())
         return
 
     # --- Telegram bot mode ---
@@ -93,8 +97,9 @@ def main(config: DorkerConfig = None):
 
     logger.info(f"Starting MadyDorker v{VERSION} Telegram Bot...")
 
-    # SIGHUP handler for hot-reload
-    def _sighup_handler(signum, frame):
+    # SIGHUP handler registered inside post_init for async loop compatibility
+    def _sighup_reload():
+        """SIGHUP callback — runs in the event loop thread (no signal frame)."""
         logger.info("[SIGHUP] Received — triggering hot reload...")
         try:
             p = get_pipeline()
@@ -102,8 +107,6 @@ def main(config: DorkerConfig = None):
             logger.info(f"[SIGHUP] Hot reload results: {results}")
         except Exception as e:
             logger.error(f"[SIGHUP] Hot reload failed: {e}")
-
-    signal.signal(signal.SIGHUP, _sighup_handler)
 
     app = Application.builder().token(config.telegram_bot_token).build()
 
@@ -168,6 +171,13 @@ def main(config: DorkerConfig = None):
                 loop.default_exception_handler(ctx)
 
             asyncio.get_event_loop().set_exception_handler(_asyncio_exc_handler)
+
+            # H2 fix: Register SIGHUP via loop.add_signal_handler (async-safe)
+            try:
+                asyncio.get_event_loop().add_signal_handler(signal.SIGHUP, _sighup_reload)
+            except (NotImplementedError, OSError):
+                # Windows or restricted environment — fall back to signal.signal
+                signal.signal(signal.SIGHUP, lambda *_: _sighup_reload())
 
             global pipeline_task
             p = get_pipeline(config)

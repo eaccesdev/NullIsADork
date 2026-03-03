@@ -268,9 +268,9 @@ class BotCoordinator:
             return
         try:
             key = f"{self.LOCK_PREFIX}{resource}"
-            val = await self._redis.get(key)
-            if val == self.bot_id:
-                await self._redis.delete(key)
+            # Atomic check-and-delete via Lua script
+            _script = "if redis.call('get',KEYS[1])==ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end"
+            await self._redis.eval(_script, 1, key, self.bot_id)
         except Exception:
             pass
 

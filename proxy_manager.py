@@ -269,7 +269,7 @@ class ProxyLoader:
                             try:
                                 port = int(parts[1].strip())
                             except ValueError as _exc:
-                                logger.trace(f"Suppressed ValueError: {_exc}")
+                                logger.debug(f"Suppressed ValueError: {_exc}")
                                 continue
                         elif len(parts) == 4:
                             # host:port:user:pass format
@@ -277,7 +277,7 @@ class ProxyLoader:
                             try:
                                 port = int(parts[1].strip())
                             except ValueError as _exc:
-                                logger.trace(f"Suppressed ValueError: {_exc}")
+                                logger.debug(f"Suppressed ValueError: {_exc}")
                                 continue
                             auth_user = parts[2].strip()
                             auth_pass = parts[3].strip()
@@ -344,7 +344,7 @@ class ProxyLoader:
                 try:
                     port = int(parts[1])
                 except ValueError as _exc:
-                    logger.trace(f"Suppressed ValueError: {_exc}")
+                    logger.debug(f"Suppressed ValueError: {_exc}")
                     continue
                 username = parts[2] if len(parts) >= 4 else ""
                 password = ":".join(parts[3:]) if len(parts) >= 4 else ""

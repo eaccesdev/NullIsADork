@@ -146,6 +146,14 @@ KEY_PATTERNS: Dict[str, re.Pattern] = {
     "linear":           re.compile(r'lin_api_[A-Za-z0-9]{40}'),
     "vercel":           re.compile(r'[A-Za-z0-9]{24}'),  # Needs context: vercel/VERCEL_TOKEN
     "supabase":         re.compile(r'eyJ[A-Za-z0-9_-]{100,}'),  # JWT-formatted service key
+    # ── v7.1: Additional detection patterns ──
+    "paystack_sk":      re.compile(r'sk_live_[a-f0-9]{40}'),
+    "mollie_key":       re.compile(r'(?:live|test)_[A-Za-z0-9]{30,50}'),  # Needs context: mollie
+    "clerk_key":        re.compile(r'sk_live_[A-Za-z0-9]{24,}\.[A-Za-z0-9_-]+'),
+    "twilio_api_key":   re.compile(r'SK[a-f0-9]{32}'),
+    "shopify_api":      re.compile(r'shpka_[a-f0-9]{32}'),
+    "openai_key_legacy": re.compile(r'sk-[A-Za-z0-9]{48}'),
+    "netlify_token":    re.compile(r'[A-Za-z0-9_-]{40,100}'),  # Needs context: netlify
 }
 
 
@@ -260,6 +268,31 @@ class KeyValidator:
             "linear":           self._validate_linear,
             "vercel":           self._validate_vercel,
             "supabase":         self._validate_supabase,
+            # v7.1: Additional gateway validators
+            "paystack_sk":      self._validate_paystack,
+            "mollie_key":       self._validate_mollie,
+            "recurly_key":      self._validate_recurly,
+            "authnet_key":      self._validate_authnet,
+            "authnet_login":    self._validate_authnet,
+            "nmi_key":          self._validate_nmi,
+            "clerk_key":        self._validate_clerk,
+            "netlify_token":    self._validate_netlify,
+            # v7.1: Type aliases — map extractor names → validator names
+            "square_token":     self._validate_square,       # extractor calls it square_token
+            "square_secret":    self._validate_square,       # extractor calls it square_secret
+            "slack_token":      self._validate_slack,        # extractor calls it slack_token
+            "razorpay_live":    self._validate_razorpay,     # extractor calls it razorpay_live
+            "razorpay_test":    self._validate_razorpay,     # extractor calls it razorpay_test
+            "shopify_api":      self._validate_shopify,      # extractor calls it shopify_api
+            "supabase_key":     self._validate_supabase,     # extractor calls it supabase_key
+            "supabase_anon_key": self._validate_supabase,
+            "supabase_service_role": self._validate_supabase,
+            "vercel_token":     self._validate_vercel,       # extractor calls it vercel_token
+            "gcp_key":          self._validate_google_api,   # extractor calls it gcp_key
+            "firebase_api_key": self._validate_google_api,   # same AIza prefix
+            "do_token":         self._validate_digitalocean, # extractor calls it do_token
+            "openai_key_legacy": self._validate_openai,      # legacy sk-... format
+            "twilio_api_key":   self._validate_twilio_api,   # SK... format (not AC SID)
         }
 
     # ─────────────────────────────────────────────
@@ -300,14 +333,17 @@ class KeyValidator:
         Returns:
             KeyValidation with is_live, account_info, etc.
         """
-        # Dedup
+        # Dedup (protected by lock for concurrent safety)
         key_hash = hashlib.sha256(key_value.encode()).hexdigest()[:16]
-        if key_hash in self._checked:
-            return KeyValidation(
-                key_type=key_type, key_value=key_value,
-                error="Already checked", source_url=source_url,
-            )
-        self._checked.add(key_hash)
+        if not hasattr(self, '_checked_lock'):
+            self._checked_lock = asyncio.Lock()
+        async with self._checked_lock:
+            if key_hash in self._checked:
+                return KeyValidation(
+                    key_type=key_type, key_value=key_value,
+                    error="Already checked", source_url=source_url,
+                )
+            self._checked.add(key_hash)
 
         result = KeyValidation(
             key_type=key_type,
@@ -1851,6 +1887,280 @@ class KeyValidator:
                 elif resp.status in (401, 403):
                     result.is_live = False
                     result.confidence = 0.9
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]
+
+    # ─────────────────────────────────────────────
+    #   v7.1: ADDITIONAL GATEWAY & SERVICE VALIDATORS
+    # ─────────────────────────────────────────────
+
+    async def _validate_paystack(self, result: KeyValidation, extra: Dict):
+        """Validate Paystack secret key via /transaction endpoint."""
+        session = await self._get_session()
+        headers = {"Authorization": f"Bearer {result.key_full}"}
+        try:
+            async with session.get(
+                "https://api.paystack.co/transaction?perPage=1",
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    if data.get("status"):
+                        result.is_live = True
+                        result.confidence = 1.0
+                        result.account_info["gateway"] = "paystack"
+                        meta = data.get("meta", {})
+                        result.account_info["total"] = str(meta.get("total", 0))
+                        result.permissions.append("transactions:read")
+                    else:
+                        result.is_live = False
+                        result.confidence = 0.8
+                elif resp.status == 401:
+                    result.is_live = False
+                    result.confidence = 1.0
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]
+
+    async def _validate_mollie(self, result: KeyValidation, extra: Dict):
+        """Validate Mollie API key via /v2/organizations/me."""
+        session = await self._get_session()
+        headers = {"Authorization": f"Bearer {result.key_full}"}
+        try:
+            async with session.get(
+                "https://api.mollie.com/v2/organizations/me",
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    result.is_live = True
+                    result.confidence = 1.0
+                    result.account_info["gateway"] = "mollie"
+                    result.account_info["name"] = data.get("name", "")
+                    result.account_info["email"] = data.get("email", "")
+                    result.permissions.append("organizations:read")
+                elif resp.status == 401:
+                    result.is_live = False
+                    result.confidence = 1.0
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]
+
+    async def _validate_recurly(self, result: KeyValidation, extra: Dict):
+        """Validate Recurly API key via /v2/accounts (Basic Auth)."""
+        session = await self._get_session()
+        auth = aiohttp.BasicAuth(result.key_full, "")
+        headers = {"Accept": "application/xml"}
+        try:
+            async with session.get(
+                "https://v3.recurly.com/sites",
+                headers={
+                    "Authorization": f"Basic {base64.b64encode(result.key_full.encode()).decode()}",
+                    "Accept": "application/vnd.recurly.v2021-02-25+json",
+                },
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    result.is_live = True
+                    result.confidence = 1.0
+                    result.account_info["gateway"] = "recurly"
+                    sites = data.get("data", [])
+                    if sites:
+                        result.account_info["site"] = sites[0].get("subdomain", "")
+                    result.permissions.append("sites:read")
+                elif resp.status in (401, 403):
+                    result.is_live = False
+                    result.confidence = 1.0
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]
+
+    async def _validate_authnet(self, result: KeyValidation, extra: Dict):
+        """Validate Authorize.net Login ID + Transaction Key pair.
+
+        Sends a getTransactionListRequest to the sandbox endpoint.
+        Both login ID and transaction key are needed — if only one is
+        available, the validator records partial info.
+        """
+        login_id = result.key_full
+        trans_key = extra.get("secret", extra.get("transaction_key", ""))
+
+        if not trans_key:
+            # We may have the transaction key as the primary value
+            # if the login_id annotation was extracted separately
+            result.error = "Need both Login ID and Transaction Key"
+            result.confidence = 0.3
+            return
+
+        session = await self._get_session()
+        # Try production first, then sandbox
+        for endpoint in [
+            "https://api.authorize.net/xml/v1/request.api",
+            "https://apitest.authorize.net/xml/v1/request.api",
+        ]:
+            payload = {
+                "authenticateTestRequest": {
+                    "merchantAuthentication": {
+                        "name": login_id,
+                        "transactionKey": trans_key,
+                    }
+                }
+            }
+            try:
+                async with session.post(
+                    endpoint, json=payload,
+                    timeout=aiohttp.ClientTimeout(total=self.timeout),
+                ) as resp:
+                    if resp.status == 200:
+                        data = await resp.json()
+                        msg_code = data.get("messages", {}).get("resultCode", "")
+                        if msg_code == "Ok":
+                            result.is_live = True
+                            result.confidence = 1.0
+                            result.account_info["gateway"] = "authorize.net"
+                            result.account_info["endpoint"] = endpoint
+                            result.permissions.append("authenticate:test")
+                            return
+            except Exception:
+                continue
+
+        result.is_live = False
+        result.confidence = 0.8
+
+    async def _validate_nmi(self, result: KeyValidation, extra: Dict):
+        """Validate NMI (Network Merchants) security key via transaction query."""
+        session = await self._get_session()
+        # NMI uses the security key as a POST parameter
+        data = {
+            "security_key": result.key_full,
+            "type": "sale",
+            "amount": "0.00",
+        }
+        try:
+            async with session.post(
+                "https://secure.nmi.com/api/query.php",
+                data={"security_key": result.key_full},
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                text = await resp.text()
+                if resp.status == 200:
+                    if "Invalid Security Key" in text or "Authentication Failed" in text:
+                        result.is_live = False
+                        result.confidence = 1.0
+                    else:
+                        result.is_live = True
+                        result.confidence = 0.9
+                        result.account_info["gateway"] = "nmi"
+                        result.permissions.append("query:read")
+                elif resp.status == 401:
+                    result.is_live = False
+                    result.confidence = 1.0
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]
+
+    async def _validate_clerk(self, result: KeyValidation, extra: Dict):
+        """Validate Clerk secret key via /v1/users endpoint."""
+        session = await self._get_session()
+        headers = {"Authorization": f"Bearer {result.key_full}"}
+        try:
+            async with session.get(
+                "https://api.clerk.com/v1/users?limit=1",
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    result.is_live = True
+                    result.confidence = 1.0
+                    result.account_info["service"] = "clerk"
+                    if isinstance(data, list):
+                        result.account_info["user_count"] = f"{len(data)}+"
+                    result.permissions.append("users:read")
+                elif resp.status in (401, 403):
+                    result.is_live = False
+                    result.confidence = 1.0
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]
+
+    async def _validate_netlify(self, result: KeyValidation, extra: Dict):
+        """Validate Netlify personal access token via /api/v1/user."""
+        session = await self._get_session()
+        headers = {"Authorization": f"Bearer {result.key_full}"}
+        try:
+            async with session.get(
+                "https://api.netlify.com/api/v1/user",
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    result.is_live = True
+                    result.confidence = 1.0
+                    result.account_info["email"] = data.get("email", "")
+                    result.account_info["full_name"] = data.get("full_name", "")
+                    result.permissions.append("user:read")
+                    # Check sites  
+                    try:
+                        async with session.get(
+                            "https://api.netlify.com/api/v1/sites?per_page=1",
+                            headers=headers,
+                            timeout=aiohttp.ClientTimeout(total=self.timeout),
+                        ) as sites_resp:
+                            if sites_resp.status == 200:
+                                result.permissions.append("sites:read")
+                    except Exception as _exc:
+                        logger.debug(f"Suppressed Exception: {_exc}")
+                elif resp.status in (401, 403):
+                    result.is_live = False
+                    result.confidence = 1.0
+                else:
+                    result.error = f"HTTP {resp.status}"
+        except Exception as e:
+            result.error = str(e)[:200]
+
+    async def _validate_twilio_api(self, result: KeyValidation, extra: Dict):
+        """Validate Twilio API Key (SK prefix, not Account SID).
+
+        Twilio API keys (SK...) are used with an account SID + API secret.
+        Without a paired account SID, we probe the key format validity.
+        """
+        sid = extra.get("sid", extra.get("account_sid", ""))
+        secret = extra.get("secret", extra.get("api_secret", ""))
+        if not sid:
+            result.error = "Need Account SID to validate Twilio API key"
+            result.confidence = 0.3
+            return
+
+        session = await self._get_session()
+        auth = aiohttp.BasicAuth(result.key_full, secret or "dummy")
+        url = f"https://api.twilio.com/2010-04-01/Accounts/{sid}.json"
+        try:
+            async with session.get(
+                url, auth=auth,
+                timeout=aiohttp.ClientTimeout(total=self.timeout),
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    result.is_live = True
+                    result.confidence = 1.0
+                    result.account_info["friendly_name"] = data.get("friendly_name", "")
+                    result.account_info["status"] = data.get("status", "")
+                    result.permissions.append("account:read")
+                elif resp.status == 401:
+                    result.is_live = False
+                    result.confidence = 1.0
                 else:
                     result.error = f"HTTP {resp.status}"
         except Exception as e:

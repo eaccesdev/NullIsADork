@@ -1087,7 +1087,6 @@ class SecretExtractor:
     def _url_domain(url: str) -> str:
         """Extract the domain from a URL for blocklist checking."""
         try:
-            from urllib.parse import urlparse
             host = urlparse(url).hostname or ""
             # Strip www. prefix
             if host.startswith("www."):
@@ -1443,8 +1442,7 @@ class SecretExtractor:
                     # (blog posts, reviews, forums mentioning card numbers in text)
                     if url:
                         try:
-                            from urllib.parse import urlparse as _cup
-                            _upath = _cup(url).path.lower()
+                            _upath = urlparse(url).path.lower()
                             if any(seg in _upath for seg in self.CARD_PATH_BLOCKLIST):
                                 logger.debug(
                                     f"[SecretExtractor] Skipping card in content URL: {url[:80]}"
@@ -1945,8 +1943,7 @@ class SecretExtractor:
         
         # Form type — more precise checks (avoid CSS-only matches)
         # Strip <style> blocks before checking form types to avoid false positives
-        import re as _re
-        html_no_style = _re.sub(r'<style[^>]*>[\s\S]*?</style>', '', html, flags=_re.I)
+        html_no_style = re.sub(r'<style[^>]*>[\s\S]*?</style>', '', html, flags=re.I)
         html_no_style_lower = html_no_style.lower()
         
         if ('woocommerce' in html_no_style_lower and 
@@ -2355,8 +2352,9 @@ class SecretExtractor:
             verdicts: dict[int, str] = {}
             for line in raw.strip().splitlines():
                 line = line.strip()
-                if line.startswith(('-', '•')):
-                    line = line[1:].strip()
+                while line and line[0] in '-•':
+                    line = line[1:]
+                line = line.strip()
                 if not line:
                     continue
                 parts = line.split(".", 1)

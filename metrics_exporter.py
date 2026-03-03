@@ -23,6 +23,12 @@ import time
 from typing import Any, Dict, Optional
 
 from aiohttp import web
+
+try:
+    import psutil
+    _HAS_PSUTIL = True
+except ImportError:
+    _HAS_PSUTIL = False
 from loguru import logger
 
 # ──────────────────── Metric Counters ────────────────────
@@ -163,9 +169,9 @@ class MetricsServer:
         if p is None:
             return
         try:
-            import psutil
-            proc = psutil.Process()
-            self.metrics.rss_mb = proc.memory_info().rss / 1048576
+            if _HAS_PSUTIL:
+                proc = psutil.Process()
+                self.metrics.rss_mb = proc.memory_info().rss / 1048576
         except Exception:
             pass
 
@@ -192,7 +198,7 @@ class MetricsServer:
     async def _handle_metrics(self, request: web.Request) -> web.Response:
         self._sync_from_pipeline()
         return web.Response(
-            text=self.metrics.to_prometheus(),
+            body=self.metrics.to_prometheus().encode("utf-8"),
             content_type="text/plain; version=0.0.4; charset=utf-8",
         )
 

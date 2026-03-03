@@ -1125,24 +1125,26 @@ class JSBundleAnalyzer:
         """Check if a secret value is a placeholder/example or UI identifier."""
         lower = value.lower()
         placeholders = [
-            "your_", "xxxx", "example", "test_", "demo", "placeholder",
+            "your_", "xxxx", "example", "demo", "placeholder",
             "change_me", "replace", "insert_", "todo", "fixme", "dummy",
             "sample", "0000000", "aaaaaaa", "123456",
             # OWASP / security doc headers
             "broken_", "authorization", "authentication",
             "injection", "exposure", "misconfiguration",
         ]
+        # Note: "test_" removed — it would reject real sk_test_/pk_test_ Stripe keys
         if any(p in lower for p in placeholders):
             return True
         # CamelCase identifiers (UI components, not real keys)
         # Real payment keys are lowercase+digits; CamelCase = code symbol
         _prefixes = ('sk_', 'pk_', 'acct_', 'pi_')
         if lower.startswith(_prefixes):
-            prefix_len = value.index('_') + 1
-            suffix = value[prefix_len:]
+            # Find the prefix end (after second underscore for sk_live_, sk_test_ etc.)
+            parts = value.split('_', 2)
+            suffix = parts[2] if len(parts) > 2 else parts[-1]
             if any(c.isupper() for c in suffix):
                 return True
-            if '-' in value:
+            if '-' in suffix:
                 return True
         return False
 

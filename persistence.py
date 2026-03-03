@@ -146,7 +146,8 @@ class DorkerDB:
                 finding_type TEXT NOT NULL,
                 finding_key TEXT NOT NULL,
                 first_seen REAL,
-                count INTEGER DEFAULT 1
+                count INTEGER DEFAULT 1,
+                also_found_urls TEXT DEFAULT ''
             );
             
             CREATE TABLE IF NOT EXISTS cookies (
@@ -1612,19 +1613,7 @@ class DorkerDB:
         with self._lock:
             conn = self._get_conn()
             try:
-                # Try creating table if it doesn't exist
-                conn.execute("""
-                    CREATE TABLE IF NOT EXISTS finding_dedup (
-                        finding_hash TEXT PRIMARY KEY,
-                        domain TEXT NOT NULL,
-                        finding_type TEXT NOT NULL,
-                        finding_key TEXT NOT NULL,
-                        first_seen REAL,
-                        count INTEGER DEFAULT 1,
-                        also_found_urls TEXT DEFAULT ''
-                    )
-                """)
-                # Migrate: add also_found_urls column if missing
+                # Migrate: add also_found_urls column if missing (old DBs)
                 try:
                     conn.execute("SELECT also_found_urls FROM finding_dedup LIMIT 1")
                 except Exception:

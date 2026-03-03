@@ -41,10 +41,17 @@ class SessionPool:
     """
     
     _instances: Dict[str, 'SessionPool'] = {}
-    _lock = asyncio.Lock()
+    _lock: Optional[asyncio.Lock] = None  # Lazily initialized inside running loop
     # v10h: TTL for idle session eviction (seconds).  Sessions not used for
     # longer than this are eligible for automatic cleanup.
     DEFAULT_TTL: float = 1800.0  # 30 minutes
+
+    @classmethod
+    def _get_lock(cls) -> asyncio.Lock:
+        """Get or create the class lock (lazy init inside running event loop)."""
+        if cls._lock is None:
+            cls._lock = asyncio.Lock()
+        return cls._lock
     
     def __init__(self, 
                  proxy: Optional[str] = None,
@@ -105,7 +112,7 @@ class SessionPool:
         await cls._evict_stale_pools()
         
         if pool_key not in cls._instances:
-            async with cls._lock:
+            async with cls._get_lock():
                 # Double-check after acquiring lock
                 if pool_key not in cls._instances:
                     cls._instances[pool_key] = cls(proxy=proxy)
@@ -138,7 +145,12 @@ class SessionPool:
         
         Returns:
             aiohttp.ClientSession instance (reused)
+        
+        Raises:
+            RuntimeError: If the pool has been closed.
         """
+        if self._closed:
+            raise RuntimeError("Session pool is closed")
         async with self._session_lock:
             if self._session is None or self._session.closed:
                 await self._create_session()

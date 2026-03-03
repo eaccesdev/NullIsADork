@@ -17,7 +17,6 @@ import re
 import json
 import time
 import asyncio
-import logging
 from typing import Dict, List, Optional, Tuple, Set, Any
 from dataclasses import dataclass, field
 from urllib.parse import urljoin, urlparse, quote_plus
@@ -25,7 +24,7 @@ from datetime import datetime
 
 import aiohttp
 
-logger = logging.getLogger("ecommerce_checker")
+from loguru import logger
 
 
 # ╔══════════════════════════════════════════════════════════════════╗
@@ -745,11 +744,12 @@ class EcommerceChecker:
     5. Report each high-value finding to Telegram immediately
     """
 
-    def __init__(self, config=None, reporter=None, db=None, proxy_manager=None):
+    def __init__(self, config=None, reporter=None, db=None, proxy_manager=None, key_validator=None):
         self.config = config
         self.reporter = reporter
         self.db = db
         self.proxy_manager = proxy_manager
+        self.key_validator = key_validator
         self.stats = CheckerStats()
 
         # Dedup — don't report same finding@domain twice
@@ -812,7 +812,7 @@ class EcommerceChecker:
                 cookies = {}
 
             # Step 2: Detect platform
-            result.platforms = self._detect_platforms(html_body, resp_headers, cookies)
+            result.platforms = self._detect_platforms(html_body, resp_headers, cookies, url=url)
 
             if not result.platforms:
                 # No e-commerce platform detected — skip probing
@@ -964,7 +964,8 @@ class EcommerceChecker:
     # ════════════════════ DETECTION ════════════════════
 
     def _detect_platforms(
-        self, html: str, headers: Dict[str, str], cookies: Dict[str, str]
+        self, html: str, headers: Dict[str, str], cookies: Dict[str, str],
+        url: str = ""
     ) -> List[PlatformInfo]:
         """Detect e-commerce platforms from page content."""
         platform_scores: Dict[str, float] = {}
@@ -989,7 +990,7 @@ class EcommerceChecker:
                         matched = True
                         break
             elif fp.check_type == "url":
-                if compiled.search(html):
+                if compiled.search(url):
                     matched = True
 
             if matched:
@@ -1325,16 +1326,45 @@ class EcommerceChecker:
             logger.debug(f"Gateway batch report failed: {e}")
 
     async def _report_secret_finding(self, finding: EcomFinding):
-        """Report an exposed secret/API key."""
+        """Report an exposed secret/API key — validates via KeyValidator first."""
         if not self.reporter:
             return
+
+        # ── Pre-validate secret before posting to Telegram ──
+        secret_value = str(finding.data.get("value", ""))
+        is_validated_live = None  # None = no validator available
+
+        if self.key_validator and secret_value:
+            detected = self.key_validator.detect_keys(secret_value)
+            if detected:
+                try:
+                    kv_result = await self.key_validator.validate_and_report(
+                        detected[0]["type"],
+                        detected[0]["value"],
+                        source_url=finding.url,
+                    )
+                    is_validated_live = kv_result.is_live
+                    if not kv_result.is_live:
+                        logger.info(
+                            f"🔴 Dead e-com secret filtered: {finding.title} from {finding.domain}"
+                        )
+                        return  # Don't report dead keys
+                except Exception as e:
+                    logger.debug(f"E-com secret pre-validation failed: {e}")
+
+        # If validated live, validate_and_report already sent the Telegram message
+        if is_validated_live is True:
+            return
+
+        # Unvalidated secrets — still report but mark as unvalidated
         try:
             import html as html_mod
-            value_preview = str(finding.data.get("value", ""))
+            value_preview = secret_value
             if len(value_preview) > 40:
                 value_preview = value_preview[:20] + "..." + value_preview[-10:]
+            validated_tag = "" if is_validated_live is None else " [VALIDATED]"
             text = (
-                f"🔥🔑 <b>E-COM SECRET EXPOSED</b> 🔑🔥\n"
+                f"🔥🔑 <b>E-COM SECRET EXPOSED</b>{validated_tag} 🔑🔥\n"
                 f"\n"
                 f"<b>Type:</b> {html_mod.escape(finding.title)}\n"
                 f"<b>Platform:</b> {html_mod.escape(finding.platform.upper())}\n"

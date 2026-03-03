@@ -23,7 +23,7 @@ from secret_extractor import SecretExtractor
 # ── Known intelligence from deobfuscation ──
 WORKER_BASE = "https://hello.niansuhai.workers.dev"
 WORKER_DOMAIN = "hello.niansuhai.workers.dev"
-AUTH_TOKEN = "nai-bypass-token-change-me-2026"
+AUTH_TOKEN = os.getenv("WORKER_AUTH_TOKEN", "nai-bypass-token-change-me-2026")
 AUTH_HEADER = {"Authorization": f"Bearer {AUTH_TOKEN}"}
 
 # Known endpoints from inject.js / background.js
@@ -90,6 +90,7 @@ async def probe_known_endpoints(session: aiohttp.ClientSession):
                 if method == "POST":
                     headers["Content-Type"] = "application/x-www-form-urlencoded"
                 
+                auth_str = "AUTH" if use_auth else "NO-AUTH"
                 try:
                     async with session.request(
                         method, url,

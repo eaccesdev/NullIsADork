@@ -770,16 +770,16 @@ class SSRFScanner:
         # Time-based: measure how long server takes to respond to
         # different payloads (resolvable vs non-resolvable hosts)
         try:
-            # Baseline timing with normal value
-            start = time.time()
+            # Baseline timing with normal value (M-fix: monotonic clock)
+            start = time.monotonic()
             test_url_normal = self._inject_param(url, param, params, "http://example.com/")
             async with session.get(test_url_normal, ssl=False,
                                   timeout=aiohttp.ClientTimeout(total=self.timeout)) as resp:
                 await resp.read()
-            baseline_time = time.time() - start
+            baseline_time = time.monotonic() - start
 
             # Test with a non-existent internal service (slow to respond / timeout)
-            start = time.time()
+            start = time.monotonic()
             test_url_slow = self._inject_param(
                 url, param, params,
                 "http://10.255.255.1:1/"  # Non-routable — should timeout
@@ -787,7 +787,7 @@ class SSRFScanner:
             async with session.get(test_url_slow, ssl=False,
                                   timeout=aiohttp.ClientTimeout(total=self.timeout)) as resp:
                 await resp.read()
-            probe_time = time.time() - start
+            probe_time = time.monotonic() - start
 
             # If probing takes significantly longer, server is making the request
             if probe_time > baseline_time + 3.0:
@@ -1073,12 +1073,12 @@ class SSRFScanner:
             payload = f"http://127.0.0.1:{port}/"
             try:
                 test_url = self._inject_param(url, param, params, payload)
-                start = time.time()
+                start = time.monotonic()
                 async with session.get(test_url, ssl=False,
                                       timeout=aiohttp.ClientTimeout(total=5),
                                       allow_redirects=False) as resp:
                     body = await resp.text(errors='replace')
-                    elapsed = time.time() - start
+                    elapsed = time.monotonic() - start
 
                 # Open port: response differs from typical "connection refused"
                 if resp.status < 500 and len(body) > 10:
@@ -1160,11 +1160,11 @@ class SSRFScanner:
             payload = f"http://{target_ip}:{port}/"
             try:
                 test_url = self._inject_param(url, param, params, payload)
-                start = time.time()
+                start = time.monotonic()
                 async with session.get(test_url, ssl=False,
                                       timeout=aiohttp.ClientTimeout(total=5)) as resp:
                     body = await resp.text(errors='replace')
-                    elapsed = time.time() - start
+                    elapsed = time.monotonic() - start
 
                 # Port open indicators: different response than closed ports
                 if resp.status < 500 and len(body) > 10:

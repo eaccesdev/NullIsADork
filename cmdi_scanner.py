@@ -291,15 +291,15 @@ class CommandInjectionScanner:
                             technique=technique,
                         )
             except asyncio.TimeoutError:
-                # Timeout itself may indicate successful sleep
+                # Timeout MAY indicate successful sleep — flag as tentative, not critical
                 return CMDiResult(
                     url=url, parameter=param, vulnerable=True,
                     injection_type="blind_time",
                     os_detected="linux",
                     payload_used=payload,
-                    evidence="Request timed out after payload injection (possible sleep success)",
-                    confidence=0.70,
-                    severity="critical",
+                    evidence="Request timed out after payload injection (unverified — possible sleep or slow network)",
+                    confidence=0.45,
+                    severity="medium",
                     technique=technique,
                 )
             except Exception:
@@ -334,9 +334,9 @@ class CommandInjectionScanner:
                     injection_type="blind_time",
                     os_detected="windows",
                     payload_used=payload,
-                    evidence="Timeout after Windows command payload",
-                    confidence=0.65,
-                    severity="critical",
+                    evidence="Timeout after Windows command payload (unverified — possible sleep or slow network)",
+                    confidence=0.40,
+                    severity="medium",
                     technique=technique,
                 )
             except Exception:

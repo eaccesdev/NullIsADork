@@ -300,7 +300,7 @@ class DumpParser:
         elif ext == '.xml':
             rows = self._read_xml(filepath)
         else:
-            rows = self._read_csv(filepath) or self._read_sql(filepath) or self._read_json(filepath) or []
+            rows = self._read_csv(filepath) or self._read_sql(filepath) or self._read_json(filepath) or self._read_ghauri_txt(filepath) or []
 
         if rows:
             columns = list({col for row in rows for col in row.keys()})
@@ -587,7 +587,8 @@ class DumpParser:
 
                 # Colon-delimited key-value (ghauri single row output)
                 elif ':' in line and line.startswith('[*]'):
-                    line = line.removeprefix('[*]').strip()
+                    line = line[3:].lstrip() if line.startswith('[*]') else line
+                    line = line.lstrip(' ').strip()
                     if ':' in line:
                         k, _, v = line.partition(':')
                         rows.append({k.strip().lower(): v.strip()})
@@ -743,7 +744,7 @@ class DumpParser:
                         report.phones.add(phone)
                 for ssn in SSN_PATTERN.findall(val_str):
                     digits = re.sub(r'\D', '', ssn)
-                    if len(digits) == 9 and not digits.startswith('000'):
+                    if len(digits) == 9 and not digits.startswith('000') and not digits.startswith('666') and digits[0] != '9':
                         report.ssns.add(ssn)
 
                 # ── Additional PII: EIN, NINO, Passport ──
@@ -1044,8 +1045,9 @@ class DumpParser:
 
         for line in raw.strip().splitlines():
             line = line.strip()
-            if line.startswith(('-', '•')):
-                line = line[1:].strip()
+            while line and line[0] in '-•':
+                line = line[1:]
+            line = line.strip()
             if ":" in line:
                 parts = line.split(":", 1)
                 col_name = parts[0].strip()

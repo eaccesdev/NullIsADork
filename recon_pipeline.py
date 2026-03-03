@@ -323,7 +323,7 @@ class ReconPipeline:
             self._waf_detector = WAFDetector()
 
         if self.config.crawl and HAS_CRAWLER:
-            self._crawler = RecursiveCrawler()
+            self._crawler = RecursiveCrawler(config=self.config, proxy_manager=self.proxy)
 
     async def _notify_progress(self, domain: str, stage: str, pct: float) -> None:
         """Send progress update via callback if available."""
@@ -349,16 +349,24 @@ class ReconPipeline:
         start = time.monotonic()
         try:
             if self.config.subenum_check_takeover:
-                sub_result: SubdomainResult = await asyncio.wait_for(
+                subs_live, takeover_list = await asyncio.wait_for(
                     self._subenum.enumerate_with_takeover(domain, session=session),
                     timeout=self.config.stage_timeout,
                 )
+                # Build a SubdomainResult from the tuple
+                sub_result = SubdomainResult(
+                    base_domain=domain,
+                    subdomains=subs_live,
+                    live_subdomains=subs_live,
+                    total_found=len(subs_live),
+                    total_live=len(subs_live),
+                )
+                sub_result._takeover_candidates = takeover_list
             else:
                 sub_result = await asyncio.wait_for(
                     self._subenum.enumerate(
                         domain,
                         check_live=self.config.subenum_check_live,
-                        session=session,
                     ),
                     timeout=self.config.stage_timeout,
                 )
@@ -368,7 +376,7 @@ class ReconPipeline:
                 "total_live": sub_result.total_live,
                 "live_subdomains": sub_result.live_subdomains,
                 "sources": sub_result.sources,
-                "takeovers": getattr(sub_result, "takeover_candidates", []),
+                "takeovers": getattr(sub_result, "_takeover_candidates", []),
             }
             stage.finding_count = sub_result.total_live
             logger.info(
@@ -405,13 +413,13 @@ class ReconPipeline:
             stage.data = {
                 "technologies": profile.technologies,
                 "cms": profile.cms,
-                "cdn": profile.cdn,
-                "hosting": profile.hosting,
-                "waf_from_headers": profile.waf,
-                "security_headers": profile.security_headers,
+                "cdn": profile.cdn_provider,
+                "hosting": profile.hosting_provider,
+                "waf_from_headers": profile.waf_name,
+                "has_waf": profile.has_waf,
                 "risk_score": profile.risk_score,
                 "ip_addresses": profile.ip_addresses,
-                "summary": profile.summary(),
+                "summary": profile.summary,
             }
             stage.finding_count = len(profile.technologies)
             logger.info(
@@ -589,8 +597,8 @@ class ReconPipeline:
             stage.data = {
                 "pages_crawled": len(crawl_result.pages),
                 "urls_found": len(crawl_result.all_urls),
-                "forms_found": crawl_result.total_forms,
-                "js_files": len(crawl_result.js_files),
+                "forms_found": len(crawl_result.form_targets),
+                "js_files": len(crawl_result.script_urls),
             }
             stage.finding_count = len(crawl_result.all_urls)
             logger.info(

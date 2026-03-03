@@ -19,13 +19,12 @@ v5.0 enhancements:
 
 import re
 import asyncio
-import logging
 import aiohttp
 from dataclasses import dataclass, field
 from typing import List, Optional, Dict
 from urllib.parse import urljoin, urlparse, parse_qs
 
-logger = logging.getLogger("dorker.checkout_analyzer")
+from loguru import logger
 
 
 @dataclass

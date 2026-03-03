@@ -19,7 +19,7 @@ from domain_intel import DomainIntel
 # ── Known intelligence ──
 WORKER_BASE = "https://hello.niansuhai.workers.dev"
 WORKER_DOMAIN = "hello.niansuhai.workers.dev"
-AUTH_TOKEN = "nai-bypass-token-change-me-2026"
+AUTH_TOKEN = os.getenv("WORKER_AUTH_TOKEN", "nai-bypass-token-change-me-2026")
 AUTH_HEADER = {"Authorization": f"Bearer {AUTH_TOKEN}"}
 
 ALTERNATE_DOMAINS = [
@@ -99,7 +99,7 @@ async def check_web_archives(session: aiohttp.ClientSession):
                             print(f"  Archive hits for {path}: {len(data)-1}")
                             for row in data[1:]:
                                 print(f"    {row}")
-            except:
+            except Exception:
                 pass
     
     # Check Google Cache
@@ -195,9 +195,15 @@ async def check_related_repos(session: aiohttp.ClientSession):
     for q in queries:
         url = f"https://api.github.com/search/code?q={q}"
         try:
+            _gh_headers = {
+                "Accept": "application/vnd.github.v3+json",
+                "User-Agent": "MadyDorker/8.6",
+            }
+            _gh_token = os.getenv("GITHUB_TOKEN", "")
+            if _gh_token:
+                _gh_headers["Authorization"] = f"token {_gh_token}"
             async with session.get(url, 
-                                   headers={"Accept": "application/vnd.github.v3+json",
-                                            "User-Agent": "MadyDorker/8.6"},
+                                   headers=_gh_headers,
                                    timeout=aiohttp.ClientTimeout(total=10)) as resp:
                 data = await resp.json()
                 count = data.get("total_count", 0)
@@ -216,9 +222,15 @@ async def check_related_repos(session: aiohttp.ClientSession):
     for q in ["niansuhai", "epstine samurai stripe"]:
         url = f"https://api.github.com/search/repositories?q={q}"
         try:
+            _gh_headers2 = {
+                "Accept": "application/vnd.github.v3+json",
+                "User-Agent": "MadyDorker/8.6",
+            }
+            _gh_token2 = os.getenv("GITHUB_TOKEN", "")
+            if _gh_token2:
+                _gh_headers2["Authorization"] = f"token {_gh_token2}"
             async with session.get(url,
-                                   headers={"Accept": "application/vnd.github.v3+json",
-                                            "User-Agent": "MadyDorker/8.6"},
+                                   headers=_gh_headers2,
                                    timeout=aiohttp.ClientTimeout(total=10)) as resp:
                 data = await resp.json()
                 count = data.get("total_count", 0)
@@ -333,43 +345,46 @@ async def dns_enumeration():
     print("PHASE 7: DNS DEEP DIVE")
     print("="*80)
     
-    import subprocess
-    
     domain = "niansuhai.workers.dev"
     for rtype in ["A", "AAAA", "CNAME", "NS", "TXT", "MX", "SOA", "SRV", "ANY"]:
         try:
-            result = subprocess.run(
-                ["dig", "+short", rtype, domain],
-                capture_output=True, text=True, timeout=10
+            proc = await asyncio.create_subprocess_exec(
+                "dig", "+short", rtype, domain,
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             )
-            if result.stdout.strip():
-                print(f"  {rtype:6s} {domain}: {result.stdout.strip()}")
-        except:
+            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=10)
+            output = stdout.decode().strip()
+            if output:
+                print(f"  {rtype:6s} {domain}: {output}")
+        except Exception:
             pass
     
     # Also check the hello subdomain
     for rtype in ["A", "AAAA", "CNAME", "TXT"]:
         try:
-            result = subprocess.run(
-                ["dig", "+short", rtype, f"hello.{domain}"],
-                capture_output=True, text=True, timeout=10
+            proc = await asyncio.create_subprocess_exec(
+                "dig", "+short", rtype, f"hello.{domain}",
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             )
-            if result.stdout.strip():
-                print(f"  {rtype:6s} hello.{domain}: {result.stdout.strip()}")
-        except:
+            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=10)
+            output = stdout.decode().strip()
+            if output:
+                print(f"  {rtype:6s} hello.{domain}: {output}")
+        except Exception:
             pass
     
     # Reverse DNS on known IPs
     print(f"\n--- Reverse DNS ---")
     for ip in ["104.21.16.242", "172.67.217.23"]:
         try:
-            result = subprocess.run(
-                ["dig", "+short", "-x", ip],
-                capture_output=True, text=True, timeout=10
+            proc = await asyncio.create_subprocess_exec(
+                "dig", "+short", "-x", ip,
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             )
-            rdns = result.stdout.strip() or "(none)"
+            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=10)
+            rdns = stdout.decode().strip() or "(none)"
             print(f"  {ip} → {rdns}")
-        except:
+        except Exception:
             pass
 
 

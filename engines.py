@@ -8137,6 +8137,7 @@ class MultiSearch:
         self.rate_limiter = AdaptiveRateLimiter(base_min=0.1, base_max=0.5)
         self.dork_scorer = DorkScorer()
         self._session: Optional[aiohttp.ClientSession] = None
+        self._session_lock = asyncio.Lock()  # C2 fix: protect lazy session creation
         
         # Firecrawl config (set by pipeline after init)
         self.firecrawl_api_key: str = ""
@@ -8163,7 +8164,13 @@ class MultiSearch:
         self.you_api_key: str = ""           # Comma-separated for rotation
 
     async def _get_session(self) -> aiohttp.ClientSession:
-        if self._session is None or self._session.closed:
+        # C2 fix: fast path without lock
+        if self._session is not None and not self._session.closed:
+            return self._session
+        async with self._session_lock:
+            # Double-check after acquiring lock
+            if self._session is not None and not self._session.closed:
+                return self._session
             self._session = aiohttp.ClientSession(
                 timeout=aiohttp.ClientTimeout(total=20),
                 connector=aiohttp.TCPConnector(

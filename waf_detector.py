@@ -1030,7 +1030,21 @@ class WAFDetector:
             return []
 
         import re as _re
+        import ast as _ast
         encoders = []
+        # Define a safe set of builtins for eval
+        _safe_builtins = {
+            'str': str, 'int': int, 'len': len, 'list': list,
+            'chr': chr, 'ord': ord, 'hex': hex, 'True': True, 'False': False,
+            'None': None, 'range': range, 'enumerate': enumerate,
+        }
+        _safe_globals = {'__builtins__': _safe_builtins}
+        # Allowed string/list methods
+        _allowed_attrs = {
+            'replace', 'upper', 'lower', 'encode', 'decode', 'join', 'split',
+            'strip', 'lstrip', 'rstrip', 'startswith', 'endswith', 'format',
+            'center', 'ljust', 'rjust', 'zfill', 'swapcase', 'title',
+        }
         for line in raw.strip().splitlines():
             line = line.strip()
             # Extract lambda from lines like "1. lambda p: ..."
@@ -1038,12 +1052,29 @@ class WAFDetector:
             if m:
                 lambda_str = m.group(1).strip().rstrip(',')
                 try:
-                    # Safety: only allow simple string operations
+                    # Safety: reject any dangerous constructs
                     _forbidden = {'import', '__', 'eval', 'exec', 'open', 'os.',
-                                  'sys.', 'subprocess', 'compile', 'globals', 'locals'}
+                                  'sys.', 'subprocess', 'compile', 'globals', 'locals',
+                                  'getattr', 'setattr', 'delattr', 'breakpoint',
+                                  'classmethod', 'staticmethod', 'property',
+                                  'type(', 'vars(', 'dir(', 'help('}
                     if any(f in lambda_str for f in _forbidden):
                         continue
-                    func = eval(lambda_str)  # noqa: S307
+                    if len(lambda_str) > 256:
+                        continue  # reject suspiciously long expressions
+                    # Parse the AST to verify it's actually a lambda with
+                    # only safe operations (no calls except str methods)
+                    tree = _ast.parse(lambda_str, mode='eval')
+                    # Validate: only allow Call nodes on Attribute with safe names
+                    safe = True
+                    for node in _ast.walk(tree):
+                        if isinstance(node, _ast.Attribute):
+                            if node.attr not in _allowed_attrs:
+                                safe = False
+                                break
+                    if not safe:
+                        continue
+                    func = eval(lambda_str, _safe_globals)  # noqa: S307
                     # Verify it's callable and produces different output
                     test_result = func(blocked_payload)
                     if isinstance(test_result, str) and test_result != blocked_payload:

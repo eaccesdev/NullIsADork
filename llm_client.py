@@ -82,6 +82,7 @@ class _RateLimiter:
         self._lock: Optional[asyncio.Lock] = None
 
     def _get_lock(self) -> asyncio.Lock:
+        """Lazily create lock to avoid issues with no running event loop on Python <3.10."""
         if self._lock is None:
             self._lock = asyncio.Lock()
         return self._lock
@@ -107,6 +108,7 @@ _session_lock: Optional[asyncio.Lock] = None
 
 
 def _get_session_lock() -> asyncio.Lock:
+    """Lazily create session lock to avoid issues with no running event loop."""
     global _session_lock
     if _session_lock is None:
         _session_lock = asyncio.Lock()

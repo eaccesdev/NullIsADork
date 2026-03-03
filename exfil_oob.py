@@ -277,7 +277,7 @@ class BlindExfiltrator:
                     ) as resp:
                         result["oob_verified"] = resp.status == 200
                         result["oob_code"] = resp.status
-            except:
+            except Exception:
                 result["oob_verified"] = False
             
             return result

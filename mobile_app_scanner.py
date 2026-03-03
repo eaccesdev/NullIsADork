@@ -130,35 +130,40 @@ class AndroidAPKScanner:
     
     async def analyze_apk(self, apk_path: str) -> Optional[MobileAppAnalysis]:
         """Analyze an APK file for secrets and vulnerabilities"""
+        import shutil
+        temp_dir: Optional[str] = None
         try:
-            # Extract APK (it's a ZIP file)
-            self.temp_dir = tempfile.mkdtemp()
+            # Extract APK (it's a ZIP file) — use local var to avoid race
+            temp_dir = tempfile.mkdtemp()
             self.logger.info(f"[Mobile 7f] Extracting APK: {apk_path}")
             
-            with zipfile.ZipFile(apk_path, 'r') as zf:
-                zf.extractall(self.temp_dir)
+            await asyncio.to_thread(self._extract_apk_sync, apk_path, temp_dir)
             
             # Read AndroidManifest.xml
-            manifest_content = await self._extract_manifest()
-            app_name, package_name, version = await self._parse_manifest(manifest_content)
+            manifest_content = await asyncio.to_thread(self._extract_manifest_sync, temp_dir)
+            app_name, package_name, version = self._parse_manifest(manifest_content)
             
             # Scan for secrets
-            secrets = await self._scan_for_secrets()
+            secrets = await asyncio.to_thread(self._scan_for_secrets_sync, temp_dir)
             
             # Detect app type
-            is_payment, is_shopping = await self._detect_app_type(manifest_content, secrets)
+            is_payment, is_shopping = self._detect_app_type(manifest_content, secrets)
             
             # Extract API endpoints
-            api_endpoints = await self._extract_api_endpoints()
+            api_endpoints = await asyncio.to_thread(self._extract_api_endpoints_sync, temp_dir)
             
             # Detect vulnerabilities
-            vulnerabilities = await self._detect_vulnerabilities(manifest_content)
+            vulnerabilities = self._detect_vulnerabilities(manifest_content)
             
             # Analyze payment processing
-            payment_indicators = await self._analyze_payment_processing(manifest_content, secrets)
+            payment_indicators = self._analyze_payment_processing(manifest_content, secrets)
             
             # Calculate risk score
             risk_score = self._calculate_risk(secrets, vulnerabilities, is_payment, is_shopping)
+            
+            # Network / storage checks require I/O
+            network_issues = await asyncio.to_thread(self._check_network_security_sync, temp_dir)
+            storage_issues = await asyncio.to_thread(self._check_data_storage_sync, temp_dir)
             
             analysis = MobileAppAnalysis(
                 app_name=app_name or "Unknown",
@@ -170,8 +175,8 @@ class AndroidAPKScanner:
                 vulnerabilities=vulnerabilities,
                 payment_indicators=payment_indicators,
                 api_endpoints=api_endpoints,
-                network_security_issues=await self._check_network_security(),
-                data_storage_issues=await self._check_data_storage(),
+                network_security_issues=network_issues,
+                data_storage_issues=storage_issues,
                 risk_score=risk_score,
                 is_shopping_app=is_shopping,
                 is_payment_app=is_payment,
@@ -189,13 +194,17 @@ class AndroidAPKScanner:
         
         finally:
             # Cleanup temp directory
-            if self.temp_dir and os.path.exists(self.temp_dir):
-                import shutil
-                shutil.rmtree(self.temp_dir, ignore_errors=True)
+            if temp_dir and os.path.exists(temp_dir):
+                shutil.rmtree(temp_dir, ignore_errors=True)
     
-    async def _extract_manifest(self) -> str:
-        """Extract AndroidManifest.xml content"""
-        manifest_path = os.path.join(self.temp_dir, "AndroidManifest.xml")
+    @staticmethod
+    def _extract_apk_sync(apk_path: str, temp_dir: str) -> None:
+        with zipfile.ZipFile(apk_path, 'r') as zf:
+            zf.extractall(temp_dir)
+    
+    def _extract_manifest_sync(self, temp_dir: str) -> str:
+        """Extract AndroidManifest.xml content (sync — runs in thread)"""
+        manifest_path = os.path.join(temp_dir, "AndroidManifest.xml")
         try:
             with open(manifest_path, 'r', errors='ignore') as f:
                 return f.read()
@@ -203,7 +212,7 @@ class AndroidAPKScanner:
             self.logger.warning(f"Could not read manifest: {e}")
             return ""
     
-    async def _parse_manifest(self, manifest: str) -> Tuple[str, str, str]:
+    def _parse_manifest(self, manifest: str) -> Tuple[str, str, str]:
         """Extract app name, package, and version from manifest"""
         app_name = "Unknown"
         package_name = ""
@@ -226,12 +235,12 @@ class AndroidAPKScanner:
         
         return app_name, package_name, version
     
-    async def _scan_for_secrets(self) -> List[MobileSecret]:
-        """Scan all files in APK for hardcoded secrets"""
+    def _scan_for_secrets_sync(self, temp_dir: str) -> List[MobileSecret]:
+        """Scan all files in APK for hardcoded secrets (sync — runs in thread)"""
         secrets: List[MobileSecret] = []
         
         # Scan all files
-        for root, dirs, files in os.walk(self.temp_dir):
+        for root, dirs, files in os.walk(temp_dir):
             for file in files:
                 filepath = os.path.join(root, file)
                 try:
@@ -249,7 +258,7 @@ class AndroidAPKScanner:
                                 secret = MobileSecret(
                                     secret_type=secret_type,
                                     value=secret_value,
-                                    file_source=os.path.relpath(filepath, self.temp_dir),
+                                    file_source=os.path.relpath(filepath, temp_dir),
                                     confidence=self._calculate_confidence(secret_type, secret_value),
                                     context=content[max(0, match.start()-50):match.end()+50],
                                     severity=self._determine_severity(secret_type)
@@ -295,7 +304,7 @@ class AndroidAPKScanner:
         else:
             return "medium"
     
-    async def _detect_app_type(self, manifest: str, secrets: List[MobileSecret]) -> Tuple[bool, bool]:
+    def _detect_app_type(self, manifest: str, secrets: List[MobileSecret]) -> Tuple[bool, bool]:
         """Detect if app is payment or shopping app"""
         is_payment = False
         is_shopping = False
@@ -317,14 +326,14 @@ class AndroidAPKScanner:
         
         return is_payment, is_shopping
     
-    async def _extract_api_endpoints(self) -> List[str]:
-        """Extract API endpoints from APK files"""
+    def _extract_api_endpoints_sync(self, temp_dir: str) -> List[str]:
+        """Extract API endpoints from APK files (sync — runs in thread)"""
         endpoints: List[str] = []
         
         # Scan for URL patterns
         url_pattern = r"(?:https?://)?(?:api\.|[a-z]+\.)?[a-zA-Z0-9\-]+\.[a-z]{2,}(?:/[^\s\"\']*)?"
         
-        for root, dirs, files in os.walk(self.temp_dir):
+        for root, dirs, files in os.walk(temp_dir):
             for file in files:
                 if file.endswith(('.java', '.xml', '.strings', '.properties', '.json')):
                     filepath = os.path.join(root, file)
@@ -335,13 +344,13 @@ class AndroidAPKScanner:
                                 url = match.group(0)
                                 if "api" in url.lower() or "/v1/" in url or "/v2/" in url:
                                     endpoints.append(url)
-                    except:
+                    except Exception:
                         pass
         
         # Remove duplicates
         return list(set(endpoints))[:50]  # Top 50
     
-    async def _detect_vulnerabilities(self, manifest: str) -> List[str]:
+    def _detect_vulnerabilities(self, manifest: str) -> List[str]:
         """Detect common mobile vulnerabilities"""
         vulns = []
         
@@ -362,7 +371,7 @@ class AndroidAPKScanner:
         
         return vulns
     
-    async def _analyze_payment_processing(self, manifest: str, secrets: List[MobileSecret]) -> Dict[str, Any]:
+    def _analyze_payment_processing(self, manifest: str, secrets: List[MobileSecret]) -> Dict[str, Any]:
         """Analyze payment processing in app"""
         indicators = {
             "payment_gateways": [],
@@ -388,12 +397,12 @@ class AndroidAPKScanner:
         
         return indicators
     
-    async def _check_network_security(self) -> List[str]:
-        """Check network security configuration"""
+    def _check_network_security_sync(self, temp_dir: str) -> List[str]:
+        """Check network security configuration (sync — runs in thread)"""
         issues = []
         
         # Look for network_security_config.xml
-        nsc_path = os.path.join(self.temp_dir, "res", "xml", "network_security_config.xml")
+        nsc_path = os.path.join(temp_dir, "res", "xml", "network_security_config.xml")
         if os.path.exists(nsc_path):
             with open(nsc_path, 'r', errors='ignore') as f:
                 nsc = f.read()
@@ -406,13 +415,13 @@ class AndroidAPKScanner:
         
         return issues
     
-    async def _check_data_storage(self) -> List[str]:
-        """Check data storage security"""
+    def _check_data_storage_sync(self, temp_dir: str) -> List[str]:
+        """Check data storage security (sync — runs in thread)"""
         issues = []
         
         # Look for SharedPreferences, SQLite, etc.
         shared_prefs_found = False
-        for root, dirs, files in os.walk(self.temp_dir):
+        for root, dirs, files in os.walk(temp_dir):
             for file in files:
                 if "shared_prefs" in root or file.endswith('.db'):
                     shared_prefs_found = True

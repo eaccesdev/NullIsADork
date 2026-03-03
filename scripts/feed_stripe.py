@@ -413,7 +413,8 @@ class StripeScanner:
 # ── helpers ───────────────────────────────────────────────────────────────
 def _domain_of(url: str) -> str:
     try:
-        return urlparse(url).netloc.lower().removeprefix("www.")
+        host = urlparse(url).netloc.lower()
+        return host[4:] if host.startswith("www.") else host
     except Exception:
         return url
 

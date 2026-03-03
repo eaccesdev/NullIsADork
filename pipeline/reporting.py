@@ -134,6 +134,7 @@ async def require_owner(update: Update) -> bool:
 import time as _time
 import ipaddress as _ipaddress
 import socket as _socket
+from urllib.parse import urlparse
 
 _user_cmd_timestamps: Dict[int, float] = {}
 _RATE_LIMIT_SECONDS = 2.0  # min seconds between commands per user
@@ -4847,7 +4848,7 @@ async def cmd_xss(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     
     url = context.args[0]
-    if not _is_internal_url(url):
+    if _is_internal_url(url):
         await update.message.reply_text("⚠️ Invalid or internal URL")
         return
     
@@ -4894,7 +4895,7 @@ async def cmd_ssti(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     
     url = context.args[0]
-    if not _is_internal_url(url):
+    if _is_internal_url(url):
         await update.message.reply_text("⚠️ Invalid or internal URL")
         return
     
@@ -4941,7 +4942,7 @@ async def cmd_lfi(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     
     url = context.args[0]
-    if not _is_internal_url(url):
+    if _is_internal_url(url):
         await update.message.reply_text("⚠️ Invalid or internal URL")
         return
     
@@ -4988,7 +4989,7 @@ async def cmd_nosql(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     
     url = context.args[0]
-    if not _is_internal_url(url):
+    if _is_internal_url(url):
         await update.message.reply_text("⚠️ Invalid or internal URL")
         return
     
@@ -5035,7 +5036,7 @@ async def cmd_graphql(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     
     url = context.args[0]
-    if not _is_internal_url(url):
+    if _is_internal_url(url):
         await update.message.reply_text("⚠️ Invalid or internal URL")
         return
     
@@ -5085,7 +5086,11 @@ async def cmd_subs(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
     
-    domain = context.args[0].removeprefix('https://').removeprefix('http://').split('/')[0]
+    domain = context.args[0]
+    for _prefix in ('https://', 'http://'):
+        if domain.startswith(_prefix):
+            domain = domain[len(_prefix):]
+    domain = domain.split('/')[0]
     
     msg = await update.message.reply_text(f"🔍 Enumerating subdomains for:\n`{domain}`\n\n⏳ Please wait...", parse_mode="Markdown")
     
@@ -5140,7 +5145,7 @@ async def cmd_fuzz(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     
     url = context.args[0]
-    if not _is_internal_url(url):
+    if _is_internal_url(url):
         await update.message.reply_text("⚠️ Invalid or internal URL")
         return
     
@@ -5189,7 +5194,7 @@ async def cmd_cors(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     
     url = context.args[0]
-    if not _is_internal_url(url):
+    if _is_internal_url(url):
         await update.message.reply_text("⚠️ Invalid or internal URL")
         return
     
@@ -5239,7 +5244,7 @@ async def cmd_crlf(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     
     url = context.args[0]
-    if not _is_internal_url(url):
+    if _is_internal_url(url):
         await update.message.reply_text("⚠️ Invalid or internal URL")
         return
     
@@ -5343,7 +5348,7 @@ async def cmd_redirect(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     
     url = context.args[0]
-    if not _is_internal_url(url):
+    if _is_internal_url(url):
         await update.message.reply_text("⚠️ Invalid or internal URL")
         return
     
@@ -5392,7 +5397,7 @@ async def cmd_ssrf(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     
     url = context.args[0]
-    if not _is_internal_url(url):
+    if _is_internal_url(url):
         await update.message.reply_text("⚠️ Invalid or internal URL")
         return
     
@@ -5442,7 +5447,7 @@ async def cmd_websocket(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     
     url = context.args[0]
-    if not _is_internal_url(url):
+    if _is_internal_url(url):
         await update.message.reply_text("⚠️ Invalid or internal URL")
         return
     
@@ -5496,7 +5501,7 @@ async def cmd_nuclei(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     
     url = context.args[0]
-    if not _is_internal_url(url):
+    if _is_internal_url(url):
         await update.message.reply_text("⚠️ Invalid or internal URL")
         return
     
@@ -6115,7 +6120,7 @@ def _luhn_check(card_number: str) -> bool:
                     digit -= 9
             checksum += digit
         return checksum % 10 == 0
-    except:
+    except Exception:
         return False
 
 
@@ -8120,7 +8125,7 @@ def _is_user_registered(user_id: int) -> bool:
     try:
         p = get_pipeline()
         return p.db.is_user_registered(user_id)
-    except:
+    except Exception:
         return False
 
 
@@ -8420,7 +8425,10 @@ async def cmd_correlate(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
 
         args = context.args or []
-        domain = args[0].strip().removeprefix("http://").removeprefix("https://").removeprefix("www.") if args else ""
+        domain = args[0].strip() if args else ""
+        for _prefix in ("http://", "https://", "www."):
+            if domain.startswith(_prefix):
+                domain = domain[len(_prefix):]
         if not domain:
             await update.message.reply_text(
                 "ℹ️ Usage: /correlate <domain>\nExample: /correlate example.com",
@@ -8513,7 +8521,10 @@ async def cmd_timeline_domain(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
 
         args = context.args or []
-        domain = args[0].strip().removeprefix("http://").removeprefix("https://").removeprefix("www.") if args else ""
+        domain = args[0].strip() if args else ""
+        for _prefix in ("http://", "https://", "www."):
+            if domain.startswith(_prefix):
+                domain = domain[len(_prefix):]
         if not domain:
             await update.message.reply_text(
                 "ℹ️ Usage: /timeline <domain>\nExample: /timeline shopsite.com",

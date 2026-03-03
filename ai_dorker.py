@@ -892,8 +892,9 @@ async def llm_score_dork_batch(dorks: List[str], top_n: int = 50) -> List[str]:
     llm_scores: dict[int, float] = {}
     for line in raw.strip().splitlines():
         line = line.strip()
-        if line.startswith(('-', '•')):
-            line = line[1:].strip()
+        while line and line[0] in '-•':
+            line = line[1:]
+        line = line.strip()
         parts = line.split(".", 1)
         if len(parts) == 2:
             try:

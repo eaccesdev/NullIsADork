@@ -88,6 +88,7 @@ class MadyWebApp:
         self._log_id = 0
         self._feed_jobs: dict = {}          # job_id → job_meta dict
         self._feed_job_counter = 0
+        self._active_scans: Dict[str, Dict[str, Any]] = {}
         self._setup_routes()
         self._runner = None
         self._broadcast_task = None
@@ -636,8 +637,6 @@ class MadyWebApp:
         })
 
     # ──────────────── API: Scanner (v9.2) ────────────────
-
-    _active_scans: Dict[str, Dict[str, Any]] = {}
 
     async def _api_scan(self, request: web.Request):
         """POST /api/scan — Launch a domain scan.
@@ -1663,7 +1662,10 @@ class MadyWebApp:
             from threat_correlator import get_correlator
         except ImportError:
             return web.json_response({"error": "Correlation module not loaded"}, status=503)
-        domain = request.match_info["domain"].removeprefix("https://").removeprefix("http://").removeprefix("www.")
+        domain = request.match_info["domain"]
+        for _prefix in ("https://", "http://", "www."):
+            if domain.startswith(_prefix):
+                domain = domain[len(_prefix):]
         try:
             correlator = get_correlator()
             chain = correlator.get_chain(domain)
@@ -1679,7 +1681,10 @@ class MadyWebApp:
             from threat_correlator import get_correlator
         except ImportError:
             return web.json_response({"events": [], "error": "Correlation module not loaded"})
-        domain = request.match_info["domain"].removeprefix("https://").removeprefix("http://").removeprefix("www.")
+        domain = request.match_info["domain"]
+        for _prefix in ("https://", "http://", "www."):
+            if domain.startswith(_prefix):
+                domain = domain[len(_prefix):]
         try:
             from datetime import datetime
             correlator = get_correlator()
@@ -1869,8 +1874,10 @@ class MadyWebApp:
         """GET /api/domains — Aggregate all findings by domain."""
         try:
             from urllib.parse import urlparse
-            conn = self.pipeline.db._get_conn()
-            domains: dict = {}
+            db = self.pipeline.db
+            with db._lock:
+                conn = db._get_conn()
+                domains: dict = {}
 
             # Vulns
             for row in conn.execute("SELECT url, injection_type FROM vulnerable_urls").fetchall():
@@ -1914,9 +1921,11 @@ class MadyWebApp:
         import io
 
         try:
-            conn = self.pipeline.db._get_conn()
-            output = io.StringIO()
-            writer = csv.writer(output)
+            db = self.pipeline.db
+            with db._lock:
+                conn = db._get_conn()
+                output = io.StringIO()
+                writer = csv.writer(output)
 
             # Header
             writer.writerow(["type", "url", "detail", "severity", "found_at"])
@@ -1992,13 +2001,16 @@ class MadyWebApp:
             return
         msg = json.dumps({"type": event_type, **data})
         dead = []
-        for ws in self._ws_clients:
+        for ws in list(self._ws_clients):
             try:
                 await ws.send_str(msg)
             except Exception:
                 dead.append(ws)
         for ws in dead:
-            self._ws_clients.remove(ws)
+            try:
+                self._ws_clients.remove(ws)
+            except ValueError:
+                pass
 
     async def _periodic_stats_broadcast(self):
         """Broadcast stats to all WS clients every 5 seconds."""

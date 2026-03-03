@@ -556,12 +556,12 @@ class SSTIScanner:
         """Time-based blind SSTI detection."""
         # First, measure baseline response time
         try:
-            start = time.time()
+            start = time.monotonic()
             test_url = self._inject_param(url, param, params, "normalvalue123")
             async with session.get(test_url, ssl=False,
                                   timeout=aiohttp.ClientTimeout(total=30)) as resp:
                 await resp.read()
-            baseline = time.time() - start
+            baseline = time.monotonic() - start
         except Exception:
             return None
 
@@ -571,11 +571,11 @@ class SSTIScanner:
             
             try:
                 test_url = self._inject_param(url, param, params, payload)
-                start = time.time()
+                start = time.monotonic()
                 async with session.get(test_url, ssl=False,
                                       timeout=aiohttp.ClientTimeout(total=30)) as resp:
                     await resp.read()
-                elapsed = time.time() - start
+                elapsed = time.monotonic() - start
 
                 # If response took significantly longer than baseline + delay
                 if elapsed >= baseline + self.blind_delay - 1:

@@ -396,7 +396,7 @@ async def scrape_exploitdb_dorks(session, max_results: int = 100) -> List[str]:
                               "AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36",
                 "Accept": "text/html",
             },
-            timeout=15,
+            timeout=aiohttp.ClientTimeout(total=15),
             ssl=False,
         ) as resp:
             if resp.status == 200:

@@ -498,9 +498,11 @@ class XSSScanner:
             result.context = self._detect_context(body, probe)
 
             # Detect encoding
-            if f"&lt;" in body2 or f"&gt;" in body2 or f"&amp;" in body2 or f"&quot;" in body2:
+            if "&lt;" in body2 or "&gt;" in body2 or "&amp;" in body2 or "&quot;" in body2:
                 result.encoding_applied = "html_entity"
-            elif quote(probe) in body and probe not in body:
+            elif probe not in body and quote(probe, safe='') in body:
+                # quote(safe='') will percent-encode special chars; only triggers
+                # if the percent-encoded form is present but the raw form is not.
                 result.encoding_applied = "url_encode"
 
         except Exception as e:
@@ -635,16 +637,16 @@ class XSSScanner:
 
         elif context == "css":
             payloads.extend([
-                "expression(alert(1))",
-                "url(javascript:alert(1))",
-                "}</style><img src=x onerror=alert(1)>",
+                "expression(print(1))",
+                "url(javascript:print(1))",
+                "}</style><img src=x onerror=print(1)>",
             ])
 
         elif context == "comment":
             payloads.extend([
-                "--><img src=x onerror=alert(1)>",
-                "--><svg onload=alert(1)>",
-                "--><script>alert(1)</script><!--",
+                "--><img src=x onerror=print(1)>",
+                "--><svg onload=print(1)>",
+                "--><script>print(1)</script><!--",
             ])
 
         else:

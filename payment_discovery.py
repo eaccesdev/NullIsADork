@@ -21,7 +21,6 @@ import re
 import json
 import time
 import asyncio
-import logging
 import random
 import hashlib
 from collections import defaultdict
@@ -32,7 +31,7 @@ from datetime import datetime
 
 import aiohttp
 
-logger = logging.getLogger("payment_discovery")
+from loguru import logger
 
 
 # ======================================================================
@@ -781,6 +780,9 @@ class PaymentDiscovery:
         self._fetch_sem = asyncio.Semaphore(max_concurrent * 2)
         self._running = False
 
+        # Shared HTTP session (lazy-init)
+        self._http: Optional[aiohttp.ClientSession] = None
+
         # Checkpoint state
         self._checkpoint_cycle = 0
         self._checkpoint_dork_index = 0
@@ -800,7 +802,7 @@ class PaymentDiscovery:
         if not domain or domain in self.seen_domains:
             return False
         for skip in SKIP_DOMAINS:
-            if domain.endswith(skip):
+            if domain == skip or domain.endswith('.' + skip):
                 return False
         return True
 
@@ -813,7 +815,7 @@ class PaymentDiscovery:
         if not domain:
             return False
         for skip in SKIP_DOMAINS:
-            if domain.endswith(skip):
+            if domain == skip or domain.endswith('.' + skip):
                 return False
         if domain in self.seen_domains:
             if domain in self.discovered and confidence > self.discovered[domain].confidence:
@@ -864,22 +866,36 @@ class PaymentDiscovery:
             logger.debug(f"getting proxy URL: {e}")
         return None
 
+    async def _get_session(self) -> aiohttp.ClientSession:
+        """Lazy-init shared HTTP session (avoids per-request overhead)."""
+        if self._http is None or self._http.closed:
+            self._http = aiohttp.ClientSession(
+                timeout=aiohttp.ClientTimeout(total=self.request_timeout),
+                headers={"User-Agent": self.user_agent},
+            )
+        return self._http
+
+    async def close(self):
+        """Close the shared HTTP session."""
+        if self._http and not self._http.closed:
+            await self._http.close()
+            self._http = None
+
     async def _fetch(self, url: str, timeout: int = None) -> Optional[str]:
         timeout = timeout or self.request_timeout
         proxy = await self._get_proxy()
-        headers = {"User-Agent": self.user_agent}
+        session = await self._get_session()
         try:
             async with self._fetch_sem:
-                async with aiohttp.ClientSession() as session:
-                    async with session.get(
-                        url, headers=headers, proxy=proxy,
-                        timeout=aiohttp.ClientTimeout(total=timeout),
-                        ssl=False, allow_redirects=True,
-                    ) as resp:
-                        if resp.status == 200:
-                            ct = resp.headers.get("content-type", "")
-                            if "text" in ct or "html" in ct or "json" in ct or "xml" in ct:
-                                return await resp.text(errors="replace")
+                async with session.get(
+                    url, proxy=proxy,
+                    timeout=aiohttp.ClientTimeout(total=timeout),
+                    ssl=False, allow_redirects=True,
+                ) as resp:
+                    if resp.status == 200:
+                        ct = resp.headers.get("content-type", "")
+                        if "text" in ct or "html" in ct or "json" in ct or "xml" in ct:
+                            return await resp.text(errors="replace")
         except Exception as e:
             logger.debug(f"fetching page text: {e}")
         return None
@@ -1541,7 +1557,7 @@ class PaymentDiscovery:
                         link_domain = self._extract_domain(link)
                         if (link_domain and link_domain != source_domain
                                 and link_domain not in self.seen_domains
-                                and not any(link_domain.endswith(s) for s in SKIP_DOMAINS)):
+                                and not any(link_domain == s or link_domain.endswith('.' + s) for s in SKIP_DOMAINS)):
                             external_links.append(link)
 
                     for elink in external_links[:40]:  # More links per page (was 15)
@@ -1582,8 +1598,9 @@ class PaymentDiscovery:
 
     async def discover_via_store_directories(self, report_callback=None) -> List[DiscoveredSite]:
         """Scrape known e-commerce directories and use directory dorks."""
+        # Don't override external stop signal — only set if not already running
         if not self._running:
-            self._running = True
+            return []
         logger.info("[PayDiscover] Store directory scraping...")
 
         # Phase A: Known directories
@@ -1684,7 +1701,7 @@ class PaymentDiscovery:
         self._running = True
         self._checkpoint_cycle += 1
         all_methods = methods or ["dorks", "ct", "tech"]
-        start_time = time.time()
+        start_time = time.monotonic()
 
         # Check for resume checkpoint
         resume_dork_index = 0
@@ -1780,7 +1797,7 @@ class PaymentDiscovery:
                 except Exception as e:
                     logger.debug(f"clearing payment checkpoint: {e}")
 
-        elapsed = time.time() - start_time
+        elapsed = time.monotonic() - start_time
         results = sorted(
             self.discovered.values(),
             key=lambda s: (s.value_score, s.confidence, s.has_params, s.param_count),

@@ -242,7 +242,8 @@ class WebSocketScanner:
     ) -> List[WSScanResult]:
         """Scan multiple WebSocket URLs concurrently."""
         tasks = [self.scan(url, session, **kwargs) for url in ws_urls]
-        return await asyncio.gather(*tasks, return_exceptions=False)
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        return [r for r in results if isinstance(r, WSScanResult)]
 
     # ── Connection probe ────────────────────────────
 

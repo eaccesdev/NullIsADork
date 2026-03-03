@@ -95,9 +95,17 @@ class SecretMasker:
     @classmethod
     def is_secret_field(cls, field_name: str) -> bool:
         """Check if a field name indicates a secret value."""
-        return field_name.lower() in cls.SECRET_FIELDS or any(
-            secret in field_name.lower() for secret in ['key', 'token', 'secret', 'password', 'pwd']
-        )
+        lower = field_name.lower()
+        # Exact match against known secret fields
+        if lower in cls.SECRET_FIELDS:
+            return True
+        # Substring match only for unambiguous secret indicators
+        # (avoid 'key' alone — too broad, matches 'keyboard', 'monkey', etc.)
+        for secret in ('_token', '_secret', '_password', '_pwd', 'api_key', 'apikey',
+                        '_key_', 'secret_', 'password_', 'auth_'):
+            if secret in lower:
+                return True
+        return False
 
 
 # ============================================================================
@@ -172,19 +180,30 @@ class SecureRepr:
 # ============================================================================
 
 class SecretFilteringHandler(logging.Handler):
-    """Logging handler stub – does nothing (masking disabled)."""
+    """Logging handler that sanitizes secrets from log messages."""
 
     def emit(self, record: logging.LogRecord):
-        # intentionally no-op to preserve original log contents
-        pass
+        try:
+            record.msg = SecretMasker.sanitize_string(str(record.msg))
+            if record.args:
+                record.args = tuple(
+                    SecretMasker.sanitize_string(str(a)) if isinstance(a, str) else a
+                    for a in record.args
+                )
+        except Exception:
+            pass  # Never break logging
 
 
 def install_secret_filter(logger_instance: logging.Logger = None):
-    """Stub install function – does nothing because masking is disabled."""
-    # no filter added
+    """Install a secret-filtering log handler on the given logger."""
     if logger_instance is None:
         logger_instance = logging.getLogger()
-    logger_instance.info("Secret filtering disabled; no handler installed")
+    # Only add one filter instance
+    for handler in logger_instance.handlers:
+        if isinstance(handler, SecretFilteringHandler):
+            return
+    logger_instance.addHandler(SecretFilteringHandler())
+    logger_instance.info("Secret filtering handler installed")
 
 
 # ============================================================================

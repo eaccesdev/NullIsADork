@@ -66,18 +66,18 @@ class URLValidator(BaseModel):
     def is_safe(self) -> bool:
         """Check if URL is safe to process."""
         parsed = urlparse(self.url)
-        domain = parsed.netloc.lower()
+        hostname = (parsed.hostname or "").lower()
         
-        # Check reserved domains
-        if domain in self.RESERVED_DOMAINS or domain.startswith('127.'):
+        # Check reserved domains (use hostname which strips port)
+        if hostname in self.RESERVED_DOMAINS or hostname.startswith('127.'):
             return self.allow_localhost
         
         # Check IPv4
-        if self.IPV4.match(domain):
+        if self.IPV4.match(hostname):
             return self.allow_ipv4
         
         # Check domain format
-        if not self.SAFE_DOMAIN.match(domain):
+        if not self.SAFE_DOMAIN.match(hostname):
             return False
         
         return True

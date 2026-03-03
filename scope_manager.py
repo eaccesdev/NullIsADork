@@ -84,10 +84,13 @@ class ScopeManager:
         except ValueError:
             pass
 
-        # URL regex (starts with http:// or https://)
+        # URL pattern (starts with http:// or https://)
+        # H-fix: Escape user-supplied patterns to prevent ReDoS; use fnmatch-style
         if pattern.startswith("http://") or pattern.startswith("https://"):
             try:
-                rx = re.compile(pattern, re.IGNORECASE)
+                # Treat '*' as glob wildcard, escape everything else
+                escaped = re.escape(pattern).replace(r'\*', '.*')
+                rx = re.compile(escaped, re.IGNORECASE)
                 if in_scope:
                     self._in_scope_urls.append(rx)
                 else:

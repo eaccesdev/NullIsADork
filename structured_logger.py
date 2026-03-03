@@ -133,8 +133,11 @@ class _LokiPusher:
             }]
         }
         try:
-            import requests
-            requests.post(self.url, json=payload, timeout=5)
+            import threading, requests as _requests
+            threading.Thread(
+                target=lambda: _requests.post(self.url, json=payload, timeout=5),
+                daemon=True,
+            ).start()
         except Exception:
             pass  # Best-effort — never crash the bot for logging
 

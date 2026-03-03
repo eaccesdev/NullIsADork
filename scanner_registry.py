@@ -301,8 +301,8 @@ async def _handle_ssrf(pipeline, url, results, result_dict):
                     ssrf_type=sr.ssrf_type,
                     payload=sr.payload_used,
                     evidence=sr.evidence,
-                    cloud_provider=sr.cloud_provider,
                     target_reached=sr.target_reached,
+                    cloud_provider=sr.cloud_provider,
                     confidence=sr.confidence,
                 )
             except Exception:

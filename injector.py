@@ -77,7 +77,8 @@ def _load_targets() -> List[str]:
         log.info(f"[DB] gateway_keys source URLs: {len(urls)}")
 
         # 2. Unscanned payment_sites — priority gateways first, then confidence DESC
-        gateway_order = ", ".join(f"'{g}'" for g in GATEWAY_PRIORITY)
+        placeholders = ", ".join("?" for _ in GATEWAY_PRIORITY)
+        case_stmts = " ".join(f"WHEN ? THEN {i}" for i, _ in enumerate(GATEWAY_PRIORITY))
         cur = conn.execute(f"""
             SELECT url FROM payment_sites
             WHERE scan_count = 0
@@ -85,14 +86,14 @@ def _load_targets() -> List[str]:
               AND url IS NOT NULL
               AND url != ''
             ORDER BY
-              CASE WHEN gateway IN ({gateway_order})
+              CASE WHEN gateway IN ({placeholders})
                    THEN 0 ELSE 1 END ASC,
               CASE gateway
-                {" ".join(f"WHEN '{g}' THEN {i}" for i, g in enumerate(GATEWAY_PRIORITY))}
+                {case_stmts}
                 ELSE 99
               END ASC,
               confidence DESC
-        """)
+        """, list(GATEWAY_PRIORITY) + list(GATEWAY_PRIORITY))
         ps_count = 0
         for row in cur.fetchall():
             u = row[0].strip()

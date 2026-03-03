@@ -301,7 +301,9 @@ class RateLimitBypass:
             proxy = None
             if self.proxy_manager:
                 try:
-                    proxy = await self.proxy_manager.get_proxy()
+                    proxy_info = await self.proxy_manager.get_proxy()
+                    if proxy_info:
+                        proxy = proxy_info.url
                 except Exception:
                     pass
 

@@ -144,8 +144,8 @@ class BrowserPoolWithCleanup:
                 pool.search("google", "query1"),
                 pool.search("bing", "query2"),
             ]
-            results = await asyncio.gather(*tasks)
-            # All browsers automatically cleaned up
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+            # Filter out exceptions; all browsers automatically cleaned up
     """
     
     def __init__(self, max_browsers: int = 3):
@@ -280,7 +280,7 @@ class BrowserProcessMonitor:
         while True:
             try:
                 await asyncio.sleep(timeout_seconds)
-                killed = BrowserProcessMonitor.kill_orphan_browsers()
+                killed = await asyncio.to_thread(BrowserProcessMonitor.kill_orphan_browsers)
                 if killed > 0:
                     logger.info(f"[BrowserMonitor] Cleanup cycle: killed {killed} orphan processes")
             except Exception as e:
