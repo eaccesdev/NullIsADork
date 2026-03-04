@@ -1367,6 +1367,61 @@ class DorkerConfig:
             "worldnomads.com",  # travel insurance (SaaS)
             "eventbee.com",  # event platform docs
             "nicholasstixuncensored.blogspot.com",  # blog
+            # ═══════════════════════════════════════════════════════
+            # v10h.3: Major consumer/delivery/rideshare/real-estate platforms
+            # Hardened enterprise apps with WAFs — zero injectable surface
+            # ═══════════════════════════════════════════════════════
+            # ── Food delivery / rideshare (enterprise, heavy WAF) ──
+            "doordash.com", "www.doordash.com", "driver.doordash.com",
+            "ubereats.com", "uber.com", "drivers.uber.com",
+            "grubhub.com", "postmates.com", "instacart.com",
+            "seamless.com", "caviar.com", "deliveroo.com",
+            "deliveroo.co.uk", "just-eat.com", "just-eat.co.uk",
+            "justeat.com", "foodpanda.com", "swiggy.com", "zomato.com",
+            "lyft.com", "grab.com", "bolt.eu", "gojek.com",
+            # ── Real estate (mega-portals, never injectable) ──
+            "homes.com", "www.homes.com",
+            "zillow.com", "www.zillow.com", "trulia.com",
+            "realtor.com", "www.realtor.com", "redfin.com",
+            "compass.com", "coldwellbanker.com", "century21.com",
+            "kw.com", "sothebysrealty.com", "loopnet.com",
+            "apartments.com", "rent.com", "hotpads.com",
+            "rightmove.co.uk", "zoopla.co.uk", "domain.com.au",
+            # ── Major e-commerce / marketplaces (enterprise WAF) ──
+            "amazon.com", "www.amazon.com", "amazon.co.uk", "amazon.de",
+            "amazon.ca", "amazon.com.au", "amazon.co.jp",
+            "ebay.com", "www.ebay.com", "ebay.co.uk",
+            "walmart.com", "www.walmart.com", "target.com",
+            "bestbuy.com", "costco.com", "homedepot.com",
+            "lowes.com", "wayfair.com", "ikea.com",
+            "etsy.com", "www.etsy.com", "aliexpress.com",
+            "alibaba.com", "wish.com", "temu.com", "shein.com",
+            # ── Social media / big tech (zero vuln surface) ──
+            "facebook.com", "www.facebook.com", "instagram.com",
+            "twitter.com", "x.com", "linkedin.com", "tiktok.com",
+            "reddit.com", "www.reddit.com", "pinterest.com",
+            "snapchat.com", "discord.com", "whatsapp.com",
+            "telegram.org", "signal.org",
+            "google.com", "www.google.com", "youtube.com",
+            "microsoft.com", "www.microsoft.com", "apple.com",
+            "netflix.com", "spotify.com", "twitch.tv",
+            # ── Travel / booking (enterprise, heavy Cloudflare) ──
+            "booking.com", "www.booking.com", "expedia.com",
+            "airbnb.com", "www.airbnb.com", "tripadvisor.com",
+            "kayak.com", "hotels.com", "vrbo.com",
+            "southwest.com", "united.com", "delta.com",
+            "aa.com", "jetblue.com", "ryanair.com",
+            # ── News / media mega-sites (content only) ──
+            "cnn.com", "bbc.com", "bbc.co.uk", "reuters.com",
+            "nytimes.com", "washingtonpost.com", "theguardian.com",
+            "forbes.com", "bloomberg.com", "cnbc.com",
+            "foxnews.com", "nbcnews.com", "abcnews.go.com",
+            "huffpost.com", "buzzfeed.com", "vice.com",
+            "techcrunch.com", "wired.com", "theverge.com",
+            "arstechnica.com", "mashable.com", "engadget.com",
+            # ── Health / pharma (HIPAA-hardened) ──
+            "webmd.com", "mayoclinic.org", "healthline.com",
+            "cvs.com", "walgreens.com",
         ]
     )
 

@@ -5960,6 +5960,14 @@ class MadyDorkerPipeline:
                       for domain in list(domains_in_batch)[:8]:
                         if _wb_added >= _wb_limit:
                             break
+                        # v10h.3: Skip hardened/blocklisted domains — no point mining Wayback for them
+                        _bare_wb = domain.split(":")[0].lower()
+                        if self.config.should_skip_domain(_bare_wb):
+                            logger.debug(f"[WAYBACK] Skipping blocklisted domain: {_bare_wb}")
+                            continue
+                        if hasattr(self, '_waf_banned_domains') and _bare_wb in self._waf_banned_domains:
+                            logger.debug(f"[WAYBACK] Skipping WAF-banned domain: {_bare_wb}")
+                            continue
                         wb_result = await self.wayback_miner.mine(domain, _wb_session)
                         if wb_result and wb_result.param_urls:
                             new_urls = [wu for wu in wb_result.param_urls[:50]
