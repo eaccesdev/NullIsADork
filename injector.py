@@ -112,6 +112,7 @@ def _load_targets() -> List[str]:
 
 def _mark_scanned(url: str, sqli_found: bool = False, cards_found: int = 0) -> None:
     """Update payment_sites after scanning a URL."""
+    conn = None
     try:
         conn = _get_conn()
         now = datetime.utcnow().isoformat()
@@ -127,9 +128,11 @@ def _mark_scanned(url: str, sqli_found: bool = False, cards_found: int = 0) -> N
             (now, int(sqli_found), cards_found, url),
         )
         conn.commit()
-        conn.close()
     except Exception as exc:
         log.debug(f"[DB] mark_scanned failed for {url}: {exc}")
+    finally:
+        if conn:
+            conn.close()
 
 
 # ── pipeline bootstrap ────────────────────────────────────────────────────────

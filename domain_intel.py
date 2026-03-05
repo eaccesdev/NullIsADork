@@ -586,10 +586,12 @@ class DomainIntel:
             # NOT socket.getfqdn() which returns the LOCAL machine's FQDN.
             if cname_pats:
                 try:
-                    _loop = asyncio.get_event_loop()
-                    results = await _loop.run_in_executor(None, socket.getaddrinfo, domain, None, socket.AF_INET)
+                    _loop = asyncio.get_running_loop()
+                    results = await _loop.run_in_executor(
+                        None, lambda: socket.getaddrinfo(domain, None, socket.AF_INET, 0, 0, socket.AI_CANONNAME)
+                    )
                     if results:
-                        # Get the canonical hostname from DNS
+                        # Get the canonical hostname from DNS (AI_CANONNAME populates field [3])
                         canonical = results[0][3]  # canonname field
                         if not canonical:
                             # Fallback: resolve and do reverse lookup
@@ -855,10 +857,11 @@ class DomainIntel:
         """Best-effort hosting provider identification from IPs & rDNS."""
         for ip in profile.ip_addresses:
             try:
-                _loop = asyncio.get_event_loop()
-                rdns = await _loop.run_in_executor(None, socket.getfqdn, ip)
+                _loop = asyncio.get_running_loop()
+                rdns = await _loop.run_in_executor(None, socket.gethostbyaddr, ip)
+                rdns_name = rdns[0] if rdns else ""
                 for provider, pat in _HOSTING_HINTS:
-                    if pat.search(rdns):
+                    if pat.search(rdns_name):
                         return provider
             except Exception as _exc:
                 logger.debug(f"Suppressed Exception: {_exc}")

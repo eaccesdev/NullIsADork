@@ -374,9 +374,13 @@ class NoSQLScanner:
                 if pat.search(combined):
                     return db
 
-        # Heuristic: ObjectId → MongoDB (require word boundary to avoid matching UUIDs/hashes)
+        # Heuristic: ObjectId → MongoDB (require contextual clues, not just hex pattern)
+        # 24-char hex alone has too many false positives (git hashes, UUIDs, etc.)
         if re.search(r'\b[0-9a-f]{24}\b', body) and not re.search(r'[0-9a-f]{32}', body):
-            return "mongodb"
+            # Require additional MongoDB context to confirm
+            mongo_context = re.search(r'(?:_id|ObjectId|mongo|bson|document|collection)', body, re.I)
+            if mongo_context:
+                return "mongodb"
 
         return ""
 

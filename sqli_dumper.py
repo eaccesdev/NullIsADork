@@ -2639,13 +2639,17 @@ class SQLiDumper:
                         empty_pages += 1
                         if empty_pages >= 2:
                             break
+                        offset += remaining  # Advance offset to avoid re-reading same empty page
                         continue
 
+                    empty_pages = 0  # Reset on successful data retrieval
+
                     # Deduplicate: check if we got the same rows as last page
-                    _prev_first = str(table_rows[-len(page_rows):][0]) if len(table_rows) >= len(page_rows) else None
-                    if _prev_first is not None and page_rows:
+                    if table_rows and page_rows:
+                        _prev_last = str(table_rows[-1])
                         new_first = str(page_rows[0])
-                        if new_first == _prev_first:
+                        # If last row from prev page == first row of new page, pagination is looping
+                        if new_first == _prev_last:
                             logger.debug(f"[FullDump] {table}: pagination loop at row {offset}")
                             break
 

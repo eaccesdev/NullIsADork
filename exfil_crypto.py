@@ -85,8 +85,9 @@ class ExfilCrypto:
                 iv = os.urandom(12)
                 key = self._derive_key(salt)
                 
-                # Simple XOR cipher
-                ciphertext = bytes([plaintext[i] ^ key[i % len(key)] for i in range(len(plaintext))])
+                # Simple XOR cipher using key + IV for variation
+                key_iv = key + iv  # Incorporate IV into cipher stream
+                ciphertext = bytes([plaintext[i] ^ key_iv[i % len(key_iv)] for i in range(len(plaintext))])
                 tag = hashlib.sha256(plaintext).digest()[:16]
                 
                 self.logger.debug(f"[Crypto] Fallback XOR encrypted {len(plaintext)} bytes")

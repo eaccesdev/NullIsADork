@@ -2003,10 +2003,22 @@ class SQLiScanner:
                     _b_prefix = "'))"
                 elif true_payload.startswith("')"):
                     _b_prefix = "')"
+                elif true_payload.startswith('")))'):
+                    _b_prefix = '")))' 
+                elif true_payload.startswith('"))'):
+                    _b_prefix = '"))'
+                elif true_payload.startswith('")'):
+                    _b_prefix = '")'
                 elif true_payload.startswith('"'):
                     _b_prefix = '"'
                 elif true_payload.startswith("'"):
                     _b_prefix = "'"
+                elif true_payload.startswith(")))"):
+                    _b_prefix = ")))"
+                elif true_payload.startswith("))"):
+                    _b_prefix = "))"
+                elif true_payload.startswith(")"):
+                    _b_prefix = ")"
                 elif true_payload.startswith(" ") or true_payload[0:1].isdigit():
                     _b_prefix = ""
                 result = SQLiResult(
@@ -2691,13 +2703,13 @@ class SQLiScanner:
                 result_bytes += b"0\r\n\r\n"
                 return result_bytes
             elif strategy == "zero_padding":
-                # Intersperse 0-length chunks (valid HTTP, confuses WAFs)
+                # Zero-padded hex chunk sizes (e.g. "00000005" not "5") — valid per RFC 7230,
+                # confuses WAF parsers that expect compact hex sizes
                 result_bytes = b""
                 chunk_size = max(4, len(body_data) // 4)
                 for i in range(0, len(body_data), chunk_size):
                     chunk = body_data[i:i + chunk_size]
-                    result_bytes += b"0\r\n\r\n"  # Zero-length padding chunk
-                    result_bytes += f"{len(chunk):x}\r\n{chunk}\r\n".encode()
+                    result_bytes += f"{len(chunk):08x}\r\n".encode() + chunk + b"\r\n"
                 result_bytes += b"0\r\n\r\n"
                 return result_bytes
             else:

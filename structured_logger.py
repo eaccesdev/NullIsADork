@@ -134,10 +134,10 @@ class _LokiPusher:
         }
         try:
             import threading, requests as _requests
-            threading.Thread(
-                target=lambda: _requests.post(self.url, json=payload, timeout=5),
-                daemon=True,
-            ).start()
+            if not hasattr(self, '_pool'):
+                from concurrent.futures import ThreadPoolExecutor
+                self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="loki")
+            self._pool.submit(lambda p=payload: _requests.post(self.url, json=p, timeout=5))
         except Exception:
             pass  # Best-effort — never crash the bot for logging
 

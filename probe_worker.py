@@ -23,8 +23,10 @@ from secret_extractor import SecretExtractor
 # ── Known intelligence from deobfuscation ──
 WORKER_BASE = "https://hello.niansuhai.workers.dev"
 WORKER_DOMAIN = "hello.niansuhai.workers.dev"
-AUTH_TOKEN = os.getenv("WORKER_AUTH_TOKEN", "nai-bypass-token-change-me-2026")
-AUTH_HEADER = {"Authorization": f"Bearer {AUTH_TOKEN}"}
+AUTH_TOKEN = os.getenv("WORKER_AUTH_TOKEN", "")
+if not AUTH_TOKEN:
+    logger.warning("[ProbeWorker] WORKER_AUTH_TOKEN not set — using empty auth (set env var for production)")
+AUTH_HEADER = {"Authorization": f"Bearer {AUTH_TOKEN}"} if AUTH_TOKEN else {}
 
 # Known endpoints from inject.js / background.js
 KNOWN_ENDPOINTS = [

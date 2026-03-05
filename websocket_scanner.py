@@ -774,15 +774,18 @@ class WebSocketScanner:
                 try:
                     msg = await asyncio.wait_for(ws.receive(), timeout=timeout)
                     if msg.type == aiohttp.WSMsgType.TEXT:
-                        return msg.data
+                        result = msg.data
                     elif msg.type == aiohttp.WSMsgType.BINARY:
-                        return msg.data.decode("utf-8", errors="replace")
+                        result = msg.data.decode("utf-8", errors="replace")
                     elif msg.type == aiohttp.WSMsgType.CLOSE:
-                        return None
+                        result = None
+                    else:
+                        result = None
                 except asyncio.TimeoutError:
-                    return None
+                    result = None
 
                 await ws.close()
+                return result
 
         except Exception as e:
             logger.debug(f"[WS] send_and_receive failed: {e}")

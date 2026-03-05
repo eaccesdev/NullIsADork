@@ -175,9 +175,12 @@ def main(config: DorkerConfig = None):
             # H2 fix: Register SIGHUP via loop.add_signal_handler (async-safe)
             try:
                 asyncio.get_event_loop().add_signal_handler(signal.SIGHUP, _sighup_reload)
-            except (NotImplementedError, OSError):
+            except (NotImplementedError, OSError, AttributeError):
                 # Windows or restricted environment — fall back to signal.signal
-                signal.signal(signal.SIGHUP, lambda *_: _sighup_reload())
+                try:
+                    signal.signal(signal.SIGHUP, lambda *_: _sighup_reload())
+                except (AttributeError, OSError):
+                    pass  # SIGHUP not available on this platform
 
             global pipeline_task
             p = get_pipeline(config)

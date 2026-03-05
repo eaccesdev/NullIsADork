@@ -179,11 +179,11 @@ class MetricsServer:
         if hasattr(p, "reporter") and p.reporter:
             stats = p.reporter.stats
             self.metrics.telegram_messages_sent = getattr(stats, "messages_sent", 0)
-            self.metrics.cards_found = getattr(stats, "cards_reported", 0)
-            self.metrics.secrets_found = getattr(stats, "secrets_reported", 0)
-            self.metrics.credentials_found = getattr(stats, "credentials_reported", 0)
-            self.metrics.gateway_keys_found = getattr(stats, "keys_reported", 0)
-            self.metrics.vulns_found = getattr(stats, "vulns_reported", 0)
+            self.metrics.cards_found = getattr(stats, "card_data_found", 0)
+            self.metrics.secrets_found = getattr(stats, "secrets_found", 0)
+            self.metrics.credentials_found = getattr(stats, "data_dumps", 0)
+            self.metrics.gateway_keys_found = getattr(stats, "gateways_found", 0)
+            self.metrics.vulns_found = getattr(stats, "sqli_vulns_found", 0)
             self.metrics.errors_total = getattr(stats, "errors", 0)
 
         # Pipeline state

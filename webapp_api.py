@@ -310,14 +310,15 @@ class MadyWebApp:
         limit = min(int(request.query.get("limit", "50")), 500)
         offset = int(request.query.get("offset", "0"))
         
-        conn = self.pipeline.db._get_conn()
-        rows = conn.execute(
-            "SELECT id, url, card_number, expiry, cvv, cardholder, source, "
-            "datetime(found_at, 'unixepoch') as found_at "
-            "FROM card_data ORDER BY found_at DESC LIMIT ? OFFSET ?",
-            (limit, offset)
-        ).fetchall()
-        total = conn.execute("SELECT COUNT(*) FROM card_data").fetchone()[0]
+        with self.pipeline.db._lock:
+            conn = self.pipeline.db._get_conn()
+            rows = conn.execute(
+                "SELECT id, url, card_number, expiry, cvv, cardholder, source, "
+                "datetime(found_at, 'unixepoch') as found_at "
+                "FROM card_data ORDER BY found_at DESC LIMIT ? OFFSET ?",
+                (limit, offset)
+            ).fetchall()
+            total = conn.execute("SELECT COUNT(*) FROM card_data").fetchone()[0]
 
         return web.json_response({
             "cards": [dict(r) for r in rows],
@@ -331,14 +332,15 @@ class MadyWebApp:
         limit = min(int(request.query.get("limit", "50")), 500)
         offset = int(request.query.get("offset", "0"))
         
-        conn = self.pipeline.db._get_conn()
-        rows = conn.execute(
-            "SELECT id, url, secret_type, value, category, "
-            "datetime(found_at, 'unixepoch') as found_at "
-            "FROM found_secrets ORDER BY found_at DESC LIMIT ? OFFSET ?",
-            (limit, offset)
-        ).fetchall()
-        total = conn.execute("SELECT COUNT(*) FROM found_secrets").fetchone()[0]
+        with self.pipeline.db._lock:
+            conn = self.pipeline.db._get_conn()
+            rows = conn.execute(
+                "SELECT id, url, secret_type, value, category, "
+                "datetime(found_at, 'unixepoch') as found_at "
+                "FROM found_secrets ORDER BY found_at DESC LIMIT ? OFFSET ?",
+                (limit, offset)
+            ).fetchall()
+            total = conn.execute("SELECT COUNT(*) FROM found_secrets").fetchone()[0]
 
         return web.json_response({
             "secrets": [dict(r) for r in rows],
@@ -352,14 +354,15 @@ class MadyWebApp:
         limit = min(int(request.query.get("limit", "50")), 500)
         offset = int(request.query.get("offset", "0"))
         
-        conn = self.pipeline.db._get_conn()
-        rows = conn.execute(
-            "SELECT id, url, key_type, key_value, source, confidence, "
-            "datetime(found_at, 'unixepoch') as found_at "
-            "FROM gateway_keys ORDER BY found_at DESC LIMIT ? OFFSET ?",
-            (limit, offset)
-        ).fetchall()
-        total = conn.execute("SELECT COUNT(*) FROM gateway_keys").fetchone()[0]
+        with self.pipeline.db._lock:
+            conn = self.pipeline.db._get_conn()
+            rows = conn.execute(
+                "SELECT id, url, key_type, key_value, source, confidence, "
+                "datetime(found_at, 'unixepoch') as found_at "
+                "FROM gateway_keys ORDER BY found_at DESC LIMIT ? OFFSET ?",
+                (limit, offset)
+            ).fetchall()
+            total = conn.execute("SELECT COUNT(*) FROM gateway_keys").fetchone()[0]
 
         return web.json_response({
             "keys": [dict(r) for r in rows],
@@ -387,15 +390,16 @@ class MadyWebApp:
         limit = min(int(request.query.get("limit", "50")), 500)
         offset = int(request.query.get("offset", "0"))
         
-        conn = self.pipeline.db._get_conn()
-        rows = conn.execute(
-            "SELECT id, url, parameter, injection_type, dbms, technique, "
-            "confidence, payload_used, "
-            "datetime(found_at, 'unixepoch') as found_at "
-            "FROM vulnerable_urls ORDER BY found_at DESC LIMIT ? OFFSET ?",
-            (limit, offset)
-        ).fetchall()
-        total = conn.execute("SELECT COUNT(*) FROM vulnerable_urls").fetchone()[0]
+        with self.pipeline.db._lock:
+            conn = self.pipeline.db._get_conn()
+            rows = conn.execute(
+                "SELECT id, url, parameter, injection_type, dbms, technique, "
+                "confidence, payload_used, "
+                "datetime(found_at, 'unixepoch') as found_at "
+                "FROM vulnerable_urls ORDER BY found_at DESC LIMIT ? OFFSET ?",
+                (limit, offset)
+            ).fetchall()
+            total = conn.execute("SELECT COUNT(*) FROM vulnerable_urls").fetchone()[0]
 
         return web.json_response({
             "vulns": [dict(r) for r in rows],
@@ -411,12 +415,14 @@ class MadyWebApp:
         allowed_sorts = {"hits", "uses", "vulns_found", "cards_found", "secrets_found"}
         if sort not in allowed_sorts:
             sort = "vulns_found"
-        conn = self.pipeline.db._get_conn()
-        rows = conn.execute(
-            f"SELECT dork, hits, uses, vulns_found, cards_found, secrets_found, last_used "
-            f"FROM dork_scores ORDER BY {sort} DESC LIMIT ?",
-            (limit,)
-        ).fetchall()
+        with self.pipeline.db._lock:
+            conn = self.pipeline.db._get_conn()
+            # sort is validated against allowed_sorts whitelist above
+            rows = conn.execute(
+                f"SELECT dork, hits, uses, vulns_found, cards_found, secrets_found, last_used "
+                f"FROM dork_scores ORDER BY {sort} DESC LIMIT ?",
+                (limit,)
+            ).fetchall()
 
         return web.json_response({
             "dorks": [dict(r) for r in rows],
@@ -424,11 +430,12 @@ class MadyWebApp:
 
     async def _api_engines(self, request: web.Request):
         """Search engine health status."""
-        conn = self.pipeline.db._get_conn()
-        rows = conn.execute(
-            "SELECT engine, successes, failures, consecutive_failures, "
-            "cooldown_until, last_used FROM engine_health ORDER BY successes DESC"
-        ).fetchall()
+        with self.pipeline.db._lock:
+            conn = self.pipeline.db._get_conn()
+            rows = conn.execute(
+                "SELECT engine, successes, failures, consecutive_failures, "
+                "cooldown_until, last_used FROM engine_health ORDER BY successes DESC"
+            ).fetchall()
 
         return web.json_response({
             "engines": [dict(r) for r in rows],
@@ -698,6 +705,17 @@ class MadyWebApp:
 
         import uuid
         scan_id = uuid.uuid4().hex[:12]
+
+        # TTL cleanup: evict completed/errored scans older than 1 hour  
+        _now = time.time()
+        _stale = [
+            sid for sid, info in self._active_scans.items()
+            if info.get("status") in ("complete", "error", "cancelled")
+            and (_now - info.get("started", _now)) > 3600
+        ]
+        for sid in _stale:
+            self._active_scans.pop(sid, None)
+
         self._active_scans[scan_id] = {
             "url": url,
             "status": "running",
@@ -1879,29 +1897,29 @@ class MadyWebApp:
                 conn = db._get_conn()
                 domains: dict = {}
 
-            # Vulns
-            for row in conn.execute("SELECT url, injection_type FROM vulnerable_urls").fetchall():
-                d = urlparse(row[0]).hostname or "unknown"
-                domains.setdefault(d, {"vulns": 0, "cards": 0, "secrets": 0, "keys": 0, "creds": 0})
-                domains[d]["vulns"] += 1
+                # Vulns
+                for row in conn.execute("SELECT url, injection_type FROM vulnerable_urls").fetchall():
+                    d = urlparse(row[0]).hostname or "unknown"
+                    domains.setdefault(d, {"vulns": 0, "cards": 0, "secrets": 0, "keys": 0, "creds": 0})
+                    domains[d]["vulns"] += 1
 
-            # Cards
-            for row in conn.execute("SELECT url FROM card_data").fetchall():
-                d = urlparse(row[0]).hostname or "unknown"
-                domains.setdefault(d, {"vulns": 0, "cards": 0, "secrets": 0, "keys": 0, "creds": 0})
-                domains[d]["cards"] += 1
+                # Cards
+                for row in conn.execute("SELECT url FROM card_data").fetchall():
+                    d = urlparse(row[0]).hostname or "unknown"
+                    domains.setdefault(d, {"vulns": 0, "cards": 0, "secrets": 0, "keys": 0, "creds": 0})
+                    domains[d]["cards"] += 1
 
-            # Secrets
-            for row in conn.execute("SELECT url FROM found_secrets").fetchall():
-                d = urlparse(row[0]).hostname or "unknown"
-                domains.setdefault(d, {"vulns": 0, "cards": 0, "secrets": 0, "keys": 0, "creds": 0})
-                domains[d]["secrets"] += 1
+                # Secrets
+                for row in conn.execute("SELECT url FROM found_secrets").fetchall():
+                    d = urlparse(row[0]).hostname or "unknown"
+                    domains.setdefault(d, {"vulns": 0, "cards": 0, "secrets": 0, "keys": 0, "creds": 0})
+                    domains[d]["secrets"] += 1
 
-            # Keys
-            for row in conn.execute("SELECT url FROM gateway_keys").fetchall():
-                d = urlparse(row[0]).hostname or "unknown"
-                domains.setdefault(d, {"vulns": 0, "cards": 0, "secrets": 0, "keys": 0, "creds": 0})
-                domains[d]["keys"] += 1
+                # Keys
+                for row in conn.execute("SELECT url FROM gateway_keys").fetchall():
+                    d = urlparse(row[0]).hostname or "unknown"
+                    domains.setdefault(d, {"vulns": 0, "cards": 0, "secrets": 0, "keys": 0, "creds": 0})
+                    domains[d]["keys"] += 1
 
             # Build sorted list
             result = []
@@ -1927,32 +1945,32 @@ class MadyWebApp:
                 output = io.StringIO()
                 writer = csv.writer(output)
 
-            # Header
-            writer.writerow(["type", "url", "detail", "severity", "found_at"])
+                # Header
+                writer.writerow(["type", "url", "detail", "severity", "found_at"])
 
-            # Vulns
-            for row in conn.execute(
-                "SELECT url, injection_type, confidence, datetime(found_at,'unixepoch') FROM vulnerable_urls"
-            ).fetchall():
-                writer.writerow(["vuln", row[0], row[1], row[2] or "high", row[3]])
+                # Vulns
+                for row in conn.execute(
+                    "SELECT url, injection_type, confidence, datetime(found_at,'unixepoch') FROM vulnerable_urls"
+                ).fetchall():
+                    writer.writerow(["vuln", row[0], row[1], row[2] or "high", row[3]])
 
-            # Secrets
-            for row in conn.execute(
-                "SELECT url, secret_type, category, datetime(found_at,'unixepoch') FROM found_secrets"
-            ).fetchall():
-                writer.writerow(["secret", row[0], row[1], row[2] or "medium", row[3]])
+                # Secrets
+                for row in conn.execute(
+                    "SELECT url, secret_type, category, datetime(found_at,'unixepoch') FROM found_secrets"
+                ).fetchall():
+                    writer.writerow(["secret", row[0], row[1], row[2] or "medium", row[3]])
 
-            # Keys
-            for row in conn.execute(
-                "SELECT url, key_type, confidence, datetime(found_at,'unixepoch') FROM gateway_keys"
-            ).fetchall():
-                writer.writerow(["key", row[0], row[1], row[2] or "high", row[3]])
+                # Keys
+                for row in conn.execute(
+                    "SELECT url, key_type, confidence, datetime(found_at,'unixepoch') FROM gateway_keys"
+                ).fetchall():
+                    writer.writerow(["key", row[0], row[1], row[2] or "high", row[3]])
 
-            # Cards
-            for row in conn.execute(
-                "SELECT url, source, 'critical', datetime(found_at,'unixepoch') FROM card_data"
-            ).fetchall():
-                writer.writerow(["card", row[0], row[1], "critical", row[3]])
+                # Cards
+                for row in conn.execute(
+                    "SELECT url, source, 'critical', datetime(found_at,'unixepoch') FROM card_data"
+                ).fetchall():
+                    writer.writerow(["card", row[0], row[1], "critical", row[3]])
 
             body = output.getvalue()
             return web.Response(

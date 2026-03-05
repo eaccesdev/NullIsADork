@@ -786,28 +786,34 @@ class RequestSmugglingScanner:
         h2_supported = False
 
         # -- TLS ALPN probe --
+        _alpn_writer = None
         try:
             alpn_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
             alpn_ctx.check_hostname = False
             alpn_ctx.verify_mode = ssl.CERT_NONE
             alpn_ctx.set_alpn_protocols(["h2", "http/1.1"])
 
-            reader, writer = await asyncio.wait_for(
+            reader, _alpn_writer = await asyncio.wait_for(
                 asyncio.open_connection(
                     host, port, ssl=alpn_ctx, server_hostname=host,
                 ),
                 timeout=self.timeout,
             )
-            ssl_obj = writer.transport.get_extra_info("ssl_object")
+            ssl_obj = _alpn_writer.transport.get_extra_info("ssl_object")
             selected = ssl_obj.selected_alpn_protocol() if ssl_obj else None
-            writer.close()
-            await writer.wait_closed()
 
             if selected == "h2":
                 h2_supported = True
                 logger.debug(f"[Smuggling] {host} supports HTTP/2 (ALPN: h2)")
         except Exception as exc:
             logger.debug(f"[Smuggling] ALPN probe error: {exc}")
+        finally:
+            if _alpn_writer is not None:
+                try:
+                    _alpn_writer.close()
+                    await _alpn_writer.wait_closed()
+                except Exception:
+                    pass
 
         # -- Cleartext Upgrade probe (h2c) --
         if not h2_supported:

@@ -209,6 +209,7 @@ class KeyValidator:
 
         # Dedup
         self._checked: Set[str] = set()
+        self._checked_lock = asyncio.Lock()
 
         # Semaphore
         self._sem = asyncio.Semaphore(self.concurrent)
@@ -335,8 +336,6 @@ class KeyValidator:
         """
         # Dedup (protected by lock for concurrent safety)
         key_hash = hashlib.sha256(key_value.encode()).hexdigest()[:16]
-        if not hasattr(self, '_checked_lock'):
-            self._checked_lock = asyncio.Lock()
         async with self._checked_lock:
             if key_hash in self._checked:
                 return KeyValidation(

@@ -1203,7 +1203,16 @@ class MadyDorkerPipeline:
                 elif module_name == "key_validator":
                     KeyValidator = mod.KeyValidator
                     KeyValidation = mod.KeyValidation
-                    results[module_name] += " + globals rebound"
+                    # Re-create key_validator instance with fresh class
+                    if getattr(self, 'key_validator', None) is not None:
+                        self.key_validator = KeyValidator(
+                            config=self.config,
+                            reporter=self.reporter,
+                            db=self.db,
+                        )
+                        results[module_name] += " + KeyValidator re-init"
+                    else:
+                        results[module_name] += " + globals rebound"
                 elif module_name == "js_analyzer":
                     # Rebind imported names so call sites use fresh code
                     JSBundleAnalyzer = mod.JSBundleAnalyzer
@@ -2095,7 +2104,7 @@ class MadyDorkerPipeline:
                 pass  # Fall back to default threaded resolver
 
             self._shared_session = _aio.ClientSession(
-                timeout=_aio.ClientTimeout(total=self.config.validation_timeout),
+                timeout=_aio.ClientTimeout(total=60),  # General purpose timeout (not validation_timeout which is too short)
                 connector=_aio.TCPConnector(
                     ssl=False,
                     limit=2000,           # v10h.2: cap at 2000 (was 0/unlimited) prevents FD exhaustion
@@ -5100,7 +5109,7 @@ class MadyDorkerPipeline:
 
         # Cookies
         cookies = result.get("cookies", {})
-        regular = cookies.get("regular", {})
+        regular = cookies.get("all", {})
         b3 = cookies.get("b3", {})
         if regular or b3:
             tags = []
