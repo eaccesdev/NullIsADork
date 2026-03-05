@@ -4037,9 +4037,15 @@ class MadyDorkerPipeline:
                                     if self.config.dumper_enabled and self.auto_dumper:
                                         _dump_timeout = getattr(self.config, 'stage_timeout_dump', 120)
                                         try:
+                                            # v10: Extract platform hint from ecommerce check
+                                            _platform_hint = None
+                                            _ecom_data = result.get("ecommerce")
+                                            if isinstance(_ecom_data, dict) and _ecom_data.get("platform"):
+                                                _platform_hint = _ecom_data["platform"]
                                             parsed = await asyncio.wait_for(
                                                 self.auto_dumper.auto_dump(
-                                                    sqli, session, waf_name=waf_name
+                                                    sqli, session, waf_name=waf_name,
+                                                    platform_hint=_platform_hint,
                                                 ),
                                                 timeout=_dump_timeout,
                                             )
