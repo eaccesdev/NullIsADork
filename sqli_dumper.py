@@ -2285,9 +2285,10 @@ class SQLiDumper:
                     ))
                     logger.info(f"[Platform] Boosted {_cat} tables for {platform_hint}")
             # Cap at 8 high-value tables to stay within timeout
-            if len(target_tables) > 8:
-                logger.info(f"Found {len(target_tables)} high-value tables, capping at 8: {target_tables[:8]}")
-                target_tables = target_tables[:8]
+            # v11: Cap raised from 8 to 15 — e-commerce DBs often have 10-15 payment tables
+            if len(target_tables) > 15:
+                logger.info(f"Found {len(target_tables)} high-value tables, capping at 15: {target_tables[:15]}")
+                target_tables = target_tables[:15]
             else:
                 logger.info(f"Found {len(target_tables)} high-value tables: {target_tables}")
         

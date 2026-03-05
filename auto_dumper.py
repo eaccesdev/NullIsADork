@@ -160,6 +160,12 @@ CC_MIR_PATTERN = re.compile(r'\b220[0-4][-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b')
 CC_ELO_PATTERN = re.compile(r'\b(?:4011|4312|4389|4514|4576|5041|5066|5067|6277|6362|6363|6516|6550)[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b')
 # Troy (Turkey): 9792 prefix, 16 digits
 CC_TROY_PATTERN = re.compile(r'\b9792[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b')
+# v11: RuPay (India): 60, 65, 81, 82 prefixes, 16 digits
+CC_RUPAY_PATTERN = re.compile(r'\b(?:60|65|81|82)\d{2}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b')
+# v11: Verve (Nigeria): 5060/5061/6500, 16-19 digits
+CC_VERVE_PATTERN = re.compile(r'\b(?:5060|5061|6500)[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4,7}\b')
+# v11: InterPayment: 636 prefix, 16-19 digits
+CC_INTERPAY_PATTERN = re.compile(r'\b636\d[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4,7}\b')
 
 ALL_CC_PATTERNS = [
     (CC_VISA_PATTERN, 'Visa'),
@@ -173,6 +179,9 @@ ALL_CC_PATTERNS = [
     (CC_MIR_PATTERN, 'Mir'),
     (CC_ELO_PATTERN, 'ELO'),
     (CC_TROY_PATTERN, 'Troy'),
+    (CC_RUPAY_PATTERN, 'RuPay'),
+    (CC_VERVE_PATTERN, 'Verve'),
+    (CC_INTERPAY_PATTERN, 'InterPayment'),
 ]
 
 # v5.0: Magnetic stripe Track data patterns
@@ -401,6 +410,18 @@ CARD_COLUMNS = {
     'billing_country', 'billing_phone', 'billing_email',
     'payment_token', 'card_token', 'stripe_token', 'paypal_token',
     'payment_method_id', 'customer_payment_id',
+    # v11: Additional common column names from custom apps, CRM, banking
+    'payment_info', 'payment_data', 'payment_details', 'payment_meta',
+    'card_data', 'cc_data', 'card_info', 'cc_info',
+    'payment_profile', 'payment_source', 'payment_instrument',
+    'instrument', 'funding_source', 'funding_instrument',
+    'card_hash', 'card_fingerprint', 'card_reference',
+    'payment_method_nonce', 'payment_nonce',
+    # Multilingual
+    'numero_tarjeta', 'tarjeta_credito', 'numero_cartao', 'carte_numero',
+    'kartennummer', 'numero_carta', 'numar_card',
+    'fecha_expiracion', 'date_expiration', 'ablaufdatum',
+    'titular', 'titulaire', 'karteninhaber',
 }
 
 # Username/email column names for combo generation
@@ -459,8 +480,9 @@ _VAL_ADYEN        = re.compile(r'^(?:test|live)_[A-Za-z0-9]{20,}$')
 _VAL_SQUARE       = re.compile(r'^sq0[a-z]{3}-[A-Za-z0-9_-]{20,}$')
 _VAL_FLUTTERWAVE  = re.compile(r'^FLWSECK-[A-Za-z0-9]{20,}$')
 _VAL_CARD_NUM     = re.compile(r'^[1-9]\d{12,18}$')
-# v11: Expanded masked PAN to cover PCI 6+4 format: 411111******1111 (6 prefix + 2-10 mask + 4 suffix)
-_VAL_MASKED_PAN   = re.compile(r'^\d{4,6}[*Xx]{2,12}\d{4}$')
+# v11: Expanded masked PAN to cover PCI 6+4 format with varied mask chars
+# Matches: 4111****1111, 411111******1111, 4111 **** **** 1111, 411111....1111, 4111####1111
+_VAL_MASKED_PAN   = re.compile(r'^\d{4,6}[\s]*[*Xx.#\-]{2,16}[\s]*\d{4}$')
 
 
 def categorize_row(row: Dict[str, str]) -> Dict[str, list]:
@@ -487,6 +509,42 @@ def categorize_row(row: Dict[str, str]) -> Dict[str, list]:
     card_entry: Dict[str, str] = {}
     cred_entry: Dict[str, str] = {}
     key_entry: Dict[str, str] = {}
+
+    # v11: Pre-scan for JSON/serialized cell values — expand them into synthetic columns
+    # WooCommerce, Magento, custom platforms store payment data in serialized meta
+    # columns like {"pan":"4111111111111111","cvv":"123"}
+    _extra_cols: Dict[str, str] = {}
+    for col, val in row.items():
+        if not val:
+            continue
+        val_str = str(val).strip()
+        if val_str and val_str[0] in ('{', '[') and len(val_str) > 5:
+            try:
+                _parsed_json = json.loads(val_str)
+                _flat_items: list = []
+                if isinstance(_parsed_json, dict):
+                    _flat_items = list(_parsed_json.items())
+                elif isinstance(_parsed_json, list):
+                    for _item in _parsed_json:
+                        if isinstance(_item, dict):
+                            _flat_items.extend(_item.items())
+                for _jk, _jv in _flat_items:
+                    if _jv and str(_jv).strip() and str(_jv).lower() not in ("null", "none", ""):
+                        _extra_cols[f"{col}.{_jk}"] = str(_jv)
+            except (json.JSONDecodeError, TypeError, ValueError):
+                pass
+        # Also try PHP serialized: s:3:"pan";s:16:"4111111111111111";
+        if val_str and val_str[:2] in ('a:', 's:', 'O:'):
+            try:
+                _php_pairs = re.findall(
+                    r's:\d+:"([^"]+)";s:\d+:"([^"]+)"', val_str
+                )
+                for _pk, _pv in _php_pairs:
+                    _extra_cols[f"{col}.{_pk}"] = _pv
+            except Exception:
+                pass
+    if _extra_cols:
+        row.update(_extra_cols)
 
     for col, val in row.items():
         if not val or str(val).lower() in ("null", "none", ""):

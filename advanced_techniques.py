@@ -638,8 +638,8 @@ def early_card_check(rows: List[Dict], min_rows: int = 3) -> bool:
 BIN_PATTERNS = {
     # Visa: starts with 4, 13 or 16 digits
     "visa": re.compile(r'^4\d{12}(\d{3})?$'),
-    # Mastercard: 5[1-5] or 2[2-7] range
-    "mastercard": re.compile(r'^(5[1-5]\d{14}|2[2-7]\d{14})$'),
+    # Mastercard: 5[1-5] or 2221-2720 (2-series)
+    "mastercard": re.compile(r'^(5[1-5]\d{14}|2(?:22[1-9]|2[3-9]\d|[3-6]\d{2}|7[01]\d|720)\d{12})$'),
     # Amex: 34 or 37, 15 digits
     "amex": re.compile(r'^3[47]\d{13}$'),
     # Discover: 6011, 644-649, 65
@@ -662,6 +662,12 @@ BIN_PATTERNS = {
     "laser": re.compile(r'^(6304|6706|6771|6709)\d{12,15}$'),
     # UATP (airline/travel): starts with 1, 15 digits
     "uatp": re.compile(r'^1\d{14}$'),
+    # v11: RuPay (India): 60, 65, 81, 82 prefixes, 16 digits
+    "rupay": re.compile(r'^(60|65|81|82)\d{14}$'),
+    # v11: Verve (Nigeria): 5060, 5061, 6500, 16-19 digits
+    "verve": re.compile(r'^(5060|5061|6500)\d{12,15}$'),
+    # v11: InterPayment: 636, 16-19 digits
+    "interpayment": re.compile(r'^636\d{13,16}$'),
 }
 
 # Known test/fake card numbers that should be rejected

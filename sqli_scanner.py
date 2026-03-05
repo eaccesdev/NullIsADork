@@ -109,6 +109,18 @@ class SQLiScanner:
             re.compile(r"MariaDB server version", re.I),
             re.compile(r"You have an error in your SQL syntax", re.I),
             re.compile(r"com\.mysql\.jdbc", re.I),
+            # v11: PHP PDO + Python ORM + generic JDBC
+            re.compile(r"PDOException", re.I),
+            re.compile(r"SQLSTATE\[HY", re.I),
+            re.compile(r"SQLSTATE\[42", re.I),
+            re.compile(r"SQLSTATE\[23", re.I),
+            re.compile(r"pymysql\.err\.", re.I),
+            re.compile(r"MySQLdb\._exceptions", re.I),
+            re.compile(r"mysql\.connector\.errors", re.I),
+            re.compile(r"ER_PARSE_ERROR", re.I),
+            re.compile(r"java\.sql\.SQLException", re.I),
+            re.compile(r"JDBC.*?exception", re.I),
+            re.compile(r"HibernateException", re.I),
         ],
         "mssql": [
             re.compile(r"Driver.*? SQL Server", re.I),
@@ -128,6 +140,13 @@ class SQLiScanner:
             re.compile(r"System\.Data\.SqlClient", re.I),
             re.compile(r"Incorrect syntax near", re.I),
             re.compile(r"Microsoft OLE DB Provider", re.I),
+            # v11: Classic ASP / ADODB
+            re.compile(r"ADODB\.Field error", re.I),
+            re.compile(r"Provider error '80040e", re.I),
+            re.compile(r"80040e14", re.I),
+            re.compile(r"ADODB\.Command", re.I),
+            re.compile(r"Microsoft VBScript runtime", re.I),
+            re.compile(r"System\.Data\.OleDb", re.I),
         ],
         "postgresql": [
             re.compile(r"PostgreSQL.*?ERROR", re.I),
@@ -138,6 +157,12 @@ class SQLiScanner:
             re.compile(r"org\.postgresql\.util\.PSQLException", re.I),
             re.compile(r"ERROR:\s+syntax error at or near", re.I),
             re.compile(r"ERROR:\s+parser:", re.I),
+            # v11: Python + CockroachDB
+            re.compile(r"psycopg2\.", re.I),
+            re.compile(r"psycopg\.errors\.", re.I),
+            re.compile(r"asyncpg\.exceptions\.", re.I),
+            re.compile(r"org\.postgresql\.Driver", re.I),
+            re.compile(r"ERROR: at or near", re.I),
         ],
         "oracle": [
             re.compile(r"\bORA-\d{5}", re.I),
@@ -156,6 +181,19 @@ class SQLiScanner:
             re.compile(r"Warning.*?\WSQLite3::", re.I),
             re.compile(r"\[SQLITE_ERROR\]", re.I),
             re.compile(r"SQLite error \d+:", re.I),
+            # v11: Python sqlite3 module
+            re.compile(r"sqlite3\.OperationalError", re.I),
+            re.compile(r"sqlite3\.IntegrityError", re.I),
+            re.compile(r"near \".*?\": syntax error", re.I),
+        ],
+        # v11: MS Access / Jet
+        "access": [
+            re.compile(r"Syntax error in query expression", re.I),
+            re.compile(r"Microsoft JET Database Engine", re.I),
+            re.compile(r"Microsoft Access Driver", re.I),
+            re.compile(r"jet\.oledb", re.I),
+            re.compile(r"\[Microsoft\]\[ODBC Microsoft Access", re.I),
+            re.compile(r"Operation must use an updateable query", re.I),
         ],
     }
 
@@ -2041,17 +2079,45 @@ class SQLiScanner:
         """Test boolean-based blind SQL injection.
         
         Compares responses between true/false conditions.
+        v11: Multi-sample baseline + dynamic element stripping for accuracy.
         
         Returns:
             SQLiResult if vulnerable, None otherwise
         """
         base, params = self._parse_url(url)
-        
-        # Get original response
-        original_body, _ = await self._fetch(url, session)
-        if not original_body:
+
+        # v11: Strip dynamic elements (CSRF tokens, nonces, timestamps, analytics IDs)
+        # that cause random length variance between any two requests
+        _DYNAMIC_STRIP = re.compile(
+            r'(?:csrf|nonce|token|timestamp|_ts|_t|cachebust|cb|rand|requestid|reqid|traceid)'
+            r'["\s]*[:=]["\s]*["\']?[\w\-]{8,64}["\']?',
+            re.I
+        )
+
+        def _normalize_body(body: str) -> str:
+            """Strip known dynamic elements for stable comparison."""
+            if not body:
+                return ""
+            body = _DYNAMIC_STRIP.sub('', body)
+            # Strip inline timestamps like 1709654321 or 2026-03-05T...
+            body = re.sub(r'\b\d{10,13}\b', '', body)
+            body = re.sub(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[^\s"<]*', '', body)
+            return body
+
+        # v11: Multi-sample baseline — fetch 2 baselines and compute variance band
+        original_body1, _ = await self._fetch(url, session)
+        if not original_body1:
             return None
-        original_len = len(original_body)
+        original_body2, _ = await self._fetch(url, session)
+
+        norm_orig1 = _normalize_body(original_body1)
+        norm_orig2 = _normalize_body(original_body2 or original_body1)
+        original_len = len(norm_orig1)
+        # Baseline variance: natural jitter between two identical requests
+        _baseline_variance = abs(len(norm_orig1) - len(norm_orig2)) / max(original_len, 1)
+        # Dynamic threshold: must exceed baseline variance by meaningful margin
+        _true_threshold = max(0.1, _baseline_variance * 2 + 0.05)
+        _false_threshold = max(0.2, _baseline_variance * 3 + 0.10)
         
         # Test pairs: (true_condition, false_condition)
         # v7.0: Comprehensive prefix coverage — single/double/triple paren, double-quote+paren
@@ -2098,14 +2164,17 @@ class SQLiScanner:
             if not true_body or not false_body:
                 continue
             
-            true_len = len(true_body)
-            false_len = len(false_body)
+            # v11: Normalize bodies before comparison
+            norm_true = _normalize_body(true_body)
+            norm_false = _normalize_body(false_body)
+            true_len = len(norm_true)
+            false_len = len(norm_false)
             
             # True response should be similar to original, false should differ
             true_diff = abs(true_len - original_len) / max(original_len, 1)
             false_diff = abs(false_len - original_len) / max(original_len, 1)
             
-            if true_diff < 0.1 and false_diff > 0.2:
+            if true_diff < _true_threshold and false_diff > _false_threshold:
                 # v7.1: Content-similarity FP filter — WAF block pages return nearly
                 # identical content for BOTH true and false payloads (they block both).
                 # If true_body ≈ false_body (by length), it's likely a WAF uniform response.
