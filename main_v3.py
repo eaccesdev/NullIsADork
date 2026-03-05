@@ -524,6 +524,10 @@ class MadyDorkerPipeline:
         # v7.0: Priority queue — payment discovery injects checkout URLs here
         self._priority_queue = asyncio.Queue(maxsize=5000)
         
+        # v11: Domain-level intel cache — avoid re-detecting WAF/DBMS for every URL on same domain
+        # Key: domain (str), Value: {"waf_name": str|None, "waf_info": ProtectionInfo|None, "dbms": str|None}
+        self._domain_intel_cache: Dict[str, Dict] = {}
+        
         self.searcher = MultiSearch(
             proxies=self._load_proxies(),
             engines=self.config.engines,
@@ -1416,13 +1420,15 @@ class MadyDorkerPipeline:
             path_lower = parsed.path.lower()
 
             # ── Skip static assets / CDN / never-injectable resources ──
+            # v11: Removed .json and .xml — these are often dynamic API endpoints
+            # (e.g., /api/products.json?id=5, /data/export.xml?category=3)
             _static_exts = (
                 '.css', '.js', '.jpg', '.jpeg', '.png', '.gif', '.svg',
                 '.ico', '.woff', '.woff2', '.ttf', '.eot', '.otf',
                 '.mp3', '.mp4', '.avi', '.mov', '.wmv', '.webm',
                 '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt',
                 '.zip', '.rar', '.tar', '.gz', '.7z', '.bz2',
-                '.xml', '.rss', '.atom', '.json', '.txt', '.csv',
+                '.rss', '.atom', '.txt', '.csv',
                 '.map', '.webp', '.avif', '.bmp', '.tiff',
             )
             if any(path_lower.endswith(ext) for ext in _static_exts):
@@ -1433,7 +1439,8 @@ class MadyDorkerPipeline:
                 '/wp-login.php', '/wp-cron.php', '/xmlrpc.php',
                 '/wp-admin/', '/wp-includes/', '/wp-json/wp/v2/posts',
                 '/administrator/', '/admin/login', '/user/login',
-                '/robots.txt', '/sitemap.xml', '/favicon.ico',
+                '/robots.txt', '/favicon.ico',
+                # v11: Removed '/sitemap.xml' — now mined for parameterized URLs
                 '/.well-known/', '/manifest.json', '/service-worker.js',
                 '/cdn-cgi/', '/captcha', '/recaptcha',
                 '/api/v1/health', '/api/health', '/healthcheck',
@@ -2281,9 +2288,24 @@ class MadyDorkerPipeline:
                             return result
 
                     # Step 1: WAF Detection
+                    # v11: Domain-level WAF cache — skip re-detection for same domain
                     waf_info = None
                     waf_name = None
-                    if self.config.waf_detection_enabled:
+                    _url_domain = urlparse(url).hostname or ""
+                    _cached_intel = self._domain_intel_cache.get(_url_domain)
+                    if _cached_intel and _cached_intel.get("waf_checked"):
+                        waf_info = _cached_intel.get("waf_info")
+                        waf_name = _cached_intel.get("waf_name")
+                        if waf_info:
+                            result["waf"] = {
+                                "name": waf_info.waf,
+                                "cdn": waf_info.cdn,
+                                "bot_protection": waf_info.bot_protection,
+                                "risk": waf_info.risk_level,
+                                "cms": getattr(waf_info, "cms", None),
+                            }
+                        logger.debug(f"[WAF] Using cached intel for {_url_domain}: waf={waf_name}")
+                    elif self.config.waf_detection_enabled:
                         try:
                             waf_info = await asyncio.wait_for(
                                 self.waf_detector.detect(
@@ -2302,6 +2324,14 @@ class MadyDorkerPipeline:
                                 "risk": waf_info.risk_level,
                                 "cms": waf_info.cms,
                             }
+                            
+                            # v11: Cache domain-level WAF intel
+                            if _url_domain:
+                                self._domain_intel_cache.setdefault(_url_domain, {}).update({
+                                    "waf_checked": True,
+                                    "waf_info": waf_info,
+                                    "waf_name": waf_name,
+                                })
 
                             # Skip if too protected (unless captcha can be solved)
                             should_skip = False
@@ -4848,10 +4878,26 @@ class MadyDorkerPipeline:
                                 if _p_params & _sqli_params:
                                     _sister_urls.append(_pu)
                             if _sister_urls:
-                                # Add to scan queue for this cycle (not re-scan now)
+                                # v11: Inject sister URLs into PRIORITY queue (not just log them).
+                                # These URLs share a confirmed-vulnerable param name on a related
+                                # endpoint — they're extremely likely to be injectable too.
+                                _injected_sisters = 0
+                                for _su in _sister_urls:
+                                    if _su not in self.seen_urls:
+                                        try:
+                                            self._priority_queue.put_nowait({
+                                                'url': _su,
+                                                'source': 'sister_sqli_escalation',
+                                                'priority': 200,  # Higher than payment checkout (100)
+                                            })
+                                            _injected_sisters += 1
+                                        except Exception:
+                                            break  # Queue full
                                 result["chain_sister_urls"] = len(_sister_urls)
+                                result["chain_sister_injected"] = _injected_sisters
                                 logger.info(
-                                    f"[Chain] Queued {len(_sister_urls)} sister URLs sharing vuln params"
+                                    f"[Chain] Injected {_injected_sisters}/{len(_sister_urls)} "
+                                    f"sister URLs into priority queue (sharing vuln params)"
                                 )
                                 _chain_actions += 1
 
@@ -6004,6 +6050,101 @@ class MadyDorkerPipeline:
                             pass
                 except Exception as e:
                     logger.debug(f"Wayback mining error: {e}")
+
+            # ═══ v11: Sitemap.xml mining — extract parameterized URLs from sitemaps ═══
+            # Sitemaps often contain EVERY parameterized page on the site, including
+            # ones not linked from the homepage. Prime source of injectable URLs.
+            try:
+                import aiohttp as _sm_aiohttp
+                _sm_domains_seen: set = getattr(self, '_sitemap_mined_domains', set())
+                if not hasattr(self, '_sitemap_mined_domains'):
+                    self._sitemap_mined_domains = _sm_domains_seen
+                
+                _sm_candidates = set()
+                for u in all_batch_urls[:30]:
+                    from urllib.parse import urlparse as _smp
+                    _d = _smp(u).hostname
+                    if _d and _d not in _sm_domains_seen:
+                        _sm_candidates.add(_d)
+                
+                _sm_added = 0
+                _sm_limit = 40  # Max URLs to add from sitemaps per batch
+                if _sm_candidates:
+                    async with _sm_aiohttp.ClientSession(
+                        timeout=_sm_aiohttp.ClientTimeout(total=15),
+                        headers={"User-Agent": self.config.user_agent if hasattr(self.config, 'user_agent') else "Mozilla/5.0"},
+                    ) as _sm_session:
+                        for _sm_domain in list(_sm_candidates)[:5]:
+                            if _sm_added >= _sm_limit:
+                                break
+                            _sm_domains_seen.add(_sm_domain)
+                            
+                            # Skip blocked domains
+                            _bare_sm = _sm_domain.split(":")[0].lower()
+                            if self.config.should_skip_domain(_bare_sm):
+                                continue
+                            
+                            # Try sitemap.xml and sitemap_index.xml
+                            _sitemap_urls_raw: list = []
+                            for _sm_path in ('/sitemap.xml', '/sitemap_index.xml', '/sitemap.txt'):
+                                _sm_url = f"https://{_sm_domain}{_sm_path}"
+                                try:
+                                    async with _sm_session.get(_sm_url, ssl=False, allow_redirects=True) as _sm_resp:
+                                        if _sm_resp.status != 200:
+                                            continue
+                                        _sm_text = await _sm_resp.text(errors="ignore")
+                                        if not _sm_text:
+                                            continue
+                                        
+                                        # Extract URLs from XML <loc> tags or plain text lines
+                                        import re as _sm_re
+                                        _locs = _sm_re.findall(r'<loc>\s*(https?://[^<]+)\s*</loc>', _sm_text, _sm_re.I)
+                                        if not _locs and _sm_path.endswith('.txt'):
+                                            _locs = [l.strip() for l in _sm_text.splitlines() if l.strip().startswith('http')]
+                                        
+                                        # Check for sitemap index (contains nested sitemaps)
+                                        if '<sitemapindex' in _sm_text.lower() and _locs:
+                                            # Fetch first 3 child sitemaps
+                                            for _child_sm in _locs[:3]:
+                                                try:
+                                                    async with _sm_session.get(_child_sm, ssl=False) as _child_resp:
+                                                        if _child_resp.status == 200:
+                                                            _child_text = await _child_resp.text(errors="ignore")
+                                                            _child_locs = _sm_re.findall(r'<loc>\s*(https?://[^<]+)\s*</loc>', _child_text, _sm_re.I)
+                                                            _sitemap_urls_raw.extend(_child_locs)
+                                                except Exception:
+                                                    continue
+                                        else:
+                                            _sitemap_urls_raw.extend(_locs)
+                                        
+                                        if _sitemap_urls_raw:
+                                            break  # Got URLs, no need to try other sitemap paths
+                                except Exception:
+                                    continue
+                            
+                            # Filter to parameterized URLs only (have ? or numeric path segments)
+                            for _sm_u in _sitemap_urls_raw:
+                                if _sm_added >= _sm_limit:
+                                    break
+                                _sm_u = _sm_u.strip()
+                                _has_params = '?' in _sm_u and '=' in _sm_u
+                                _has_numeric_path = any(seg.isdigit() for seg in _sm_u.split('/') if seg)
+                                if (_has_params or _has_numeric_path) and _sm_u not in self.seen_urls and _sm_u not in all_batch_urls:
+                                    all_batch_urls.append(_sm_u)
+                                    _sm_added += 1
+                            
+                            if _sm_added:
+                                logger.info(f"[SITEMAP] Mined {_sm_added} parameterized URLs from {_sm_domain}")
+                
+                if _sm_added > 0:
+                    try:
+                        await self._send_progress(
+                            f"🗺️ <b>Sitemap Mining:</b> +{_sm_added} parameterized URLs extracted"
+                        )
+                    except Exception:
+                        pass
+            except Exception as e:
+                logger.debug(f"Sitemap mining error: {e}")
 
             # v5.0: Domain intelligence profiling
             if self.domain_intel:

@@ -646,6 +646,29 @@ class RecursiveCrawler:
         disallowed: Set[str] = set()
         if self.respect_robots:
             disallowed = await self._fetch_robots(base_url, session)
+        
+        # v11: Mine robots.txt disallowed paths as HIGH-VALUE seed URLs.
+        # Disallowed paths (/admin/, /api/internal/, /old-checkout/, /debug/)
+        # are often the most interesting targets — devs hide them from crawlers
+        # precisely because they're sensitive. Add them as seeds with high score.
+        if disallowed:
+            _robots_seeds_added = 0
+            for _rpath in disallowed:
+                # Skip wildcard rules and empty paths
+                if '*' in _rpath or not _rpath or _rpath == '/':
+                    continue
+                # Build full URL from disallowed path
+                _robots_url = f"{base_url.rstrip('/')}{_rpath}"
+                norm = normalize_url(_robots_url, base_domain)
+                if norm and norm not in self._seen:
+                    self._seen.add(norm)
+                    # Give robots-disallowed paths a high priority score (+50 bonus)
+                    sc = score_url(norm) + 50
+                    self._counter += 1
+                    heapq.heappush(pq, (-sc, self._counter, norm, 0))
+                    _robots_seeds_added += 1
+            if _robots_seeds_added:
+                logger.info(f"[Crawler] Mined {_robots_seeds_added} robots.txt disallowed paths as seed URLs")
 
         # Semaphore for concurrency control
         sem = asyncio.Semaphore(self.concurrent)
@@ -672,11 +695,8 @@ class RecursiveCrawler:
                     if depth > _max_depth:
                         continue
 
-                    # Robots check
-                    if disallowed:
-                        p = urlparse(url).path
-                        if any(p.startswith(d) for d in disallowed):
-                            continue
+                    # v11: Removed robots.txt skip — disallowed paths are now
+                    # mined as high-value seeds above. We crawl them intentionally.
 
                     task = asyncio.create_task(
                         self._fetch_page(url, depth, session, sem)
