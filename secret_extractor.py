@@ -296,6 +296,21 @@ class SecretExtractor:
         ("Card Holder Name", "card", "cardholder",
          re.compile(r'(?:cardholder[_\-\s]?name|name_on_card|card_holder|cc_name)["\s:=]+["\']([A-Z][a-z]+ [A-Z][a-z]+)["\']', re.I), 0.55),
         
+        # v12: Track data / magnetic stripe patterns
+        ("Track1 Data", "card", "track1_data",
+         re.compile(r'%B\d{13,19}\^[A-Z\s/]+\^\d{4}\d*\?'), 0.95),
+        ("Track2 Data", "card", "track2_data",
+         re.compile(r';\d{13,19}=\d{4}\d*\?'), 0.95),
+        ("Track2 Raw (no sentinels)", "card", "track2_raw",
+         re.compile(r'(?<![0-9])\d{13,19}[Dd]\d{4}\d{1,20}(?![0-9])'), 0.80),
+        ("Pipe-delimited Dump", "card", "pipe_dump",
+         re.compile(r'(?<![0-9])\d{13,19}\|\d{4}\|\d{3,4}(?![0-9])'), 0.90),
+        ("Colon-delimited Dump", "card", "colon_dump",
+         re.compile(r'(?<![0-9])\d{13,19}:\d{4}:\d{3,4}(?![0-9])'), 0.85),
+        # Masked PAN in page content (indicates card storage)
+        ("Masked PAN", "card", "masked_pan",
+         re.compile(r'(?<![0-9])\d{4,6}[\s]*[*Xx.#]{2,12}[\s]*\d{4}(?![0-9])'), 0.70),
+        
         # PII: Government IDs exposed in pages
         ("US SSN", "pii", "ssn",
          re.compile(r'(?<![0-9])(?!000|666|9\d{2})\d{3}[-\s](?!00)\d{2}[-\s](?!0000)\d{4}(?![0-9])'), 0.65),

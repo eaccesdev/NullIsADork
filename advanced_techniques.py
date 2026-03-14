@@ -636,8 +636,8 @@ def early_card_check(rows: List[Dict], min_rows: int = 3) -> bool:
 # Static BIN ranges — first 6 digits → card network + type
 # No API needed, just pattern matching
 BIN_PATTERNS = {
-    # Visa: starts with 4, 13 or 16 digits
-    "visa": re.compile(r'^4\d{12}(\d{3})?$'),
+    # Visa: starts with 4, 13, 16, or 19 digits (v12: added 19-digit Visa)
+    "visa": re.compile(r'^4\d{12}(\d{3})?(\d{3})?$'),
     # Mastercard: 5[1-5] or 2221-2720 (2-series)
     "mastercard": re.compile(r'^(5[1-5]\d{14}|2(?:22[1-9]|2[3-9]\d|[3-6]\d{2}|7[01]\d|720)\d{12})$'),
     # Amex: 34 or 37, 15 digits
@@ -666,8 +666,10 @@ BIN_PATTERNS = {
     "rupay": re.compile(r'^(60|65|81|82)\d{14}$'),
     # v11: Verve (Nigeria): 5060, 5061, 6500, 16-19 digits
     "verve": re.compile(r'^(5060|5061|6500)\d{12,15}$'),
-    # v11: InterPayment: 636, 16-19 digits
-    "interpayment": re.compile(r'^636\d{13,16}$'),
+    # v12: Carte Blanche: 389, 14 digits
+    "carte_blanche": re.compile(r'^389\d{11}$'),
+    # v12: InstaPayment: 637-639, 16 digits
+    "instapayment": re.compile(r'^63[7-9]\d{13}$'),
 }
 
 # Known test/fake card numbers that should be rejected
@@ -701,6 +703,21 @@ TEST_CARDS = {
     "1234567890123456",  # Sequential
     "1111111111111111",  # Repeated
     "9999999999999999",  # Repeated
+    # v12: Gateway-specific test cards
+    "4009348888881881",  # Braintree test
+    "4012000033330026",  # Braintree test
+    "5136333333333335",  # Adyen test
+    "4532015112830366",  # Square test
+    "370000000000002",   # Authorize.net test
+    "6011000000000004",  # Discover test
+    "4000000000000036",  # Stripe test
+    "4000000000000044",  # Stripe test
+    "5200000000000007",  # PayPal sandbox MC
+    "4417119669820331",  # PayPal sandbox Visa
+    "378734493671000",   # Amex test (Authorize.net)
+    "6304000000000000",  # Maestro test
+    "4000000000003055",  # Stripe 3DS2 test
+    "4000000000003063",  # Stripe 3DS2 test
 }
 
 
@@ -738,7 +755,9 @@ def is_real_card(number: str) -> Tuple[bool, Optional[str], Optional[str]]:
     # Network identification
     network = identify_card_network(digits)
     if not network:
-        return False, None, "unknown_network"
+        # v12: Soft accept — Luhn-valid cards with unrecognized BIN are
+        # likely from newer or regional networks. Keep them as "unknown".
+        return True, "unknown", None
 
     # Check for obviously fake patterns
     if len(set(digits)) <= 2:
@@ -826,6 +845,12 @@ class CrossDatabasePivoter:
         "stripe", "paypal", "braintree",
         "wp_options", "wp_woocommerce_payment_tokens",
         "core_config_data", "vault_payment_token",
+        # v12: Platform-specific payment tables for cross-DB pivoting
+        "wp_postmeta", "sales_flat_order_payment", "sales_order_payment",
+        "ps_order_payment", "oc_order", "sales_payment_transaction",
+        "quote_payment", "wp_wc_orders", "payment_transaction",
+        "order_payment", "payment_method", "card_data", "card_info",
+        "payment_cards", "stored_cards", "card_tokens",
     }
 
     @classmethod
