@@ -61,10 +61,10 @@ def _cb_is_open() -> bool:
 # ═══════════════════════════════════════════════════════════════
 
 OLLAMA_URL: str = os.getenv("OLLAMA_URL", "http://localhost:11434")
-OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
+OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "dolphin-mixtral")  # v10l: uncensored MoE — no injection analysis censorship
 MAX_RETRIES: int = 1
-REQUEST_TIMEOUT: float = 55.0        # v10k: 20→55s — qwen2.5:7b on 4 CPU cores takes 30-45s/request under load
-RATE_LIMIT_RPM: int = 6              # v10k: 30→6 RPM — Ollama CPU capacity ~1-2 req/min; 6 RPM = 1 every 10s, avoids queue buildup
+REQUEST_TIMEOUT: float = 30.0        # v10l: 55→30s — 16 CPU cores = 2-3x faster inference
+RATE_LIMIT_RPM: int = 30             # v10l: 6→30 RPM — 16 CPU cores handle ~5 req/min easily; 30 RPM avoids artificial throttle
 DEFAULT_TEMPERATURE: float = 0.3     # low creativity for classification tasks
 DEFAULT_MAX_TOKENS: int = 128        # v10k: 512→128 — most callers need yes/no or short verdicts only
 

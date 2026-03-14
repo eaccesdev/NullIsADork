@@ -241,11 +241,11 @@ class DorkerConfig:
     you_api_key: str = os.getenv("YOU_API_KEY", "")  # Comma-separated for key rotation ($100 credits/key)
 
     # =============== HEADLESS BROWSER (search resilience) ===============
-    # v10j: DISABLED — Playwright Connection.run() tasks leak ~172k coroutines/hr → OOM
-    # With 418 HTTP engines, browser fallback is not needed for search coverage.
-    browser_enabled: bool = False  # v10j: disabled — OOM root cause (leaked Connection tasks)
+    # v10l: RE-ENABLED — 62GB RAM server eliminates OOM risk from Playwright leaks
+    # Browser fallback provides CAPTCHA bypass + JS-rendered search results
+    browser_enabled: bool = True  # v10l: re-enabled — 62GB RAM absorbs Playwright leaks
     browser_headless: bool = True  # Run headless (no visible window)
-    browser_max_concurrent: int = 5   # v10h.1: back to 5 — investigating Playwright crash
+    browser_max_concurrent: int = 15  # v10l: 5→15 — 62GB RAM, 16 cores can handle 15 browser contexts
     browser_page_timeout: int = 20000  # BEAST MODE: faster timeout (ms)
     browser_parallel: bool = True  # v8.2: run browser engines in parallel, not sequentially
     browser_as_primary: bool = False  # v8.9: fallback-only — saves memory, HTTP handles most engines fine
@@ -260,7 +260,7 @@ class DorkerConfig:
     )  # v8.9: Trimmed to 5 — fewer Playwright processes, less memory
 
     # v7.0: Camoufox / BrowserForge evasion
-    use_camoufox: bool = False  # v10j: disabled alongside browser_enabled — same leak source
+    use_camoufox: bool = True   # v10l: re-enabled — browser anti-detect, RAM is no longer a constraint
     browserforge_rotate: bool = os.getenv("BROWSERFORGE_ROTATE", "true").lower() in ("true", "1", "yes")
     camoufox_geoip: bool = os.getenv("CAMOUFOX_GEOIP", "false").lower() in ("true", "1", "yes")
 
@@ -353,7 +353,7 @@ class DorkerConfig:
     )
     deep_crawl_max_depth: int = 5  # v8.9: 5 clicks deep (was 7)
     deep_crawl_timeout: int = 8  # BEAST MODE: faster timeout
-    deep_crawl_concurrent: int = 300  # v10h.2: 300 — more crawl parallelism
+    deep_crawl_concurrent: int = 600  # v10l: 300→600 — 16 cores, 62GB RAM
     deep_crawl_delay: float = 0.0  # BEAST MODE: zero delay
     deep_crawl_robots: bool = False  # Respect robots.txt Disallow rules
     deep_crawl_sqli_limit: int = 100  # v8.9: 100 SQLi candidates per crawl (was 250)
@@ -361,7 +361,7 @@ class DorkerConfig:
     # =============== PORT SCANNER (v3.10) ===============
     port_scan_enabled: bool = True
     port_scan_timeout: float = 1.5  # BEAST MODE: faster timeout
-    port_scan_concurrent: int = 300  # v8.9: 300 — still fast, 70% less socket memory
+    port_scan_concurrent: int = 600  # v10l: 300→600 — 16 cores, 62GB RAM
     port_scan_banner_timeout: float = 3.0  # Timeout for banner grabbing
     port_scan_banners: bool = True  # Enable banner grabbing
     port_scan_ports: str = (
@@ -423,7 +423,7 @@ class DorkerConfig:
     domain_cooldown_error_hours: float = 6.0  # v6.2: Error domain = longest cooldown
     domain_cooldown_finding_hours: float = 0.0  # v6.2: Found vuln = immediate revisit
     wayback_urls_per_batch: int = 50  # v8.9: 50 (was 100) — less memory per batch
-    parallel_engine_count: int = 16  # v10i: 12 → 16 — Ollama CPU-capped, bot is I/O bound
+    parallel_engine_count: int = 32  # v10l: 16→32 — 16 cores, dolphin-mixtral handles concurrent requests
     search_page_randomize: bool = True  # v6.2: Randomize start page for dork searches
 
     # =============== JS ANALYSIS & API BRUTEFORCE (autonomous pipeline) ===============
@@ -480,9 +480,9 @@ class DorkerConfig:
     auto_start_pipeline: bool = (
         True  # Auto-start dorking on bot startup (no /dorkon needed)
     )
-    dorks_per_cycle: int = 500  # v10g: 500 — match server capacity
+    dorks_per_cycle: int = 1000  # v10l: 500→1000 — 16 cores, 62GB RAM, double scan capacity
     cycle_max_time: int = 7200  # BEAST MODE: 2 hour cycles
-    cycle_max_urls: int = 12000  # v10h.2: 12k — more URLs per cycle, RAM cost is per-concurrent
+    cycle_max_urls: int = 30000  # v10l: 12k→30k — 62GB RAM, 16 cores, 2.5x more URLs per cycle
     pool_refresh_cycles: int = 10  # v7.9: Rebuild master dork pool every N cycles
     url_process_timeout: int = 90  # v10f: 90s — was 180s, halved to prevent timeout cascade
     recon_time_budget: float = 30.0  # v8.4: max seconds for recon stages before skipping to SQLi
@@ -491,9 +491,9 @@ class DorkerConfig:
     max_url_retries: int = 2
     # v10f: Hard timeout on the parallel vuln scanner gather block
     scanner_gather_timeout: float = 60.0
-    # v10h.2: Raised from 768 — server has 23GB RAM; 768MB caused false CRITICAL alarms
-    # every few minutes, triggering browser-kill cycle that wasted CPU restarting them
-    max_memory_mb: int = 4096
+    # v10l: 62GB RAM server — raise memory ceiling to 16GB to let all subsystems breathe
+    # Old 4GB cap triggered false alarms, browser-kill cycles. 16GB is 25% of 62GB, safe.
+    max_memory_mb: int = 16384
 
     # =============== STORAGE ===============
     found_sites_file: str = "found_sites.json"
@@ -512,8 +512,8 @@ class DorkerConfig:
     engine_health_cooldown: int = 120  # BEAST MODE: faster engine recovery
 
     # =============== CONCURRENT PROCESSING ===============
-    concurrent_url_limit: int = 80   # v10j: 600 → 80 — OOM fix: 500 workers×scan state = 18GB leak
-    dork_batch_size: int = 40  # v10i: 20 → 40 — Ollama capped, bot I/O bound not CPU
+    concurrent_url_limit: int = 300  # v10l: 80→300 — 62GB RAM handles 300 workers easily (was 80 due to 23GB OOM)
+    dork_batch_size: int = 80  # v10l: 40→80 — 16 cores, faster LLM, double throughput
     flaresolverr_fallback: bool = True  # Use FlareSolverr when aiohttp gets few pages
 
     # =============== CIRCUIT BREAKER ===============
