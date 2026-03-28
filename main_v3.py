@@ -6911,7 +6911,7 @@ class MadyDorkerPipeline:
         """
         _interval = getattr(self.config, 'pay_scan_interval', 1200)  # 20 min default
         _batch_size = getattr(self.config, 'pay_scan_batch', 500)
-        _initial_delay = 600  # 10 min — let main pipeline warm up first
+        _initial_delay = 120  # 2 min — short warmup, 59K backlog needs processing now
         _max_concurrent = getattr(self.config, 'pay_scan_concurrent', 30)
 
         # Common e-commerce paths with test parameters for probe URL construction
