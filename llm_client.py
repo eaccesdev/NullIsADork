@@ -32,8 +32,8 @@ logger = logging.getLogger("llm_client")
 
 _cb_failures: int = 0          # consecutive timeout/error count
 _cb_open_until: float = 0.0    # monotonic time until circuit re-closes
-_CB_THRESHOLD: int = 3         # failures before opening circuit
-_CB_COOLDOWN: float = 90.0     # seconds to skip LLM after threshold hit
+_CB_THRESHOLD: int = 5         # v10m: 3→5 — less trigger-happy with 16-core server
+_CB_COOLDOWN: float = 60.0     # v10m: 90→60s — recover faster from transient LLM hiccups
 
 
 def _cb_record_failure() -> None:
@@ -63,8 +63,8 @@ def _cb_is_open() -> bool:
 OLLAMA_URL: str = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "dolphin-mixtral")  # v10l: uncensored MoE — no injection analysis censorship
 MAX_RETRIES: int = 1
-REQUEST_TIMEOUT: float = 30.0        # v10l: 55→30s — 16 CPU cores = 2-3x faster inference
-RATE_LIMIT_RPM: int = 30             # v10l: 6→30 RPM — 16 CPU cores handle ~5 req/min easily; 30 RPM avoids artificial throttle
+REQUEST_TIMEOUT: float = 25.0        # v10m: 30→25s — 16 cores, MoE model is fast
+RATE_LIMIT_RPM: int = 60             # v10m: 30→60 RPM — 16 cores sustain ~10 req/s with dolphin-mixtral
 DEFAULT_TEMPERATURE: float = 0.3     # low creativity for classification tasks
 DEFAULT_MAX_TOKENS: int = 128        # v10k: 512→128 — most callers need yes/no or short verdicts only
 

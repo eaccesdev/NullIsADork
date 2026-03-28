@@ -65,7 +65,7 @@ class DorkerConfig:
         os.path.join(os.path.dirname(__file__), "params", "store_inject_dorks.txt"),
         os.path.join(os.path.dirname(__file__), "params", "payment_discovery_dorks.txt"),
     ])  # v9.4: Natural language dorks FIRST, then operator dorks, then store injection dorks
-    max_dorks: int = 15000  # v10h: 15k — 23GB free RAM can hold this list easily
+    max_dorks: int = 30000  # v10m: 30k — 41GB free RAM, double dork pool for more domain coverage
     max_per_pattern: int = 50  # v9.4: Tighter pattern expansion
     dork_shuffle: bool = True
     priority_dork_ratio: float = 0.80  # v9.4: 80% priority dorks — card/gateway/ecommerce first
@@ -222,7 +222,7 @@ class DorkerConfig:
     firecrawl_search_limit: int = 50  # v8.9: 50 (was 150) — API quota + memory
     firecrawl_scrape_enabled: bool = True  # Use FC to scrape target pages
     firecrawl_crawl_enabled: bool = True  # Use FC for /scan domain crawls
-    firecrawl_crawl_limit: int = 300  # v8.9: 300 (was 800) — less memory from queued pages
+    firecrawl_crawl_limit: int = 600  # v10m: 300→600 — double pages per crawl, RAM is abundant
     firecrawl_as_fallback: bool = False  # If True, only use when other engines fail
     firecrawl_scrape_formats: List[str] = field(
         default_factory=lambda: ["markdown", "html", "links"]
@@ -245,7 +245,7 @@ class DorkerConfig:
     # Browser fallback provides CAPTCHA bypass + JS-rendered search results
     browser_enabled: bool = True  # v10l: re-enabled — 62GB RAM absorbs Playwright leaks
     browser_headless: bool = True  # Run headless (no visible window)
-    browser_max_concurrent: int = 15  # v10l: 5→15 — 62GB RAM, 16 cores can handle 15 browser contexts
+    browser_max_concurrent: int = 25  # v10m: 15→25 — each chrome ~500MB, 25×500MB=12.5GB, 41GB free
     browser_page_timeout: int = 20000  # BEAST MODE: faster timeout (ms)
     browser_parallel: bool = True  # v8.2: run browser engines in parallel, not sequentially
     browser_as_primary: bool = False  # v8.9: fallback-only — saves memory, HTTP handles most engines fine
@@ -267,7 +267,7 @@ class DorkerConfig:
     # =============== CREDENTIAL TESTING ===============
     credential_testing_enabled: bool = True
     hibp_api_key: str = os.getenv("HIBP_API_KEY", "")  # HaveIBeenPwned API key
-    credential_test_concurrent: int = 3
+    credential_test_concurrent: int = 10  # v10m: 3→10 — was absurdly conservative
     credential_test_timeout: float = 15.0
 
     # =============== CAPTCHA SOLVER ===============
@@ -289,12 +289,12 @@ class DorkerConfig:
     waf_skip_extreme: bool = True  # Skip targets with extreme protection
     waf_skip_high: bool = False  # v9.4: Allow scanning through high WAFs — real stores use Cloudflare
     waf_timeout: int = 10
-    waf_max_concurrent: int = 700  # v10h.2: 700 — trivial HTTP pings, bump with extra headroom
+    waf_max_concurrent: int = 1500  # v10m: 700→1500 — trivial HEAD requests, 16 cores barely notice
 
     # =============== SECRET EXTRACTION ===============
     secret_extraction_enabled: bool = True   # v3.6.3: enabled — report ALL secrets
     secret_timeout: int = 10
-    secret_max_concurrent: int = 600  # v10h.2: 600 — response bodies ~1KB each, trivial
+    secret_max_concurrent: int = 1500  # v10m: 600→1500 — regex matching is CPU-light, 41GB free
     # Secret types to suppress from Telegram reporting (truly worthless noise only)
     suppressed_secret_types: List[str] = field(
         default_factory=lambda: [
@@ -313,7 +313,7 @@ class DorkerConfig:
     # =============== SQL INJECTION SCANNER ===============
     sqli_enabled: bool = True
     sqli_timeout: int = 12
-    sqli_max_concurrent: int = 700  # v10h.2: 700 — HTTP conns are cheap, extra parallelism
+    sqli_max_concurrent: int = 1500  # v10m: 700→1500 — HTTP conns cheap, maximize injection throughput
     sqli_delay: int = 3  # For time-based injection (3s sufficient to distinguish from jitter)
     sqli_techniques: List[str] = field(
         default_factory=lambda: ["error", "union", "boolean", "time"]
@@ -324,7 +324,7 @@ class DorkerConfig:
 
     # =============== DATA DUMPER ===============
     dumper_enabled: bool = True
-    dumper_max_rows: int = 10000  # BEAST MODE: doubled max rows
+    dumper_max_rows: int = 25000  # v10m: 10k→25k — more extraction per vulnerable target
     dumper_timeout: int = 30  # BEAST MODE: more time for larger dumps
     dumper_output_dir: str = os.path.join(os.path.dirname(__file__), "dumps")
     dumper_targeted: bool = True  # Focus on card data tables
@@ -333,7 +333,7 @@ class DorkerConfig:
     # Full database dump (v4.1 — download entire DB as text file)
     dumper_full_db: bool = True              # Enable full-DB dump after targeted dump
     dumper_full_db_max_tables: int = 100     # v8.9: 100 tables (was 200)
-    dumper_full_db_max_rows: int = 50000     # v8.9: 50K rows (still huge, 50% less memory)
+    dumper_full_db_max_rows: int = 100000    # v10m: 50k→100k — 41GB free, extract everything
     dumper_full_db_page_size: int = 500      # v8.9: smaller chunks = less peak memory
     dumper_full_db_timeout: int = 900        # BEAST MODE: 15 min budget
     dumper_full_db_skip_junk: bool = True    # Skip log/session/cache tables
@@ -353,15 +353,15 @@ class DorkerConfig:
     )
     deep_crawl_max_depth: int = 5  # v8.9: 5 clicks deep (was 7)
     deep_crawl_timeout: int = 8  # BEAST MODE: faster timeout
-    deep_crawl_concurrent: int = 600  # v10l: 300→600 — 16 cores, 62GB RAM
+    deep_crawl_concurrent: int = 1500  # v10m: 600→1500 — lightweight HTTP, massive headroom
     deep_crawl_delay: float = 0.0  # BEAST MODE: zero delay
     deep_crawl_robots: bool = False  # Respect robots.txt Disallow rules
-    deep_crawl_sqli_limit: int = 100  # v8.9: 100 SQLi candidates per crawl (was 250)
+    deep_crawl_sqli_limit: int = 250  # v10m: 100→250 — restore full SQLi candidate extraction
 
     # =============== PORT SCANNER (v3.10) ===============
     port_scan_enabled: bool = True
     port_scan_timeout: float = 1.5  # BEAST MODE: faster timeout
-    port_scan_concurrent: int = 600  # v10l: 300→600 — 16 cores, 62GB RAM
+    port_scan_concurrent: int = 1500  # v10m: 600→1500 — socket scans are minimal CPU/RAM
     port_scan_banner_timeout: float = 3.0  # Timeout for banner grabbing
     port_scan_banners: bool = True  # Enable banner grabbing
     port_scan_ports: str = (
@@ -379,14 +379,14 @@ class DorkerConfig:
     # =============== MULTI-DBMS UNION DUMPER (v3.12) ===============
     union_dump_enabled: bool = True
     union_dump_max_tables: int = 100  # BEAST MODE: dump all tables
-    union_dump_max_rows: int = 5000  # BEAST MODE: 5K rows per table
+    union_dump_max_rows: int = 15000  # v10m: 5k→15k — extract full tables on confirmed SQLi
     union_dump_timeout: float = 15.0  # BEAST MODE: more time for big dumps
     union_dump_max_columns_per_table: int = 100  # BEAST MODE: wider tables
 
     # =============== API KEY VALIDATION (v3.13) ===============
     key_validation_enabled: bool = True
     key_validation_timeout: float = 10.0  # Timeout per API validation call
-    key_validation_concurrent: int = 50  # v8.9: 50 — API calls are sequential anyway
+    key_validation_concurrent: int = 100  # v10m: 50→100 — validate keys faster
     key_validation_report_dead: bool = True  # v3.6.3: report ALL keys (dead = intel)
 
     # =============== ML FALSE POSITIVE FILTER (v3.14) ===============
@@ -398,7 +398,7 @@ class DorkerConfig:
 
     # =============== REPORTER ===============
     reporter_rate_limit: float = 0.1  # BEAST MODE: faster Telegram reporting
-    reporter_batch_size: int = 40  # BEAST MODE: bigger batches
+    reporter_batch_size: int = 80  # v10m: 40→80 — double batch size for faster reporting
     reporter_status_interval: int = 3600  # Status update every N seconds
     report_gateways: bool = True
     report_cards: bool = True
@@ -423,7 +423,7 @@ class DorkerConfig:
     domain_cooldown_error_hours: float = 6.0  # v6.2: Error domain = longest cooldown
     domain_cooldown_finding_hours: float = 0.0  # v6.2: Found vuln = immediate revisit
     wayback_urls_per_batch: int = 50  # v8.9: 50 (was 100) — less memory per batch
-    parallel_engine_count: int = 32  # v10l: 16→32 — 16 cores, dolphin-mixtral handles concurrent requests
+    parallel_engine_count: int = 48  # v10m: 32→48 — 16 cores × 3, I/O-bound engines benefit from oversubscription
     search_page_randomize: bool = True  # v6.2: Randomize start page for dork searches
 
     # =============== JS ANALYSIS & API BRUTEFORCE (autonomous pipeline) ===============
@@ -480,9 +480,9 @@ class DorkerConfig:
     auto_start_pipeline: bool = (
         True  # Auto-start dorking on bot startup (no /dorkon needed)
     )
-    dorks_per_cycle: int = 1000  # v10l: 500→1000 — 16 cores, 62GB RAM, double scan capacity
+    dorks_per_cycle: int = 3000  # v10m: 1000→3000 — 41GB free, triple scan volume per cycle
     cycle_max_time: int = 7200  # BEAST MODE: 2 hour cycles
-    cycle_max_urls: int = 30000  # v10l: 12k→30k — 62GB RAM, 16 cores, 2.5x more URLs per cycle
+    cycle_max_urls: int = 80000  # v10m: 30k→80k — 41GB free RAM, process massive URL batches
     pool_refresh_cycles: int = 10  # v7.9: Rebuild master dork pool every N cycles
     url_process_timeout: int = 90  # v10f: 90s — was 180s, halved to prevent timeout cascade
     recon_time_budget: float = 30.0  # v8.4: max seconds for recon stages before skipping to SQLi
@@ -493,7 +493,7 @@ class DorkerConfig:
     scanner_gather_timeout: float = 60.0
     # v10l: 62GB RAM server — raise memory ceiling to 16GB to let all subsystems breathe
     # Old 4GB cap triggered false alarms, browser-kill cycles. 16GB is 25% of 62GB, safe.
-    max_memory_mb: int = 16384
+    max_memory_mb: int = 48000  # v10m: 16GB→48GB — use 77% of 62GB, prevent false OOM kills
 
     # =============== STORAGE ===============
     found_sites_file: str = "found_sites.json"
@@ -512,8 +512,8 @@ class DorkerConfig:
     engine_health_cooldown: int = 120  # BEAST MODE: faster engine recovery
 
     # =============== CONCURRENT PROCESSING ===============
-    concurrent_url_limit: int = 300  # v10l: 80→300 — 62GB RAM handles 300 workers easily (was 80 due to 23GB OOM)
-    dork_batch_size: int = 80  # v10l: 40→80 — 16 cores, faster LLM, double throughput
+    concurrent_url_limit: int = 600  # v10m: 300→600 — 41GB free, each worker ~15MB, 600×15MB=9GB
+    dork_batch_size: int = 160  # v10m: 80→160 — 48 parallel engines can consume larger batches
     flaresolverr_fallback: bool = True  # Use FlareSolverr when aiohttp gets few pages
 
     # =============== CIRCUIT BREAKER ===============
@@ -1598,7 +1598,7 @@ class DorkerConfig:
             issues.append(f"[WARN] max_concurrent_validations ({self.max_concurrent_validations}) is very high — may cause rate limiting")
         if self.max_concurrent_validations < 1:
             issues.append(f"[ERROR] max_concurrent_validations must be >= 1")
-        if self.browser_max_concurrent > 20:
+        if self.browser_max_concurrent > 30:
             issues.append(f"[WARN] browser_max_concurrent ({self.browser_max_concurrent}) is very high")
         if self.browser_max_concurrent < 1:
             issues.append(f"[ERROR] browser_max_concurrent must be >= 1")
