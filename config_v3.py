@@ -516,6 +516,12 @@ class DorkerConfig:
     dork_batch_size: int = 160  # v10m: 80→160 — 48 parallel engines can consume larger batches
     flaresolverr_fallback: bool = True  # Use FlareSolverr when aiohttp gets few pages
 
+    # =============== PAYMENT SITE SCANNER (v11) ===============
+    pay_scan_interval: int = 1200     # 20 min — how often the dedicated scanner loop runs
+    pay_scan_batch: int = 500         # Sites per batch from DB (59K+ backlog)
+    pay_scan_concurrent: int = 30     # Concurrent probe tasks per sub-batch
+    pay_rescan_hours: int = 48        # Hours before a scanned site becomes eligible again
+
     # =============== CIRCUIT BREAKER ===============
     circuit_breaker_threshold: int = 3  # Failures before blocking domain
     circuit_breaker_timeout: int = 1800  # 30 minutes block

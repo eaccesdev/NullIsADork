@@ -708,7 +708,7 @@ class DorkerDB:
             rows = conn.execute("SELECT domain FROM payment_sites WHERE active = 1").fetchall()
             return {r[0] for r in rows}
 
-    def get_unscanned_payment_sites(self, max_age_hours: int = 48, limit: int = 200) -> list:
+    def get_unscanned_payment_sites(self, max_age_hours: int = 48, limit: int = 1000) -> list:
         """Get payment sites that haven't been scanned recently."""
         cutoff = time.time() - (max_age_hours * 3600)
         with self._lock:
