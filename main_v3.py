@@ -5200,7 +5200,8 @@ class MadyDorkerPipeline:
         return "\n".join(lines)
 
     async def _process_url_safe(
-        self, url: str, results_list: list, findings_counter: list
+        self, url: str, results_list: list, findings_counter: list,
+        skip_precheck: bool = False,
     ):
         """Process a URL with error handling for concurrent use."""
         # Decode HTML entities in URLs from any source (search, crawl, payment injection)
@@ -5209,7 +5210,9 @@ class MadyDorkerPipeline:
 
         # ── Fast pre-check: HEAD request with configurable timeout ──
         # Fail unreachable sites quickly instead of burning the full pipeline timeout
-        _precheck = getattr(self.config, "fast_precheck", False)
+        # skip_precheck=True for payment site probes (stored URLs are known-reachable,
+        # and Cloudflare blocks HEAD on non-existent paths like /checkout?id=1)
+        _precheck = getattr(self.config, "fast_precheck", False) and not skip_precheck
         _precheck_timeout = getattr(self.config, "precheck_timeout", 5)
         if _precheck:
             try:
@@ -6975,47 +6978,38 @@ class MadyDorkerPipeline:
                     for site in sub_batch:
                         domain = site['domain']
                         stored_url = site['url']
-                        base = stored_url.rstrip('/')
 
-                        # ── Construct probe URLs ──
+                        # ── Construct probe URLs (max 2 per site) ──
+                        # Stored URL is known-reachable; just ensure it has
+                        # query params so the SQLi scanner will test it.
                         probe_urls = []
 
-                        # 1. Stored URL — add param if missing
+                        # 1. Stored URL — always first (known reachable)
                         if '?' in stored_url and '=' in stored_url:
                             probe_urls.append(stored_url)
                         else:
+                            # Append test param to make it injectable
                             probe_urls.append(stored_url + ("&" if "?" in stored_url else "?") + "id=1")
 
-                        # 2. Common checkout/payment paths on same origin
-                        try:
-                            _pu = urlparse(base)
-                            _origin = f"{_pu.scheme}://{_pu.netloc}"
-                        except Exception:
-                            _origin = base.split('/', 3)[:3]
-                            _origin = '/'.join(_origin) if isinstance(_origin, list) else base
+                        # 2. One checkout probe on same origin (only if stored URL has no params)
+                        if not (site.get('has_params')):
+                            try:
+                                _pu = urlparse(stored_url)
+                                _origin = f"{_pu.scheme}://{_pu.netloc}"
+                                _checkout = _origin + "/?id=1"
+                                if _checkout not in probe_urls:
+                                    probe_urls.append(_checkout)
+                            except Exception:
+                                pass
 
-                        for _pp in _PROBE_PATHS[:6]:
-                            _probe = _origin + _pp
-                            if _probe not in probe_urls:
-                                probe_urls.append(_probe)
-
-                        # 3. If the site has known form params, stored URL is already good
-                        if site.get('has_params') and stored_url not in probe_urls:
-                            probe_urls.insert(0, stored_url)
-
-                        # Deduplicate and cap at 5 probes per site
-                        _seen_probes = set()
-                        _unique = []
-                        for _p in probe_urls:
-                            if _p not in _seen_probes:
-                                _seen_probes.add(_p)
-                                _unique.append(_p)
-                        probe_urls = _unique[:5]
-
-                        # Create tasks for each probe URL
+                        # Create tasks — skip_precheck=True since these are
+                        # known-reachable domains (discovered by payment discovery)
                         for _probe_url in probe_urls:
                             tasks.append(
-                                self._process_url_safe(_probe_url, _chunk_results, _chunk_findings)
+                                self._process_url_safe(
+                                    _probe_url, _chunk_results, _chunk_findings,
+                                    skip_precheck=True,
+                                )
                             )
                             _total_probes += 1
 
