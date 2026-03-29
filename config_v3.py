@@ -313,7 +313,7 @@ class DorkerConfig:
     # =============== SQL INJECTION SCANNER ===============
     sqli_enabled: bool = True
     sqli_timeout: int = 12
-    sqli_max_concurrent: int = 1500  # v10m: 700→1500 — HTTP conns cheap, maximize injection throughput
+    sqli_max_concurrent: int = 500  # v11b: 1500→500 — prevent conntrack overflow when combined with 60s stage timeout
     sqli_delay: int = 3  # For time-based injection (3s sufficient to distinguish from jitter)
     sqli_techniques: List[str] = field(
         default_factory=lambda: ["error", "union", "boolean", "time"]
@@ -484,7 +484,7 @@ class DorkerConfig:
     cycle_max_time: int = 7200  # BEAST MODE: 2 hour cycles
     cycle_max_urls: int = 80000  # v10m: 30k→80k — 41GB free RAM, process massive URL batches
     pool_refresh_cycles: int = 10  # v7.9: Rebuild master dork pool every N cycles
-    url_process_timeout: int = 180  # v11: 180s — was 90s, need headroom for 60s SQLi + 90s dump stages
+    url_process_timeout: int = 120  # v11b: 120s — 180s saturated conn table, 120 is enough for 60s SQLi + early dump
     recon_time_budget: float = 30.0  # v8.4: max seconds for recon stages before skipping to SQLi
 
     # v10f: Max retries per URL before giving up (was unset, defaulted to 3)
@@ -519,7 +519,7 @@ class DorkerConfig:
     # =============== PAYMENT SITE SCANNER (v11) ===============
     pay_scan_interval: int = 1200     # 20 min — how often the dedicated scanner loop runs
     pay_scan_batch: int = 500         # Sites per batch from DB (59K+ backlog)
-    pay_scan_concurrent: int = 30     # Concurrent probe tasks per sub-batch
+    pay_scan_concurrent: int = 15     # v11b: 30→15 — 30×180s saturated conntrack, halve to prevent SSH lockout
     pay_rescan_hours: int = 48        # Hours before a scanned site becomes eligible again
 
     # =============== CIRCUIT BREAKER ===============
