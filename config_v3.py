@@ -457,7 +457,7 @@ class DorkerConfig:
     stage_timeout_js_analysis: float = 8.0  # BEAST MODE: more JS analysis time
     stage_timeout_api_brute: float = 8.0  # BEAST MODE: more API brute time
     stage_timeout_dir_fuzz: float = 6.0
-    stage_timeout_sqli: float = 60.0   # v11: 60s — 20s was too short, 100% of scans timed out before payloads could run
+    stage_timeout_sqli: float = 90.0   # v12: 90s — direct-testing bypasses heuristic, needs time for error+union+boolean+time
     stage_timeout_dump: float = 90.0   # v10g: 90s — releases slots 2x faster
 
     # =============== MADY BOT INTEGRATION ===============
