@@ -457,7 +457,7 @@ class DorkerConfig:
     stage_timeout_js_analysis: float = 8.0  # BEAST MODE: more JS analysis time
     stage_timeout_api_brute: float = 8.0  # BEAST MODE: more API brute time
     stage_timeout_dir_fuzz: float = 6.0
-    stage_timeout_sqli: float = 20.0   # v10g: 20s — most injections resolve in <5s
+    stage_timeout_sqli: float = 60.0   # v11: 60s — 20s was too short, 100% of scans timed out before payloads could run
     stage_timeout_dump: float = 90.0   # v10g: 90s — releases slots 2x faster
 
     # =============== MADY BOT INTEGRATION ===============
@@ -484,7 +484,7 @@ class DorkerConfig:
     cycle_max_time: int = 7200  # BEAST MODE: 2 hour cycles
     cycle_max_urls: int = 80000  # v10m: 30k→80k — 41GB free RAM, process massive URL batches
     pool_refresh_cycles: int = 10  # v7.9: Rebuild master dork pool every N cycles
-    url_process_timeout: int = 90  # v10f: 90s — was 180s, halved to prevent timeout cascade
+    url_process_timeout: int = 180  # v11: 180s — was 90s, need headroom for 60s SQLi + 90s dump stages
     recon_time_budget: float = 30.0  # v8.4: max seconds for recon stages before skipping to SQLi
 
     # v10f: Max retries per URL before giving up (was unset, defaulted to 3)
