@@ -708,19 +708,95 @@ class DorkerDB:
             rows = conn.execute("SELECT domain FROM payment_sites WHERE active = 1").fetchall()
             return {r[0] for r in rows}
 
+    # Hardened domains that waste scan cycles (WAFs, enterprise security)
+    _HARDENED_DOMAINS = {
+        'walmart.com', 'amazon.com', 'amazon.co.uk', 'amazon.de', 'amazon.fr',
+        'amazon.it', 'amazon.es', 'amazon.ca', 'amazon.com.au', 'amazon.co.jp',
+        'target.com', 'ebay.com', 'ebay.co.uk', 'ebay.de', 'paypal.com',
+        'google.com', 'google.de', 'google.fr', 'google.co.uk', 'google.it',
+        'facebook.com', 'apple.com', 'microsoft.com', 'netflix.com',
+        'yahoo.com', 'wikipedia.org', 'reddit.com', 'stackoverflow.com',
+        'github.com', 'youtube.com', 'twitter.com', 'x.com', 'instagram.com',
+        'linkedin.com', 'tiktok.com', 'pinterest.com', 'cloudflare.com',
+        'akamai.com', 'tripadvisor.com', 'booking.com', 'airbnb.com',
+        'uber.com', 'shopify.com', 'myshopify.com', 'squarespace.com',
+        'wix.com', 'godaddy.com', 'salesforce.com', 'oracle.com',
+        'adobe.com', 'ibm.com', 'cisco.com', 'dell.com', 'hp.com',
+        'samsung.com', 'nike.com', 'adidas.com', 'zara.com', 'hm.com',
+        'bestbuy.com', 'costco.com', 'homedepot.com', 'lowes.com',
+        'macys.com', 'nordstrom.com', 'sephora.com', 'ulta.com',
+        'elle.com', 'vogue.com', 'nytimes.com', 'bbc.com', 'bbc.co.uk',
+        'cnn.com', 'reuters.com', 'bloomberg.com', 'forbes.com',
+        'chegg.com', 'coursera.org', 'udemy.com', 'spotify.com',
+        'twitch.tv', 'discord.com', 'whatsapp.com', 'telegram.org',
+        'zoom.us', 'slack.com', 'dropbox.com', 'box.com',
+        'stripe.com', 'braintreepayments.com', 'adyen.com',
+        'klarna.com', 'afterpay.com', 'affirm.com', 'sezzle.com',
+        'aliexpress.com', 'alibaba.com', 'wish.com', 'etsy.com',
+        'wayfair.com', 'overstock.com', 'newegg.com', 'bhphotovideo.com',
+        'ikea.com', 'uniqlo.com', 'asos.com', 'aboutyou.de', 'aboutyou.ro',
+        'zalando.com', 'zalando.de', 'zalando.fr', 'otto.de',
+        'cdiscount.com', 'fnac.com', 'darty.com', 'mediamarkt.de',
+        'saturn.de', 'bol.com', 'coolblue.nl', 'allegro.pl',
+        'mercadolibre.com', 'mercadolivre.com.br', 'flipkart.com',
+        'rakuten.co.jp', 'rakuten.com', 'jd.com', 'pinduoduo.com',
+        'lazada.com', 'shopee.com', 'coupang.com', 'gmarket.co.kr',
+        'dhl.com', 'fedex.com', 'ups.com', 'usps.com',
+        # Government / educational / non-commerce
+        'gov.uk', 'gouv.fr', 'service-public.gouv.fr', 'gov.au',
+        'edu', 'ac.uk', 'uni-', 'university',
+        # CDN / infrastructure
+        'unpkg.com', 'jsdelivr.net', 'cdnjs.com', 'amazonaws.com',
+        'azurewebsites.net', 'herokuapp.com', 'vercel.app', 'netlify.app',
+        'bitbucket.io', 'gitlab.io', 'github.io',
+    }
+
+    def _is_hardened_domain(self, domain: str) -> bool:
+        """Check if a domain belongs to a hardened/major platform."""
+        domain_lower = domain.lower().rstrip('.')
+        # Remove port if present
+        if ':' in domain_lower:
+            domain_lower = domain_lower.split(':')[0]
+        for hd in self._HARDENED_DOMAINS:
+            if domain_lower == hd or domain_lower.endswith('.' + hd):
+                return True
+        return False
+
     def get_unscanned_payment_sites(self, max_age_hours: int = 48, limit: int = 1000) -> list:
-        """Get payment sites that haven't been scanned recently."""
+        """Get payment sites prioritised for soft-target scanning.
+
+        Priority scoring (higher = scanned first):
+          +50  URL contains .php or .asp (custom backend, likely vulnerable)
+          +30  has_params = 1 (existing query parameters)
+          +20  gateway in (PrestaShop, OpenCart, Magento, WooCommerce, Ecommerce, BigCommerce)
+          +10  URL contains typical injectable params (?id=, ?pid=, ?cat=, etc.)
+          + confidence * 10  (existing confidence score)
+        Hard-skip: domains in _HARDENED_DOMAINS blacklist.
+        """
         cutoff = time.time() - (max_age_hours * 3600)
         with self._lock:
             conn = self._get_conn()
             cur = conn.execute("""
-                SELECT * FROM payment_sites
+                SELECT *,
+                    (CASE WHEN url LIKE '%.php%' OR url LIKE '%.asp%' THEN 50 ELSE 0 END)
+                  + (CASE WHEN has_params = 1 THEN 30 ELSE 0 END)
+                  + (CASE WHEN gateway IN ('PrestaShop','OpenCart','Magento','WooCommerce','Ecommerce','BigCommerce') THEN 20 ELSE 0 END)
+                  + (CASE WHEN url LIKE '%?id=%' OR url LIKE '%&id=%' OR url LIKE '%?pid=%'
+                         OR url LIKE '%?product_id=%' OR url LIKE '%?item=%' OR url LIKE '%?cat=%'
+                         OR url LIKE '%?category_id=%' OR url LIKE '%?order_id=%' THEN 10 ELSE 0 END)
+                  + CAST(confidence * 10 AS INTEGER)
+                  AS target_score
+                FROM payment_sites
                 WHERE active = 1 AND (last_scanned IS NULL OR last_scanned < ?)
-                ORDER BY confidence DESC, has_params DESC
+                ORDER BY target_score DESC, confidence DESC, has_params DESC
                 LIMIT ?
-            """, (cutoff, limit))
+            """, (cutoff, limit * 3))  # Fetch 3x to have room after blacklist filter
             cols = [d[0] for d in cur.description]
-            return [dict(zip(cols, row)) for row in cur.fetchall()]
+            rows = [dict(zip(cols, row)) for row in cur.fetchall()]
+
+        # Filter out hardened domains in Python (more flexible than SQL LIKE chains)
+        filtered = [r for r in rows if not self._is_hardened_domain(r['domain'])]
+        return filtered[:limit]
 
     def mark_payment_site_scanned(self, domain: str, sqli_found: bool = False,
                                    cards_found: bool = False):
