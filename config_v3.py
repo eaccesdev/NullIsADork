@@ -313,7 +313,7 @@ class DorkerConfig:
     # =============== SQL INJECTION SCANNER ===============
     sqli_enabled: bool = True
     sqli_timeout: int = 12
-    sqli_max_concurrent: int = 500  # v11b: 1500→500 — prevent conntrack overflow when combined with 60s stage timeout
+    sqli_max_concurrent: int = 150  # v12b: 500→150 — v12 bypass creates ~180 reqs/URL, 500 was too many outbound conns
     sqli_delay: int = 3  # For time-based injection (3s sufficient to distinguish from jitter)
     sqli_techniques: List[str] = field(
         default_factory=lambda: ["error", "union", "boolean", "time"]
@@ -519,7 +519,7 @@ class DorkerConfig:
     # =============== PAYMENT SITE SCANNER (v11) ===============
     pay_scan_interval: int = 1200     # 20 min — how often the dedicated scanner loop runs
     pay_scan_batch: int = 500         # Sites per batch from DB (59K+ backlog)
-    pay_scan_concurrent: int = 15     # v11b: 30→15 — 30×180s saturated conntrack, halve to prevent SSH lockout
+    pay_scan_concurrent: int = 5      # v12b: 15→5 — v12 bypass fires ~180 payloads/URL, 15×180=2700 killed SSH
     pay_rescan_hours: int = 48        # Hours before a scanned site becomes eligible again
 
     # =============== CIRCUIT BREAKER ===============
