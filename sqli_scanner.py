@@ -827,9 +827,11 @@ class SQLiScanner:
         _SKIP_PARAMS = frozenset({
             'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
             'fbclid', 'gclid', 'msclkid', 'ref', 'source',
+            'srsltid', 'msockid', 'dclid', 'wbraid', 'gbraid',  # v12b: Google/tracking IDs
             'hl', 'lang', 'language', 'locale', 'theme', 'style', 'color',
             'callback', 'jsonp', '_', 'timestamp', 'v', 'ver', 'version',
             'tmpl', 'template', 'print', 'layout', 'format',
+            'route', 'task', 'option', 'controller', 'module',  # v12b: CMS framework routing
         })
         scored = []
         for name in params:
