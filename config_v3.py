@@ -313,7 +313,7 @@ class DorkerConfig:
     # =============== SQL INJECTION SCANNER ===============
     sqli_enabled: bool = True
     sqli_timeout: int = 12
-    sqli_max_concurrent: int = 150  # v12b: 500→150 — v12 bypass creates ~180 reqs/URL, 500 was too many outbound conns
+    sqli_max_concurrent: int = 500  # v13: 150→500 — new server has better network/conntrack capacity
     sqli_delay: int = 3  # For time-based injection (3s sufficient to distinguish from jitter)
     sqli_techniques: List[str] = field(
         default_factory=lambda: ["error", "union", "boolean", "time"]
@@ -484,7 +484,7 @@ class DorkerConfig:
     cycle_max_time: int = 7200  # BEAST MODE: 2 hour cycles
     cycle_max_urls: int = 80000  # v10m: 30k→80k — 41GB free RAM, process massive URL batches
     pool_refresh_cycles: int = 10  # v7.9: Rebuild master dork pool every N cycles
-    url_process_timeout: int = 120  # v11b: 120s — 180s saturated conn table, 120 is enough for 60s SQLi + early dump
+    url_process_timeout: int = 180  # v13: 120→180 — new server is faster, can afford longer timeouts
     recon_time_budget: float = 30.0  # v8.4: max seconds for recon stages before skipping to SQLi
 
     # v10f: Max retries per URL before giving up (was unset, defaulted to 3)
@@ -493,7 +493,7 @@ class DorkerConfig:
     scanner_gather_timeout: float = 60.0
     # v10l: 62GB RAM server — raise memory ceiling to 16GB to let all subsystems breathe
     # Old 4GB cap triggered false alarms, browser-kill cycles. 16GB is 25% of 62GB, safe.
-    max_memory_mb: int = 48000  # v10m: 16GB→48GB — use 77% of 62GB, prevent false OOM kills
+    max_memory_mb: int = 64000  # v13: 48000→64000 — new server has more RAM available
 
     # =============== STORAGE ===============
     found_sites_file: str = "found_sites.json"
@@ -512,14 +512,14 @@ class DorkerConfig:
     engine_health_cooldown: int = 120  # BEAST MODE: faster engine recovery
 
     # =============== CONCURRENT PROCESSING ===============
-    concurrent_url_limit: int = 600  # v10m: 300→600 — 41GB free, each worker ~15MB, 600×15MB=9GB
+    concurrent_url_limit: int = 1000  # v13: 600→1000 — new server has more RAM, can handle more concurrent URLs
     dork_batch_size: int = 160  # v10m: 80→160 — 48 parallel engines can consume larger batches
     flaresolverr_fallback: bool = True  # Use FlareSolverr when aiohttp gets few pages
 
     # =============== PAYMENT SITE SCANNER (v11) ===============
     pay_scan_interval: int = 1200     # 20 min — how often the dedicated scanner loop runs
     pay_scan_batch: int = 500         # Sites per batch from DB (59K+ backlog)
-    pay_scan_concurrent: int = 5      # v12b: 15→5 — v12 bypass fires ~180 payloads/URL, 15×180=2700 killed SSH
+    pay_scan_concurrent: int = 20     # v13: 5→20 — new server has better CPU/cores, can handle more concurrent
     pay_rescan_hours: int = 48        # Hours before a scanned site becomes eligible again
 
     # =============== CIRCUIT BREAKER ===============
