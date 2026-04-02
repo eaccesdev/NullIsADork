@@ -347,43 +347,60 @@ class DeepSiteScanner:
         return urls
 
     def format_result(self, result: Dict) -> str:
-        """Format scan result for display."""
-        output = []
-        output.append("━━━━━━━━━━━━━━━━━━━━")
-        output.append("🔍 Deep Site Scan Result")
-        output.append("━━━━━━━━━━━━━━━━━━━━")
-        output.append(f"🌐 URL: {result['url']}")
-        output.append(f"📄 Pages Scanned: {result['pages_scanned']}")
+        """Format scan result for Telegram (condensed, card-checker focused)."""
+        if not result or result['pages_scanned'] == 0:
+            return ""
 
-        if result['platform']:
-            output.append(f"Platform: {result['platform']}")
+        parts = []
+        
+        # URL first (most important)
+        url = result['url']
+        if len(url) > 60:
+            url = url[:60] + "..."
+        parts.append(f"🔗 {url}")
 
-        if result['gateways']:
-            output.append(f"Gateways: {', '.join(result['gateways'])}")
+        # Gateway info (primary focus for card checkers)
+        gateways = result.get("gateways", [])
+        form_type = result.get("form_type", "Web")
+        
+        if gateways:
+            parts.append(f"💳 {' | '.join(gateways)} ({form_type})")
+        else:
+            parts.append(f"💳 {form_type}")
 
-        if result['form_type']:
-            output.append(f"Form Type: {result['form_type']}")
+        # Gateway keys (CRITICAL)
+        keys = result.get("gateway_keys", [])
+        if keys:
+            key_lines = []
+            for key_data in keys[:5]:  # Limit to 5 keys max
+                key_type = key_data.get("type", "").split()[-1]  # Get just the key type
+                value = key_data.get("value", "")
+                if len(value) > 25:
+                    value = value[:25] + "..."
+                key_lines.append(f"  {key_type}: `{value}`")
+            
+            if key_lines:
+                parts.append("🔑 Keys:")
+                parts.extend(key_lines)
 
-        output.append(f"AJAX: {'✅ Found' if result['ajax'] else '❌ None'}")
-        output.append(f"Nonce: {'✅ Found' if result['nonce'] else '❌ None'}")
-        output.append(f"Captcha: {'✅ ' + result['captcha'] if result['captcha'] else '❌ None'}")
+        # Technical indicators
+        indicators = []
+        if result.get("ajax"):
+            indicators.append("AJAX✓")
+        if result.get("nonce"):
+            indicators.append("Nonce✓")
+        if result.get("captcha"):
+            indicators.append(f"CAPTCHA: {result['captcha']}")
+        
+        if indicators:
+            parts.append(f"⚙️ {' | '.join(indicators)}")
 
-        if result['protection']:
-            output.append("Protection:")
-            for key, value in result['protection'].items():
-                output.append(f"  {key}: {value}")
+        # Other useful data
+        other = result.get("other", [])
+        if other:
+            for item in other[:2]:  # Max 2 items
+                if len(item) > 70:
+                    item = item[:70] + "..."
+                parts.append(f"📋 {item}")
 
-        if result['gateway_keys']:
-            output.append(f"🔑 Gateway Keys ({len(result['gateway_keys'])}):")
-            for key in result['gateway_keys']:
-                output.append(f"  {key['type']}")
-                output.append(f"  {key['value']}")
-                output.append(f"  📍 {key['location']}")
-                output.append("")
-
-        if result['other']:
-            output.append(f"🔐 Other ({len(result['other'])}):")
-            for item in result['other']:
-                output.append(f"  {item}")
-
-        return "\n".join(output)
+        return "\n".join(filter(None, parts))
