@@ -167,6 +167,7 @@ from engines import MultiSearch
 from waf_detector import WAFDetector, ProtectionInfo
 from sqli_scanner import SQLiScanner, SQLiResult
 from sqli_dumper import SQLiDumper, DumpedData
+from deep_site_scanner import DeepSiteScanner
 from secret_extractor import SecretExtractor, ExtractedSecret
 from reporter import TelegramReporter
 from persistence import DorkerDB
@@ -973,6 +974,9 @@ class MadyDorkerPipeline:
         self.cred_tester = self.credential_tester if self.credential_tester else (
             CredentialTester(config=self.config) if HAS_CRED_TESTER and getattr(self.config, 'credential_test_enabled', True) else None
         )
+
+        # Deep Site Scanner for payment/donation sites
+        self.deep_site_scanner = DeepSiteScanner(config=self.config)
 
         _v911_scanners = [self.cmdi_scanner, self.upload_scanner, self.idor_scanner,
                           self.takeover_scanner, self.cloud_misconfig_scanner, self.cred_tester]
@@ -7058,6 +7062,17 @@ class MadyDorkerPipeline:
                     # Mark each site in sub-batch as scanned, detect findings per-domain
                     for site in sub_batch:
                         _dom = site['domain']
+                        stored_url = site['url']
+
+                        # Perform deep site scan for payment/donation sites
+                        try:
+                            deep_result = await self.deep_site_scanner.scan_site(stored_url)
+                            if deep_result:
+                                formatted_output = self.deep_site_scanner.format_result(deep_result)
+                                logger.info(f"[DeepScan] {_dom}: {formatted_output}")
+                        except Exception as e:
+                            logger.debug(f"[DeepScan] Failed to scan {_dom}: {e}")
+
                         # Check for SQLi findings on this domain (from global tracker)
                         _has_sqli = any(
                             _dom in (v.get('url', '') or '')
