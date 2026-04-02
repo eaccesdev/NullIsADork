@@ -11,6 +11,7 @@ Usage:
 from __future__ import annotations
 
 import asyncio
+import os
 import signal
 import sys
 from typing import Optional
@@ -56,13 +57,17 @@ def main(config: DorkerConfig = None):
     """Boot MadyDorker — with or without a Telegram bot interface."""
     config = config or DorkerConfig()
 
-    if not config.telegram_bot_token:
+    # Allow HEADLESS_MODE env var to skip Telegram requirement
+    headless_override = os.getenv("HEADLESS_MODE", "").lower() in ("1", "true", "yes")
+    
+    if not config.telegram_bot_token and not headless_override:
         logger.error(
-            "No bot token configured! Set DORKER_BOT_TOKEN or update config_v3.py"
+            "No bot token configured! Set DORKER_BOT_TOKEN or use HEADLESS_MODE=1"
         )
         sys.exit(1)
 
     # --- Headless mode (no python-telegram-bot) ---
+    # Check if telegram module is available
     try:
         from telegram import Update  # noqa: F401
         from telegram.ext import (
@@ -76,11 +81,16 @@ def main(config: DorkerConfig = None):
         HAS_PTB = True
     except ImportError:
         HAS_PTB = False
-
-    if not HAS_PTB:
-        logger.warning(
-            "python-telegram-bot not installed, running pipeline without bot interface"
-        )
+    
+    run_headless = headless_override or not HAS_PTB
+    
+    if run_headless:
+        if headless_override:
+            logger.info("[HEADLESS] Running in headless mode (TELEGRAM disabled)")
+        else:
+            logger.warning(
+                "python-telegram-bot not installed, running pipeline without bot interface"
+            )
         p = get_pipeline(config)
 
         async def _headless_run():
