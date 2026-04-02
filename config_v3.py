@@ -16,7 +16,8 @@ logger = logging.getLogger("madydorker.config")
 # Auto-load .env file if python-dotenv is installed
 try:
     from dotenv import load_dotenv
-    load_dotenv()
+    # Load from script directory, not current working directory
+    load_dotenv(Path(__file__).parent / ".env")
 except ImportError:
     pass
 
