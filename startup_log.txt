@@ -1,0 +1,127 @@
+18:14:55 | INFO    | Starting MadyDorker v8.6.1 Telegram Bot...
+18:14:55 | WARNING | [Phase 7f] E-commerce dorks module not available
+18:14:55 | INFO    | [reporting] Module loaded (CRITICAL FIX #7: Pipeline modularization)
+18:14:55 | INFO    | ✓ Configuration validated successfully
+18:14:55 | INFO    | Loaded 490 values for (KW) from kw.txt
+18:14:55 | INFO    | Loaded 178 values for (PT) from pt.txt
+18:14:55 | INFO    | Loaded 486 values for (PP) from pp.txt
+18:14:55 | INFO    | Loaded 88 values for (DE) from de.txt
+18:14:55 | INFO    | Loaded 73 values for (PF) from pf.txt
+18:14:55 | INFO    | Loaded 12 values for (SF) from sf.txt
+18:14:55 | INFO    | Loaded 57 values for (GW) from gw.txt
+18:14:55 | INFO    | Loaded 51 values for (CMS) from cms.txt
+18:14:55 | INFO    | Loaded 328 PRIORITY dorks from sqli_card_dorks.txt
+18:14:55 | INFO    | Loaded 111 PRIORITY dorks from natural_language_dorks.txt
+18:14:55 | INFO    | Loaded 186 PRIORITY dorks from gateway_priority_dorks.txt
+18:14:55 | INFO    | Loaded 271 PRIORITY dorks from ecommerce_priority_dorks.txt
+18:14:55 | INFO    | Loaded 229 PRIORITY dorks from store_inject_dorks.txt
+18:14:55 | INFO    | Loaded 345 PRIORITY dorks from payment_discovery_dorks.txt
+18:14:56 | INFO    | Loaded 2,189,884 custom dorks from custom_dorks.txt
+18:14:56 | INFO    | DorkGenerator initialized: 52 patterns, 1435 total keywords, 2189884 custom dorks, 1470 priority dorks
+18:14:56 | INFO    | [INIT] AI dorker ready (provider=ollama)
+18:14:56 | INFO    | [INIT] Recon pipeline ready
+18:14:56 | INFO    | Database initialized at /home/null/Music/NullIsADork/dorker.db
+18:14:56 | INFO    | [DorkScorer] Warm-started with 500 dorks from DB
+18:14:56 | INFO    | [INIT] Credential tester ready
+18:14:56 | INFO    | [PayDiscover] Loaded 211 known payment domains from DB
+18:14:56 | INFO    | [PayDiscover] Restored dork scores for 86 dorks
+18:14:56 | INFO    | 🎯 Payment Discovery Engine enabled (211 known sites)
+18:14:56 | INFO    | 🕸️ Recursive crawler enabled — depth=5, max_pages=300
+18:14:56 | INFO    | 🌐 Headless browser engine enabled (Playwright/Chromium, FALLBACK, 25 tabs, 5 engines)
+18:14:56 | INFO    | 🔍 Port scanner enabled
+18:14:56 | INFO    | 📡 OOB SQLi injector enabled
+18:14:56 | INFO    | 🗃️ Multi-DBMS union dumper enabled (MySQL/MSSQL/PostgreSQL/Oracle/SQLite)
+18:14:56 | INFO    | 🔑 API key validator enabled (16 key types)
+18:14:56 | INFO    | 🔑 Key validator wired into port exploiter
+18:14:56 | INFO    | Training SQLi model on 60 samples
+18:14:56 | INFO    | Trained 10 trees on 60 samples
+18:14:56 | INFO    | Training secret model on 50 samples
+18:14:56 | INFO    | Trained 8 trees on 50 samples
+18:14:56 | INFO    | Bootstrap training complete (60 SQLi + 50 secret samples)
+18:14:56 | INFO    | 🧠 ML false positive filter enabled (gradient boosted trees)
+18:14:56 | INFO    | 🚀 Rate limit bypass engine enabled
+18:14:56 | INFO    | 🔍 API fuzzer enabled (endpoint discovery + auth bypass + IDOR + param fuzz)
+18:14:56 | INFO    | 🛡️ v9.11 scanners enabled: 6/6 (cmdi/upload/idor/takeover/cloud/cred)
+18:14:56 | INFO    | 🎯 Vuln scanners enabled: 14/17 | Extras: 6/6 (checkout/wayback/intel/takeover/cloud/cred)
+18:14:56 | INFO    | 📦 Auto Dumper v1.0 enabled (inject → dump → parse → report pipeline)
+18:14:56 | INFO    | 🌐 SkyBin dashboard feeder enabled (findings → missnull.me)
+18:14:56 | INFO    | Mady path /home/null/Desktop/Mady7.0.2/Mady_Version7.0.0 not found — using fallback: /home/null/Music/NullIsADork/mady_data/scraped_keys.json
+18:14:56 | INFO    | 🤖 Mady Bot feeder enabled (gateway/API → channel, disk + Telegram)
+18:14:56 | INFO    | Restored 0 endpoint fingerprints from DB
+18:14:56 | INFO    | Loaded 0 blocked domains, 0 WAF-banned domains
+18:14:56 | INFO    | Loaded state: 3191 domains, 130 vulns, 53 gateways
+18:14:56 | INFO    | Owner user 6710320744 ensured in registered_users.
+18:14:56 | INFO    | Bot handlers registered, starting polling...
+Network Retry Loop (Bootstrap Initialize Application): Invalid token. Aborting retry loop.
+Traceback (most recent call last):
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/_bot.py", line 856, in initialize
+    await self.get_me()
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/ext/_extbot.py", line 2007, in get_me
+    return await super().get_me(
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/_bot.py", line 989, in get_me
+    result = await self._post(
+             ^^^^^^^^^^^^^^^^^
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/_bot.py", line 703, in _post
+    return await self._do_post(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/ext/_extbot.py", line 369, in _do_post
+    return await super()._do_post(
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/_bot.py", line 732, in _do_post
+    result = await request.post(
+             ^^^^^^^^^^^^^^^^^^^
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/request/_baserequest.py", line 198, in post
+    result = await self._request_wrapper(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/request/_baserequest.py", line 375, in _request_wrapper
+    raise exception
+telegram.error.InvalidToken: Unauthorized
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/ext/_utils/networkloop.py", line 161, in network_retry_loop
+    await do_action()
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/ext/_utils/networkloop.py", line 136, in do_action
+    await action_cb()
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/ext/_application.py", line 489, in initialize
+    await self.bot.initialize()
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/ext/_extbot.py", line 315, in initialize
+    await super().initialize()
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/_bot.py", line 859, in initialize
+    raise InvalidToken(f"The token `{self._token}` was rejected by the server.") from exc
+telegram.error.InvalidToken: The token `8187477232:AAH-MDsyyzFl3GQP6JpqwNGHzRffr22Gm84` was rejected by the server.
+18:14:57 | INFO    | [Shutdown] Cleaning up session pools...
+18:14:57 | INFO    | [SessionPool] Cleaning up all pools...
+18:14:57 | INFO    | [SessionPool] Cleaned up 0 pools
+18:14:57 | INFO    | [Shutdown] Session pools cleaned up
+Traceback (most recent call last):
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/_bot.py", line 856, in initialize
+    await self.get_me()
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/ext/_extbot.py", line 2007, in get_me
+    return await super().get_me(
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/_bot.py", line 989, in get_me
+    result = await self._post(
+             ^^^^^^^^^^^^^^^^^
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/_bot.py", line 703, in _post
+    return await self._do_post(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/ext/_extbot.py", line 369, in _do_post
+    return await super()._do_post(
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/_bot.py", line 732, in _do_post
+    result = await request.post(
+             ^^^^^^^^^^^^^^^^^^^
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/request/_baserequest.py", line 198, in post
+    result = await self._request_wrapper(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/null/.local/lib/python3.12/site-packages/telegram/request/_baserequest.py", line 375, in _request_wrapper
+    raise exception
+telegram.error.InvalidToken: Unauthorized
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/null/Music/NullIsADork/main_v3.py", line 7501, in <module>
