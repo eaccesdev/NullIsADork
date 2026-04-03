@@ -217,6 +217,27 @@ class DorkerConfig:
     proxy_timeout: int = 15
     rotate_proxy_every: int = 5  # Legacy (unused with new manager)
 
+    # =============== PROXY ROTATION v2.0 (NEW — Currently Disabled) ===============
+    enable_proxy_rotation: bool = False  # v15: Set True to activate advanced proxy rotation
+    proxy_rotation_strategy: str = "performance_weighted"  # geographic_diversity, latency_optimized, sticky_per_domain, failover_chain
+    proxy_rotation_sticky_threshold: int = 3  # Requests per domain before rotating
+    proxy_rotation_failover_chain: int = 3  # Proxies to try on failure
+    
+    # =============== PHASE 1 INTEGRATION (Playwright + Google Search + Async Queue) ===============
+    # v15.0: Phase 1 architecture — async rendering, intelligent search, non-blocking operations
+    phase1_enabled: bool = True  # Enable Playwright browser engine
+    phase1_browser_workers: int = 10  # Concurrent browser workers
+    phase1_google_search_enabled: bool = True  # Enable stealthy Google dork searching
+    phase1_google_search_delay_min: float = 1.0  # Minimum delay between searches (seconds)
+    phase1_google_search_delay_max: float = 3.0  # Maximum delay between searches (seconds)
+    phase1_async_queue_enabled: bool = True  # Enable async task queue
+    phase1_async_queue_workers: int = 10  # Concurrent task workers
+    phase1_async_queue_priority_support: bool = True  # Support HIGH/NORMAL/LOW priority
+    phase1_output_handler_enabled: bool = True  # Enable smart output formatting
+    phase1_access_control_enabled: bool = True  # Enable RBAC and user tracking
+    phase1_access_control_rate_limit: bool = True  # Enable per-user rate limiting
+    phase1_access_control_rate_limit_per_user: int = 100  # Max requests per user per hour
+    
     # =============== FIRECRAWL ===============
     firecrawl_api_key: str = os.getenv("FIRECRAWL_API_KEY", "")
     firecrawl_enabled: bool = True
