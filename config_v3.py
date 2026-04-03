@@ -238,6 +238,50 @@ class DorkerConfig:
     phase1_access_control_rate_limit: bool = True  # Enable per-user rate limiting
     phase1_access_control_rate_limit_per_user: int = 100  # Max requests per user per hour
     
+    # =============== PHASE 2 INTEGRATION (Celery + Redis - Distributed Task Queue) ===============
+    # v15.1: Phase 2 architecture — distributed task execution across multiple worker nodes
+    phase2_enabled: bool = os.getenv("PHASE2_ENABLED", "0") == "1"  # Distributed Celery queue
+    phase2_use_celery: bool = True  # Use Celery for task distribution (vs local asyncio)
+    
+    # Redis Configuration (message broker + result backend)
+    redis_host: str = os.getenv("REDIS_HOST", "localhost")
+    redis_port: int = _safe_int("REDIS_PORT", 6379)
+    redis_db: int = _safe_int("REDIS_DB", 0)
+    redis_password: str = os.getenv("REDIS_PASSWORD", "")
+    redis_connection_pool_size: int = _safe_int("REDIS_POOL_SIZE", 10)
+    redis_connection_pool_timeout: int = _safe_int("REDIS_POOL_TIMEOUT", 5)
+    
+    # Celery Configuration
+    celery_worker_processes: int = _safe_int("CELERY_WORKER_PROCESSES", 4)
+    celery_worker_concurrency: int = _safe_int("CELERY_WORKER_CONCURRENCY", 4)
+    celery_prefetch_multiplier: int = _safe_int("CELERY_PREFETCH_MULTIPLIER", 1)
+    celery_max_tasks_per_child: int = _safe_int("CELERY_MAX_TASKS_PER_CHILD", 1000)
+    
+    # Task Configuration
+    celery_task_serializer: str = "json"  # json, pickle, msgpack
+    celery_result_expires: int = _safe_int("CELERY_RESULT_EXPIRES", 3600)  # 1 hour
+    celery_task_max_retries: int = _safe_int("CELERY_MAX_RETRIES", 3)
+    celery_task_default_retry_delay: int = _safe_int("CELERY_RETRY_DELAY", 60)  # seconds
+    
+    # Time Limits
+    celery_task_soft_limit: int = _safe_int("CELERY_SOFT_LIMIT", 300)  # 5 minutes
+    celery_task_hard_limit: int = _safe_int("CELERY_HARD_LIMIT", 600)  # 10 minutes
+    
+    # Queue Routing (priority-based task distribution)
+    celery_default_queue: str = "default"
+    celery_priority_queues: List[str] = field(
+        default_factory=lambda: ["priority", "scanning", "dumps", "default"]
+    )
+    
+    # Worker Pool Management
+    celery_worker_pool_size: int = _safe_int("CELERY_POOL_SIZE", 1)  # Number of worker processes
+    celery_worker_autoscale: Optional[str] = os.getenv("CELERY_AUTOSCALE", None)  # e.g., "10,3"
+    
+    # Monitoring & Metrics
+    celery_monitor_enabled: bool = os.getenv("CELERY_MONITOR_ENABLED", "1") == "1"
+    celery_monitor_interval: int = _safe_int("CELERY_MONITOR_INTERVAL", 10)  # seconds
+    celery_track_started: bool = True  # Track task start events
+    
     # =============== FIRECRAWL ===============
     firecrawl_api_key: str = os.getenv("FIRECRAWL_API_KEY", "")
     firecrawl_enabled: bool = True

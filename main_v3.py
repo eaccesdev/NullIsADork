@@ -355,6 +355,16 @@ except ImportError:
     logger.warning("Phase 1 integration not available")
 
 
+# ═══════════════ PHASE 2 INTEGRATION (v15.1) ═══════════════
+# Celery + Redis Distributed Task Queue, Worker Pool, Monitoring
+try:
+    from phase2_integration_bridge import get_phase2_bridge, Phase2IntegrationBridge
+    HAS_PHASE2 = True
+except ImportError:
+    HAS_PHASE2 = False
+    logger.warning("Phase 2 integration not available")
+
+
 # ═══════════════ MEMORY BOUNDS (v5.0) ═══════════════
 # Canonical implementations in pipeline/utilities.py (Step 3 dedup)
 from pipeline.utilities import MemoryMonitor
@@ -436,6 +446,7 @@ class MadyDorkerPipeline:
         self._init_auto_dumper()
         self._init_memory_state()
         self._init_phase1()
+        self._init_phase2()
         self._load_state()
 
     # ── Sub-initializers (extracted from monolithic __init__) ──────────────
@@ -1159,6 +1170,28 @@ class MadyDorkerPipeline:
                 logger.debug("Phase 1 not installed")
             elif not self.config.phase1_enabled:
                 logger.debug("Phase 1 disabled in config")
+
+    def _init_phase2(self):
+        """Initialize Phase 2 integration bridge (Celery + Redis distributed tasks)."""
+        self.phase2_bridge = None
+        self.phase2_status = None
+        if HAS_PHASE2 and self.config.phase2_enabled:
+            try:
+                # Phase 2 bridge will be fully initialized asynchronously in start()
+                # Here we just set up the placeholder and verify config
+                logger.info(
+                    f"[INIT] Phase 2 bridge will initialize on startup "
+                    f"(redis={self.config.redis_host}:{self.config.redis_port}, "
+                    f"workers={self.config.celery_worker_concurrency}, "
+                    f"queues={self.config.celery_priority_queues})"
+                )
+            except Exception as e:
+                logger.warning(f"Phase 2 initialization failed: {e}")
+        else:
+            if not HAS_PHASE2:
+                logger.debug("Phase 2 not installed")
+            elif not self.config.phase2_enabled:
+                logger.debug("Phase 2 disabled in config")
 
     def hot_reload(self) -> dict:
         """Hot-reload scanner modules without restarting the pipeline.
@@ -6501,6 +6534,27 @@ class MadyDorkerPipeline:
                 logger.error(f"Phase 1 initialization failed: {e}")
                 self.phase1_bridge = None
 
+        # v15.1: Initialize Phase 2 distributed task queue (Celery + Redis)
+        if HAS_PHASE2 and self.config.phase2_enabled:
+            try:
+                self.phase2_bridge = await get_phase2_bridge(
+                    phase1_bridge=self.phase1_bridge,
+                )
+                self.phase2_status = await self.phase2_bridge.get_status()
+                if self.phase2_status.broker_connected:
+                    logger.info(
+                        f"✅ Phase 2 bridge ready: "
+                        f"{self.phase2_status.total_workers} workers, "
+                        f"broker connected"
+                    )
+                else:
+                    logger.warning(f"⚠️  Phase 2 broker not connected, falling back to local tasks")
+            except Exception as e:
+                logger.error(f"Phase 2 initialization failed: {e}")
+                self.phase2_bridge = None
+        else:
+            self.phase2_bridge = None
+
         # v7.9: All startup work inside try block to prevent silent death
         status_task = None
         export_task = None
@@ -6710,6 +6764,14 @@ class MadyDorkerPipeline:
                 logger.info("✅ Phase 1 bridge shut down")
             except Exception as e:
                 logger.error(f"Phase 1 shutdown error: {e}")
+        
+        # v15.1: Shutdown Phase 2 components
+        if self.phase2_bridge:
+            try:
+                await self.phase2_bridge.shutdown()
+                logger.info("✅ Phase 2 bridge shut down")
+            except Exception as e:
+                logger.error(f"Phase 2 shutdown error: {e}")
         
         self.running = False
         self._save_state()
