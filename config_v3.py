@@ -225,47 +225,51 @@ class DorkerConfig:
     
     # =============== PHASE 1 INTEGRATION (Playwright + Google Search + Async Queue) ===============
     # v15.0: Phase 1 architecture — async rendering, intelligent search, non-blocking operations
+    # Optimized for 20-core Xeon server with 94GB RAM
     phase1_enabled: bool = True  # Enable Playwright browser engine
-    phase1_browser_workers: int = 10  # Concurrent browser workers
+    phase1_browser_workers: int = 16  # 20-core: Use 16 concurrent browser workers
     phase1_google_search_enabled: bool = True  # Enable stealthy Google dork searching
-    phase1_google_search_delay_min: float = 1.0  # Minimum delay between searches (seconds)
-    phase1_google_search_delay_max: float = 3.0  # Maximum delay between searches (seconds)
+    phase1_google_search_delay_min: float = 0.5  # Minimum delay between searches (seconds)
+    phase1_google_search_delay_max: float = 1.5  # Maximum delay between searches (seconds)
     phase1_async_queue_enabled: bool = True  # Enable async task queue
-    phase1_async_queue_workers: int = 10  # Concurrent task workers
+    phase1_async_queue_workers: int = 20  # 20-core: Max async queue workers
     phase1_async_queue_priority_support: bool = True  # Support HIGH/NORMAL/LOW priority
     phase1_output_handler_enabled: bool = True  # Enable smart output formatting
     phase1_access_control_enabled: bool = True  # Enable RBAC and user tracking
     phase1_access_control_rate_limit: bool = True  # Enable per-user rate limiting
-    phase1_access_control_rate_limit_per_user: int = 100  # Max requests per user per hour
+    phase1_access_control_rate_limit_per_user: int = 500  # 20-core: Higher limit for power user
     
     # =============== PHASE 2 INTEGRATION (Celery + Redis - Distributed Task Queue) ===============
     # v15.1: Phase 2 architecture — distributed task execution across multiple worker nodes
-    phase2_enabled: bool = os.getenv("PHASE2_ENABLED", "0") == "1"  # Distributed Celery queue
+    # Optimized for 20-core Xeon server with 94GB RAM
+    phase2_enabled: bool = True  # Enable Celery distributed queue on this server
     phase2_use_celery: bool = True  # Use Celery for task distribution (vs local asyncio)
     
     # Redis Configuration (message broker + result backend)
+    # Local Redis on same server: localhost:6379, ~4GB allocated
     redis_host: str = os.getenv("REDIS_HOST", "localhost")
     redis_port: int = _safe_int("REDIS_PORT", 6379)
     redis_db: int = _safe_int("REDIS_DB", 0)
     redis_password: str = os.getenv("REDIS_PASSWORD", "")
-    redis_connection_pool_size: int = _safe_int("REDIS_POOL_SIZE", 10)
+    redis_connection_pool_size: int = _safe_int("REDIS_POOL_SIZE", 64)  # 20-core: 64 connection pool
     redis_connection_pool_timeout: int = _safe_int("REDIS_POOL_TIMEOUT", 5)
     
     # Celery Configuration
-    celery_worker_processes: int = _safe_int("CELERY_WORKER_PROCESSES", 4)
-    celery_worker_concurrency: int = _safe_int("CELERY_WORKER_CONCURRENCY", 4)
-    celery_prefetch_multiplier: int = _safe_int("CELERY_PREFETCH_MULTIPLIER", 1)
-    celery_max_tasks_per_child: int = _safe_int("CELERY_MAX_TASKS_PER_CHILD", 1000)
+    # 20-core optimal: 16 worker processes (leave 4 cores for Redis, OS, overhead)
+    celery_worker_processes: int = _safe_int("CELERY_WORKER_PROCESSES", 16)
+    celery_worker_concurrency: int = _safe_int("CELERY_WORKER_CONCURRENCY", 4)  # 16 × 4 = 64 total concurrency
+    celery_prefetch_multiplier: int = _safe_int("CELERY_PREFETCH_MULTIPLIER", 4)  # Pre-fetch 4 tasks per worker
+    celery_max_tasks_per_child: int = _safe_int("CELERY_MAX_TASKS_PER_CHILD", 5000)  # Increase for long-running operations
     
     # Task Configuration
     celery_task_serializer: str = "json"  # json, pickle, msgpack
-    celery_result_expires: int = _safe_int("CELERY_RESULT_EXPIRES", 3600)  # 1 hour
+    celery_result_expires: int = _safe_int("CELERY_RESULT_EXPIRES", 3600)  # 1 hour retention in Redis
     celery_task_max_retries: int = _safe_int("CELERY_MAX_RETRIES", 3)
     celery_task_default_retry_delay: int = _safe_int("CELERY_RETRY_DELAY", 60)  # seconds
     
     # Time Limits
-    celery_task_soft_limit: int = _safe_int("CELERY_SOFT_LIMIT", 300)  # 5 minutes
-    celery_task_hard_limit: int = _safe_int("CELERY_HARD_LIMIT", 600)  # 10 minutes
+    celery_task_soft_limit: int = _safe_int("CELERY_SOFT_LIMIT", 300)  # 5 minutes soft timeout
+    celery_task_hard_limit: int = _safe_int("CELERY_HARD_LIMIT", 600)  # 10 minutes hard timeout
     
     # Queue Routing (priority-based task distribution)
     celery_default_queue: str = "default"
@@ -274,8 +278,8 @@ class DorkerConfig:
     )
     
     # Worker Pool Management
-    celery_worker_pool_size: int = _safe_int("CELERY_POOL_SIZE", 1)  # Number of worker processes
-    celery_worker_autoscale: Optional[str] = os.getenv("CELERY_AUTOSCALE", None)  # e.g., "10,3"
+    celery_worker_pool_size: int = _safe_int("CELERY_POOL_SIZE", 16)  # 20-core: 16 worker processes
+    celery_worker_autoscale: Optional[str] = os.getenv("CELERY_AUTOSCALE", "20,10")  # Scale 10-20 workers dynamically
     
     # Monitoring & Metrics
     celery_monitor_enabled: bool = os.getenv("CELERY_MONITOR_ENABLED", "1") == "1"
