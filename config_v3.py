@@ -187,8 +187,8 @@ class DorkerConfig:
     engine_shuffle: bool = True
     engine_fallback: bool = True
 
-    # =============== PROXY ===============
-    use_proxies: bool = True
+    # =============== PROXY (Disabled - using rate-limiting instead) ===============
+    use_proxies: bool = False  # v14.1: Disabled — using rate-limiting + user-agent rotation instead
     # Premium proxy via env var (host:port:user:pass) — never hardcode credentials
     proxy_url: str = os.getenv("PROXY_URL", "")
     # Residential proxy for premium engines (DDG/Bing/Google/Brave/Startpage)
@@ -409,6 +409,17 @@ class DorkerConfig:
     # v7.0 F.4: Optional Discord/Slack webhooks (leave empty to disable)
     discord_webhook: str = ""
     slack_webhook: str = ""
+
+    # =============== SKYBIN DASHBOARD (DISABLED) ===============
+    skybin_feed: bool = False  # v14.1: Disabled — user no longer maintains skybin setup
+    skybin_api_url: str = "http://127.0.0.1:8082"  # Internal API (unused when skybin_feed=False)
+
+    # =============== RATE-LIMITING & ANTI-DETECTION ===============
+    enable_rate_limiting: bool = True
+    rate_limit_delay_base: float = 2.0  # Base delay between requests (seconds)
+    rate_limit_backoff_multiplier: float = 1.5  # Exponential backoff multiplier on 429/503
+    rate_limit_max_delay: float = 60.0  # Max delay (prevents infinite backoff)
+    enable_user_agent_rotation: bool = True  # Rotate user-agents to avoid detection
 
     # =============== DOMAIN REVISIT & URL DEDUP ===============
     domain_revisit_hours: int = (

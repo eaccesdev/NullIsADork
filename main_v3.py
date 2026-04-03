@@ -1029,8 +1029,9 @@ class MadyDorkerPipeline:
             )
 
         # SkyBin Dashboard Feeder — posts findings to missnull.me paste board
+        # v14.1: DISABLED — user no longer maintains skybin setup
         self.skybin_feeder = None
-        if getattr(self.config, 'skybin_feed', True):
+        if getattr(self.config, 'skybin_feed', False):
             try:
                 self.skybin_feeder = SkyBinFeeder(
                     SkyBinFeederConfig(
