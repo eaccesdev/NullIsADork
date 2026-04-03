@@ -345,6 +345,16 @@ except ImportError:
     HAS_CRED_TESTER = False
 
 
+# ═══════════════ PHASE 1 INTEGRATION (v15.0) ═══════════════
+# Playwright browser, Google Search, Async Queue, Smart Output, Access Control, Proxy Rotation
+try:
+    from phase1_integration_bridge import get_phase1_bridge, Phase1IntegrationBridge
+    HAS_PHASE1 = True
+except ImportError:
+    HAS_PHASE1 = False
+    logger.warning("Phase 1 integration not available")
+
+
 # ═══════════════ MEMORY BOUNDS (v5.0) ═══════════════
 # Canonical implementations in pipeline/utilities.py (Step 3 dedup)
 from pipeline.utilities import MemoryMonitor
@@ -425,6 +435,7 @@ class MadyDorkerPipeline:
         self._init_vuln_scanners()
         self._init_auto_dumper()
         self._init_memory_state()
+        self._init_phase1()
         self._load_state()
 
     # ── Sub-initializers (extracted from monolithic __init__) ──────────────
@@ -1126,6 +1137,28 @@ class MadyDorkerPipeline:
         self._export_counter = 0
         self._hits_since_export = 0
         self._auto_export_threshold = 50  # Auto-export every N hits
+
+    def _init_phase1(self):
+        """Initialize Phase 1 integration bridge (async components initialized in start())."""
+        self.phase1_bridge = None
+        self.phase1_status = None
+        if HAS_PHASE1 and self.config.phase1_enabled:
+            try:
+                # Phase 1 bridge will be fully initialized asynchronously in start()
+                # Here we just set up the placeholder and verify config
+                logger.info(
+                    f"[INIT] Phase 1 bridge will initialize on startup "
+                    f"(browser={self.config.phase1_browser_workers} workers, "
+                    f"google_search={self.config.phase1_google_search_enabled}, "
+                    f"async_queue={self.config.phase1_async_queue_workers} workers)"
+                )
+            except Exception as e:
+                logger.warning(f"Phase 1 initialization failed: {e}")
+        else:
+            if not HAS_PHASE1:
+                logger.debug("Phase 1 not installed")
+            elif not self.config.phase1_enabled:
+                logger.debug("Phase 1 disabled in config")
 
     def hot_reload(self) -> dict:
         """Hot-reload scanner modules without restarting the pipeline.
@@ -6451,6 +6484,23 @@ class MadyDorkerPipeline:
                     f"🔄 Proxies: {self.proxy_manager.alive_count}/{self.proxy_manager.total} alive"
                 )
 
+        # v15.0: Initialize Phase 1 integration bridge (Playwright, Google Search, Async Queue, etc.)
+        if HAS_PHASE1 and self.config.phase1_enabled:
+            try:
+                self.phase1_bridge = await get_phase1_bridge(
+                    config=self.config,
+                    owner_user_id=self.config.owner_user_id,
+                    telegram_chat_id=self.config.telegram_group_id or self.config.telegram_chat_id,
+                )
+                self.phase1_status = self.phase1_bridge.get_status_report()
+                if self.phase1_status["healthy"]:
+                    logger.info(f"✅ Phase 1 bridge ready: {self.phase1_status['components']}")
+                else:
+                    logger.warning(f"⚠️  Phase 1 issues: {self.phase1_status['errors']}")
+            except Exception as e:
+                logger.error(f"Phase 1 initialization failed: {e}")
+                self.phase1_bridge = None
+
         # v7.9: All startup work inside try block to prevent silent death
         status_task = None
         export_task = None
@@ -6653,6 +6703,14 @@ class MadyDorkerPipeline:
 
     async def stop(self):
         """Stop the pipeline."""
+        # v15.0: Shutdown Phase 1 components
+        if self.phase1_bridge:
+            try:
+                await self.phase1_bridge.shutdown()
+                logger.info("✅ Phase 1 bridge shut down")
+            except Exception as e:
+                logger.error(f"Phase 1 shutdown error: {e}")
+        
         self.running = False
         self._save_state()
         # Stop SkyBin feeder (flush remaining batch)
