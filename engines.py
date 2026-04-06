@@ -4582,13 +4582,14 @@ class GoogleStealthSearch(SearchEngine):
                 locale="en-US",
                 timezone_id="America/New_York",
             )
-            # Apply stealth patches
+            # Apply stealth patches (v2 API: Stealth().apply_stealth_async)
+            pg = await context.new_page()
             try:
-                from playwright_stealth import stealth_async
-                pg = await context.new_page()
-                await stealth_async(pg)
-            except ImportError:
-                pg = await context.new_page()
+                from playwright_stealth import Stealth
+                _stealth = Stealth()
+                await _stealth.apply_stealth_async(pg)
+            except (ImportError, Exception) as _se:
+                logger.debug(f"[GoogleStealth] stealth patches skipped: {_se}")
 
             await pg.goto(url, wait_until="domcontentloaded", timeout=20000)
             await asyncio.sleep(random.uniform(1.0, 2.5))  # Human-like delay

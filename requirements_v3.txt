@@ -19,6 +19,9 @@ anticaptchaofficial>=1.0.0
 # DNS & network
 dnspython>=2.4.0
 
+# System monitoring (WebApp panel)
+psutil>=6.0.0
+
 # Database & ORM (Phase 3)
 sqlalchemy>=2.0.0
 psycopg2-binary>=2.9.9

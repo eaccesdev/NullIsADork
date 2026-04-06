@@ -26,7 +26,7 @@ MAX_RESTARTS=50
 RESTART_COUNT=0
 while [ "$RESTART_COUNT" -lt "$MAX_RESTARTS" ]; do
     echo "[+] Starting bot (attempt $((RESTART_COUNT + 1))/$MAX_RESTARTS)..."
-    python main_v3.py
+    python3 main_v3.py
     EXIT_CODE=$?
     RESTART_COUNT=$((RESTART_COUNT + 1))
     if [ "$EXIT_CODE" -eq 0 ]; then

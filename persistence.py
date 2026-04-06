@@ -2228,15 +2228,129 @@ class DorkerDB:
     def get_stats(self) -> Dict:
         with self._lock:
             conn = self._get_conn()
+            domains_seen = conn.execute("SELECT COUNT(*) FROM seen_domains").fetchone()[0]
+            vulns_found = conn.execute("SELECT COUNT(*) FROM vulnerable_urls").fetchone()[0]
+            gateways_found = conn.execute("SELECT COUNT(*) FROM gateway_keys").fetchone()[0]
+            secrets_found = conn.execute("SELECT COUNT(*) FROM found_secrets").fetchone()[0]
+            cards_found = conn.execute("SELECT COUNT(*) FROM card_data").fetchone()[0]
+            cookies_collected = conn.execute("SELECT COUNT(*) FROM cookies").fetchone()[0]
+            content_hashes = conn.execute("SELECT COUNT(*) FROM content_hashes").fetchone()[0]
+            blocked_domains = conn.execute(
+                "SELECT COUNT(*) FROM circuit_breaker WHERE blocked_until > ?",
+                (time.time(),),
+            ).fetchone()[0]
+            scans = conn.execute("SELECT COUNT(*) FROM scan_history").fetchone()[0]
+            b3_cookies = conn.execute("SELECT COUNT(*) FROM b3_cookies").fetchone()[0]
+
             return {
-                "domains_seen": conn.execute("SELECT COUNT(*) FROM seen_domains").fetchone()[0],
-                "vulns_found": conn.execute("SELECT COUNT(*) FROM vulnerable_urls").fetchone()[0],
-                "gateways_found": conn.execute("SELECT COUNT(*) FROM gateway_keys").fetchone()[0],
-                "secrets_found": conn.execute("SELECT COUNT(*) FROM found_secrets").fetchone()[0],
-                "cards_found": conn.execute("SELECT COUNT(*) FROM card_data").fetchone()[0],
-                "cookies_collected": conn.execute("SELECT COUNT(*) FROM cookies").fetchone()[0],
-                "content_hashes": conn.execute("SELECT COUNT(*) FROM content_hashes").fetchone()[0],
-                "blocked_domains": conn.execute("SELECT COUNT(*) FROM circuit_breaker WHERE blocked_until > ?", (time.time(),)).fetchone()[0],
+                "domains_seen": domains_seen,
+                "domains": domains_seen,  # Alias for legacy callers
+                "vulns_found": vulns_found,
+                "gateways_found": gateways_found,
+                "secrets_found": secrets_found,
+                "cards_found": cards_found,
+                "cookies_collected": cookies_collected,
+                "cookies": cookies_collected,  # Alias for legacy callers
+                "b3_cookies": b3_cookies,
+                "content_hashes": content_hashes,
+                "blocked_domains": blocked_domains,
+                "scans": scans,
+            }
+
+    def get_pipeline_funnel_stats(self, window_hours: int = 24) -> Dict[str, Any]:
+        """Return end-to-end operational funnel counters.
+
+        This is a defensive telemetry view used to validate throughput from
+        queued/discovered work to processed URLs and persisted findings.
+        """
+        now = time.time()
+        cutoff = now - (max(1, window_hours) * 3600)
+
+        with self._lock:
+            conn = self._get_conn()
+
+            sh_total = conn.execute(
+                "SELECT COUNT(*) FROM scan_history"
+            ).fetchone()[0]
+            sh_recent = conn.execute(
+                "SELECT COUNT(*) FROM scan_history WHERE scanned_at >= ?",
+                (cutoff,),
+            ).fetchone()[0]
+            sh_findings_recent = conn.execute(
+                "SELECT COUNT(*) FROM scan_history WHERE scanned_at >= ? AND findings_count > 0",
+                (cutoff,),
+            ).fetchone()[0]
+            sh_findings_sum_recent = conn.execute(
+                "SELECT COALESCE(SUM(findings_count), 0) FROM scan_history WHERE scanned_at >= ?",
+                (cutoff,),
+            ).fetchone()[0]
+            sh_last = conn.execute(
+                "SELECT MAX(scanned_at) FROM scan_history"
+            ).fetchone()[0]
+
+            processed_total = conn.execute(
+                "SELECT COUNT(*) FROM processed_urls"
+            ).fetchone()[0]
+            processed_recent = conn.execute(
+                "SELECT COUNT(*) FROM processed_urls WHERE processed_at >= ?",
+                (cutoff,),
+            ).fetchone()[0]
+
+            failed_total = conn.execute(
+                "SELECT COUNT(*) FROM failed_urls"
+            ).fetchone()[0]
+            failed_ge3 = conn.execute(
+                "SELECT COUNT(*) FROM failed_urls WHERE fail_count >= 3"
+            ).fetchone()[0]
+
+            vulns_total = conn.execute(
+                "SELECT COUNT(*) FROM vulnerable_urls"
+            ).fetchone()[0]
+            vulns_recent = conn.execute(
+                "SELECT COUNT(*) FROM vulnerable_urls WHERE found_at >= ?",
+                (cutoff,),
+            ).fetchone()[0]
+
+            dumps_total = conn.execute(
+                "SELECT COUNT(*) FROM dump_meta"
+            ).fetchone()[0]
+            dumps_recent = conn.execute(
+                "SELECT COUNT(*) FROM dump_meta WHERE created_at >= ?",
+                (cutoff,),
+            ).fetchone()[0]
+
+            payment_row = conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS total,
+                    SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END) AS active,
+                    COALESCE(SUM(scan_count), 0) AS total_scans,
+                    COALESCE(SUM(sqli_found), 0) AS total_sqli,
+                    COALESCE(SUM(cards_found), 0) AS total_cards
+                FROM payment_sites
+                """
+            ).fetchone()
+
+            return {
+                "window_hours": max(1, window_hours),
+                "scan_history_total": sh_total,
+                "scan_history_recent": sh_recent,
+                "scan_history_with_findings_recent": sh_findings_recent,
+                "scan_history_findings_sum_recent": sh_findings_sum_recent,
+                "scan_history_last": sh_last,
+                "processed_urls_total": processed_total,
+                "processed_urls_recent": processed_recent,
+                "failed_urls_total": failed_total,
+                "failed_urls_ge3": failed_ge3,
+                "vulns_total": vulns_total,
+                "vulns_recent": vulns_recent,
+                "dump_meta_total": dumps_total,
+                "dump_meta_recent": dumps_recent,
+                "payment_sites_total": payment_row[0] or 0,
+                "payment_sites_active": payment_row[1] or 0,
+                "payment_sites_total_scans": payment_row[2] or 0,
+                "payment_sites_total_sqli": payment_row[3] or 0,
+                "payment_sites_total_cards": payment_row[4] or 0,
             }
 
     # ═══════════════ DORK CHECKPOINT ═══════════════

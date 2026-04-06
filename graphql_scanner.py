@@ -19,6 +19,7 @@ import aiohttp
 import hashlib
 import json
 import re
+import secrets
 import time
 from dataclasses import dataclass, field
 from typing import List, Optional, Dict
@@ -93,12 +94,37 @@ CARD_FIELD_NAMES = {
     "cardholderName", "cardholder", "nameOnCard",
 }
 
+AUTH_ERROR_KEYWORDS = {
+    "unauthorized", "forbidden", "not allowed", "permission denied",
+    "access denied", "authentication", "auth required", "login required",
+}
+
+RATE_LIMIT_KEYWORDS = {
+    "too many requests", "rate limit", "throttle", "retry-after",
+    "slow down", "request limit", "temporarily blocked", "cooldown",
+    "captcha", "account locked", "too many attempts",
+}
+
+ENUMERATION_KEYWORDS = {
+    "already exists", "not found", "does not exist", "email is taken",
+    "email available", "account found", "account not found", "invalid email",
+    "user not found", "user exists", "no account", "unknown user",
+}
+
 
 class GraphQLScanner:
     """GraphQL vulnerability and misconfiguration scanner."""
 
     def __init__(self, timeout: int = 15, max_concurrent: int = 10,
-                 user_agent: str = None, proxy: str = None):
+                 user_agent: Optional[str] = None, proxy: Optional[str] = None,
+                 check_mutation_rate_limit: bool = True,
+                 check_email_enumeration: bool = True,
+                 check_auth_bruteforce: bool = True,
+                 check_unauth_creation: bool = True,
+                 check_mutation_flood: bool = True,
+                 probe_burst_rate_limit: int = 8,
+                 probe_burst_auth: int = 8,
+                 probe_burst_flood: int = 6):
         self.timeout = timeout
         self.semaphore = asyncio.Semaphore(max_concurrent)
         self.user_agent = user_agent or (
@@ -106,12 +132,20 @@ class GraphQLScanner:
             "AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36"
         )
         self.proxy = proxy
+        self.check_mutation_rate_limit = check_mutation_rate_limit
+        self.check_email_enumeration = check_email_enumeration
+        self.check_auth_bruteforce = check_auth_bruteforce
+        self.check_unauth_creation = check_unauth_creation
+        self.check_mutation_flood = check_mutation_flood
+        self.probe_burst_rate_limit = max(1, min(20, int(probe_burst_rate_limit)))
+        self.probe_burst_auth = max(1, min(20, int(probe_burst_auth)))
+        self.probe_burst_flood = max(1, min(20, int(probe_burst_flood)))
 
     async def scan(self, url: str, session: aiohttp.ClientSession,
-                   waf_name: str = None) -> List[GraphQLResult]:
+                   waf_name: Optional[str] = None) -> List[GraphQLResult]:
         """Run all GraphQL tests. Auto-discovers GraphQL endpoints."""
         self._waf_name = waf_name  # v7.8: WAF-aware routing (stored for logging)
-        results = []
+        results: List[GraphQLResult] = []
         
         # Step 1: Find GraphQL endpoint
         gql_url = await self._find_endpoint(url, session)
@@ -153,6 +187,37 @@ class GraphQLScanner:
                 gql_url, session, schema_data
             )
             results.extend(mutation_results)
+
+        # Step 7b: Sensitive mutation throttling (credential/email/cart abuse)
+        if self.check_mutation_rate_limit and schema_data and schema_data.get("operation_fields", {}).get("mutations"):
+            throttle_result = await self._test_sensitive_mutation_rate_limit(
+                gql_url, session, schema_data
+            )
+            if throttle_result:
+                results.append(throttle_result)
+
+        # Step 7c: Email enumeration patterns
+        if self.check_email_enumeration and schema_data and schema_data.get("operation_fields"):
+            enum_result = await self._test_email_enumeration(
+                gql_url, session, schema_data
+            )
+            if enum_result:
+                results.append(enum_result)
+
+        # Step 7d: Auth brute-force / credential stuffing vectors
+        if self.check_auth_bruteforce and schema_data and schema_data.get("operation_fields", {}).get("mutations"):
+            brute_result = await self._test_auth_bruteforce(
+                gql_url, session, schema_data
+            )
+            if brute_result:
+                results.append(brute_result)
+
+        # Step 7e: Unauthenticated resource creation + flood vectors
+        if self.check_unauth_creation and schema_data and schema_data.get("operation_fields", {}).get("mutations"):
+            creation_results = await self._test_unauthenticated_resource_creation(
+                gql_url, session, schema_data
+            )
+            results.extend(creation_results)
 
         # Step 8: v5.0 — Nested query DoS detection
         dos_result = await self._test_nested_dos(gql_url, session, schema_data)
@@ -262,6 +327,18 @@ class GraphQLScanner:
     async def _send_gql(self, url: str, session: aiohttp.ClientSession,
                          query_data: dict) -> Optional[dict]:
         """Send GraphQL query, return parsed JSON response (including error responses)."""
+        status, data, _ = await self._send_gql_with_status(url, session, query_data)
+        if status in (200, 400) and isinstance(data, dict):
+            return data
+        return None
+
+    async def _send_gql_with_status(
+        self,
+        url: str,
+        session: aiohttp.ClientSession,
+        query_data: dict,
+    ) -> tuple[int, Optional[dict], str]:
+        """Send GraphQL query and return HTTP status + parsed JSON/raw body."""
         headers = {
             "User-Agent": self.user_agent,
             "Content-Type": "application/json",
@@ -274,12 +351,141 @@ class GraphQLScanner:
                     ssl=False, allow_redirects=True, proxy=self.proxy,
                     timeout=aiohttp.ClientTimeout(total=self.timeout)
                 ) as resp:
-                    # Accept 200 and 400 (GraphQL often returns 400 with useful error data)
-                    if resp.status in (200, 400):
-                        return await resp.json(content_type=None)
+                    body = await resp.text(errors="ignore")
+                    parsed: Optional[dict] = None
+                    try:
+                        raw_json = json.loads(body) if body else None
+                        if isinstance(raw_json, dict):
+                            parsed = raw_json
+                    except Exception:
+                        parsed = None
+                    return resp.status, parsed, body
         except Exception as e:
             logger.debug(f"GraphQL request error: {e}")
-        return None
+        return 0, None, ""
+
+    @staticmethod
+    def _type_to_string(type_obj: dict) -> str:
+        """Convert nested GraphQL type object to a compact string."""
+        if not type_obj:
+            return "Unknown"
+        kind = type_obj.get("kind")
+        name = type_obj.get("name")
+        of_type = type_obj.get("ofType") or {}
+        if kind == "NON_NULL":
+            return f"{GraphQLScanner._type_to_string(of_type)}!"
+        if kind == "LIST":
+            return f"[{GraphQLScanner._type_to_string(of_type)}]"
+        return name or kind or "Unknown"
+
+    @staticmethod
+    def _unwrap_type(type_obj: dict) -> dict:
+        """Resolve GraphQL NON_NULL/LIST wrappers to the underlying type."""
+        resolved = type_obj or {}
+        while resolved and resolved.get("kind") in ("NON_NULL", "LIST"):
+            resolved = resolved.get("ofType") or {}
+        return resolved
+
+    @staticmethod
+    def _has_auth_error(data: Optional[dict], body: str = "") -> bool:
+        """Heuristic for authorization/authentication failures."""
+        hay = (json.dumps(data) if data else body).lower()
+        return any(k in hay for k in AUTH_ERROR_KEYWORDS)
+
+    @staticmethod
+    def _is_rate_limited(status: int, data: Optional[dict], body: str = "") -> bool:
+        """Heuristic for endpoint-level anti-abuse protections."""
+        if status == 429:
+            return True
+        hay = (json.dumps(data) if data else body).lower()
+        return any(k in hay for k in RATE_LIMIT_KEYWORDS)
+
+    @staticmethod
+    def _response_signature(status: int, data: Optional[dict], body: str = "") -> str:
+        """Normalize a response into a stable signature for diffing."""
+        raw = json.dumps(data, sort_keys=True) if data else body
+        normalized = raw.lower()
+        normalized = re.sub(r"[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}", "<email>", normalized)
+        normalized = re.sub(r"\b\d{5,}\b", "<num>", normalized)
+        normalized = re.sub(r"[\"'](?:[a-f0-9]{16,}|[a-z0-9_-]{24,})[\"']", '"<token>"', normalized)
+        normalized = re.sub(r"\s+", " ", normalized).strip()[:2500]
+        return hashlib.md5(f"{status}:{normalized}".encode()).hexdigest()
+
+    def _build_operation_fields(self, schema: dict) -> dict:
+        """Extract query/mutation field metadata from introspection schema."""
+        types = schema.get("types", []) or []
+        by_name = {t.get("name"): t for t in types if t.get("name")}
+        operation_fields: Dict[str, List[dict]] = {"queries": [], "mutations": []}
+
+        for op_key, out_key in (("queryType", "queries"), ("mutationType", "mutations")):
+            op_type_name = (schema.get(op_key) or {}).get("name")
+            if not op_type_name:
+                continue
+            op_type = by_name.get(op_type_name) or {}
+            for field_obj in (op_type.get("fields") or []):
+                resolved = self._unwrap_type(field_obj.get("type") or {})
+                args = []
+                for arg in (field_obj.get("args") or []):
+                    arg_type = arg.get("type") or {}
+                    args.append({
+                        "name": arg.get("name", ""),
+                        "type": self._type_to_string(arg_type),
+                        "base_type": (self._unwrap_type(arg_type).get("name")
+                                      or self._unwrap_type(arg_type).get("kind", "Unknown")),
+                    })
+                operation_fields[out_key].append({
+                    "name": field_obj.get("name", ""),
+                    "returns_object": resolved.get("kind") in ("OBJECT", "INTERFACE", "UNION"),
+                    "args": args,
+                })
+        return operation_fields
+
+    def _arg_literal(self, arg_name: str, base_type: str,
+                     nonce: str = "", email_value: Optional[str] = None) -> str:
+        """Build a safe GraphQL argument literal from an argument name/type."""
+        name_l = (arg_name or "").lower()
+        base_l = (base_type or "").lower()
+
+        if base_l in ("int", "float") or any(k in name_l for k in ("count", "qty", "quantity", "amount")):
+            return "1"
+        if base_l == "boolean":
+            return "false"
+
+        if "email" in name_l:
+            value = email_value or f"probe_{nonce}@example.invalid"
+        elif any(k in name_l for k in ("password", "pass", "passwd")):
+            value = f"WrongPass!{nonce}"
+        elif any(k in name_l for k in ("username", "user", "login")):
+            value = f"probe_user_{nonce}"
+        elif any(k in name_l for k in ("token", "otp", "code")):
+            value = "000000"
+        elif any(k in name_l for k in ("id", "userid", "user_id")):
+            value = "1"
+        elif any(k in name_l for k in ("cart", "order", "item", "sku", "product")):
+            value = f"TEST-{nonce or 'SKU'}"
+        else:
+            value = f"probe_{nonce or 'x'}"
+        return json.dumps(value)
+
+    def _build_operation_query(
+        self,
+        field_obj: dict,
+        operation: str,
+        nonce: str = "",
+        email_value: Optional[str] = None,
+    ) -> str:
+        """Build a minimal valid query/mutation call for a field."""
+        args = field_obj.get("args") or []
+        arg_parts = []
+        for arg in args[:4]:  # Keep requests small
+            arg_name = arg.get("name", "")
+            base_type = arg.get("base_type", "String")
+            arg_parts.append(f"{arg_name}: {self._arg_literal(arg_name, base_type, nonce, email_value)}")
+        args_blob = f"({', '.join(arg_parts)})" if arg_parts else ""
+        fname = field_obj.get("name", "")
+        if field_obj.get("returns_object"):
+            return f"{operation} {{ {fname}{args_blob} {{ __typename }} }}"
+        return f"{operation} {{ {fname}{args_blob} }}"
 
     async def _test_introspection(self, url: str,
                                    session: aiohttp.ClientSession) -> Optional[GraphQLResult]:
@@ -332,6 +538,8 @@ class GraphQLScanner:
                     for f in (t.get("fields") or []):
                         mutation_names.append(f.get("name", ""))
 
+        operation_fields = self._build_operation_fields(schema)
+
         result = GraphQLResult(
             url=url,
             vulnerable=True,
@@ -347,6 +555,7 @@ class GraphQLScanner:
                 "types_count": len(types),
                 "mutations": mutation_names[:20],
                 "type_names": [t.get("name") for t in types if not t.get("name", "").startswith("__")][:50],
+                "operation_fields": operation_fields,
             },
             sensitive_types=sensitive_found[:50],
         )
@@ -426,12 +635,13 @@ class GraphQLScanner:
                             suggestions_found.append(f"{type_name}.{field_name}")
 
         if suggestions_found:
+            top_suggestions = sorted(set(suggestions_found))[:10]
             return GraphQLResult(
                 url=url,
                 vulnerable=True,
                 technique="GraphQL field suggestion leak",
                 confidence=0.65,
-                details=f"Suggestions revealed: {', '.join(set(suggestions_found)[:10])}",
+                details=f"Suggestions revealed: {', '.join(top_suggestions)}",
             )
 
         return None
@@ -509,7 +719,7 @@ class GraphQLScanner:
         Uses introspection data to generate targeted queries with SQLi/XSS
         payloads in each argument of each query/mutation field.
         """
-        results = []
+        results: List[GraphQLResult] = []
 
         # Get the full schema from a fresh introspection (we need args)
         data = await self._send_gql(url, session, INTROSPECTION_QUERY)
@@ -618,7 +828,7 @@ class GraphQLScanner:
         Attempts to call mutations that modify other users' data using
         guessable IDs, and checks if authorization is properly enforced.
         """
-        results = []
+        results: List[GraphQLResult] = []
         mutations = schema_data.get("mutations", [])
         if not mutations:
             return results
@@ -679,6 +889,242 @@ class GraphQLScanner:
                         break  # One IDOR per mutation is enough
 
                 tested += 1
+
+        return results
+
+    async def _test_sensitive_mutation_rate_limit(
+        self, url: str, session: aiohttp.ClientSession, schema_data: dict,
+    ) -> Optional[GraphQLResult]:
+        """Check if high-risk mutations enforce anti-abuse throttling."""
+        mutations = schema_data.get("operation_fields", {}).get("mutations", [])
+        if not mutations:
+            return None
+
+        sensitive = [
+            m for m in mutations
+            if re.search(
+                r"(login|signin|token|password|reset|forgot|register|signup|"
+                r"subscribe|newsletter|cart|checkout|order|create)",
+                m.get("name", ""),
+                re.I,
+            )
+        ][:4]
+        if not sensitive:
+            return None
+
+        burst_size = self.probe_burst_rate_limit
+        for field_obj in sensitive:
+            rate_limited = 0
+            processed = 0
+            fname = field_obj.get("name", "")
+            for i in range(burst_size):
+                nonce = secrets.token_hex(3) + str(i)
+                query = self._build_operation_query(field_obj, "mutation", nonce=nonce)
+                status, data, body = await self._send_gql_with_status(url, session, {"query": query})
+                if status == 0:
+                    continue
+                if self._is_rate_limited(status, data, body):
+                    rate_limited += 1
+                elif status in (200, 400, 401, 403):
+                    processed += 1
+
+            if processed >= 6 and rate_limited == 0:
+                return GraphQLResult(
+                    url=url,
+                    vulnerable=True,
+                    technique="GraphQL sensitive mutation missing rate limit",
+                    confidence=0.82,
+                    details=(
+                        f"Mutation '{fname}' handled {processed}/{burst_size} rapid requests "
+                        f"with no throttle/lockout indicators"
+                    ),
+                )
+
+        return None
+
+    async def _test_email_enumeration(
+        self, url: str, session: aiohttp.ClientSession, schema_data: dict,
+    ) -> Optional[GraphQLResult]:
+        """Detect account/email enumeration via response-differential behavior."""
+        operations = []
+        operation_fields = schema_data.get("operation_fields", {})
+        for field_obj in operation_fields.get("queries", []):
+            operations.append(("query", field_obj))
+        for field_obj in operation_fields.get("mutations", []):
+            operations.append(("mutation", field_obj))
+
+        candidates = []
+        for op, field_obj in operations:
+            name = field_obj.get("name", "")
+            args = field_obj.get("args") or []
+            if not any("email" in (a.get("name", "").lower()) for a in args):
+                continue
+            if not re.search(r"(email|exists|available|forgot|reset|login|register|token|user)", name, re.I):
+                continue
+            candidates.append((op, field_obj))
+
+        if not candidates:
+            return None
+
+        domain = urlparse(url).netloc.split(":")[0] or "example.com"
+        probe_existing = f"admin@{domain}"
+        probe_random = f"nouser_{secrets.token_hex(4)}@{domain}"
+
+        for op, field_obj in candidates[:4]:
+            q1 = self._build_operation_query(field_obj, op, nonce="enum1", email_value=probe_existing)
+            q2 = self._build_operation_query(field_obj, op, nonce="enum2", email_value=probe_random)
+
+            s1, d1, b1 = await self._send_gql_with_status(url, session, {"query": q1})
+            s2, d2, b2 = await self._send_gql_with_status(url, session, {"query": q2})
+            if s1 == 0 or s2 == 0:
+                continue
+
+            sig1 = self._response_signature(s1, d1, b1)
+            sig2 = self._response_signature(s2, d2, b2)
+            if sig1 == sig2:
+                continue
+
+            body_mix = (json.dumps(d1) + " " + json.dumps(d2) + " " + b1 + " " + b2).lower()
+            keyword_hits = [k for k in ENUMERATION_KEYWORDS if k in body_mix]
+            if keyword_hits or (s1 != s2):
+                return GraphQLResult(
+                    url=url,
+                    vulnerable=True,
+                    technique="GraphQL email enumeration",
+                    confidence=0.78 if keyword_hits else 0.68,
+                    details=(
+                        f"Field '{field_obj.get('name', '')}' returned distinguishable responses "
+                        f"for two email probes"
+                        + (f" (keywords: {', '.join(sorted(set(keyword_hits))[:3])})" if keyword_hits else "")
+                    ),
+                )
+
+        return None
+
+    async def _test_auth_bruteforce(
+        self, url: str, session: aiohttp.ClientSession, schema_data: dict,
+    ) -> Optional[GraphQLResult]:
+        """Check credential-stuffing/brute-force resistance on auth mutations."""
+        mutations = schema_data.get("operation_fields", {}).get("mutations", [])
+        if not mutations:
+            return None
+
+        auth_mutations = []
+        for m in mutations:
+            name = m.get("name", "")
+            args = m.get("args") or []
+            arg_names = " ".join(a.get("name", "").lower() for a in args)
+            if re.search(r"(login|signin|auth|token|session|otp|verify|password|reset)", name, re.I):
+                if any(k in arg_names for k in ("password", "pass", "email", "username", "token", "otp", "code")):
+                    auth_mutations.append(m)
+
+        if not auth_mutations:
+            return None
+
+        for field_obj in auth_mutations[:3]:
+            processed = 0
+            limited = 0
+            lockout_signals = 0
+            fname = field_obj.get("name", "")
+
+            for i in range(self.probe_burst_auth):
+                nonce = secrets.token_hex(2) + str(i)
+                query = self._build_operation_query(field_obj, "mutation", nonce=nonce)
+                status, data, body = await self._send_gql_with_status(url, session, {"query": query})
+                if status == 0:
+                    continue
+                if self._is_rate_limited(status, data, body):
+                    limited += 1
+                if status in (200, 400, 401, 403):
+                    processed += 1
+                mix = (json.dumps(data) if data else body).lower()
+                if any(k in mix for k in ("account locked", "lockout", "captcha", "too many attempts")):
+                    lockout_signals += 1
+
+            auth_processed_threshold = max(3, self.probe_burst_auth - 2)
+            if processed >= auth_processed_threshold and limited == 0 and lockout_signals == 0:
+                return GraphQLResult(
+                    url=url,
+                    vulnerable=True,
+                    technique="GraphQL auth brute-force / credential stuffing vector",
+                    confidence=0.80,
+                    details=(
+                        f"Auth mutation '{fname}' accepted {processed} rapid invalid attempts "
+                        f"without lockout/captcha/rate-limit indicators"
+                    ),
+                )
+
+        return None
+
+    async def _test_unauthenticated_resource_creation(
+        self, url: str, session: aiohttp.ClientSession, schema_data: dict,
+    ) -> List[GraphQLResult]:
+        """Detect unauthenticated resource creation and flood-prone mutations."""
+        results: List[GraphQLResult] = []
+        mutations = schema_data.get("operation_fields", {}).get("mutations", [])
+        if not mutations:
+            return results
+
+        creation_candidates = [
+            m for m in mutations
+            if re.search(
+                r"(create|register|signup|subscribe|newsletter|contact|"
+                r"forgot|reset|cart|checkout|order|additem|addtocart)",
+                m.get("name", ""),
+                re.I,
+            )
+        ]
+        if not creation_candidates:
+            return results
+
+        for field_obj in creation_candidates[:4]:
+            fname = field_obj.get("name", "")
+            probe = self._build_operation_query(field_obj, "mutation", nonce=secrets.token_hex(3))
+            status, data, body = await self._send_gql_with_status(url, session, {"query": probe})
+            if status == 0:
+                continue
+
+            success_without_auth = (
+                status in (200, 201)
+                and data is not None
+                and bool((data.get("data") or {}).get(fname))
+                and not self._has_auth_error(data, body)
+            )
+            if success_without_auth:
+                results.append(GraphQLResult(
+                    url=url,
+                    vulnerable=True,
+                    technique="GraphQL unauthenticated resource creation",
+                    confidence=0.86,
+                    details=f"Mutation '{fname}' returned data without auth error",
+                ))
+
+            # Flood probe for email-bomb/cart-flood style mutations
+            if self.check_mutation_flood and re.search(r"(newsletter|subscribe|forgot|reset|cart|checkout|order|addtocart)", fname, re.I):
+                limited = 0
+                processed = 0
+                for i in range(self.probe_burst_flood):
+                    q = self._build_operation_query(field_obj, "mutation", nonce=f"flood{i}{secrets.token_hex(1)}")
+                    s, d, b = await self._send_gql_with_status(url, session, {"query": q})
+                    if s == 0:
+                        continue
+                    if self._is_rate_limited(s, d, b):
+                        limited += 1
+                    elif s in (200, 201, 400):
+                        processed += 1
+
+                flood_processed_threshold = max(3, self.probe_burst_flood - 1)
+                if processed >= flood_processed_threshold and limited == 0:
+                    results.append(GraphQLResult(
+                        url=url,
+                        vulnerable=True,
+                        technique="GraphQL mutation flood vector (email/cart)",
+                        confidence=0.79,
+                        details=(
+                            f"Mutation '{fname}' handled {processed}/{self.probe_burst_flood} burst requests with no throttling "
+                            f"(email bombing/cart flooding risk)"
+                        ),
+                    ))
 
         return results
 
@@ -1238,7 +1684,7 @@ class GraphQLScanner:
         try:
             async with session.ws_connect(
                 ws_url, ssl=False,
-                timeout=aiohttp.ClientTimeout(total=8),
+                timeout=aiohttp.ClientWSTimeout(ws_receive=8, ws_close=8),
                 protocols=["graphql-transport-ws", "graphql-ws"],
             ) as ws:
                 # Send connection_init
@@ -1335,6 +1781,14 @@ class GraphQLScanner:
         if "idor" in tech and "privilege" in tech:
             return "critical"
         if "mutation idor" in tech:
+            return "high"
+        if "unauthenticated resource creation" in tech:
+            return "critical"
+        if "missing rate limit" in tech or "brute-force" in tech or "credential stuffing" in tech:
+            return "high"
+        if "email enumeration" in tech:
+            return "medium"
+        if "flood vector" in tech:
             return "high"
         # High: introspection with sensitive types, subscription data leak
         if "introspection" in tech and result.sensitive_types:

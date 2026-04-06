@@ -187,8 +187,8 @@ class DorkerConfig:
     engine_shuffle: bool = True
     engine_fallback: bool = True
 
-    # =============== PROXY (Disabled - using rate-limiting instead) ===============
-    use_proxies: bool = False  # v14.1: Disabled — using rate-limiting + user-agent rotation instead
+    # =============== PROXY (Enabled — server IP blocked by all search engines) ===============
+    use_proxies: bool = True  # v16: Re-enabled — server IP flagged by all search engines
     # Premium proxy via env var (host:port:user:pass) — never hardcode credentials
     proxy_url: str = os.getenv("PROXY_URL", "")
     # Residential proxy for premium engines (DDG/Bing/Google/Brave/Startpage)
@@ -199,16 +199,16 @@ class DorkerConfig:
     )
     proxy_files: List[str] = field(
         default_factory=lambda: [
-            "/home/nulladmin/NullIsADork/proxies.csv",  # Server path (fallback)
+            "/home/nulladmin/NullIsADork/live_proxies.txt",  # v16: Authenticated residential proxies
         ]
     )
-    proxy_file: str = "proxies.txt"  # Legacy fallback
+    proxy_file: str = "live_proxies.txt"  # Legacy fallback
     proxy_rotation_strategy: str = (
         "weighted"  # round_robin, random, least_recently_used, weighted
     )
     proxy_ban_threshold: int = 5  # Consecutive failures before auto-ban
     proxy_ban_duration: int = 600  # Seconds to ban a failing proxy
-    proxy_health_check: bool = True  # Test proxies on startup
+    proxy_health_check: bool = False  # v16: Disabled on startup — test lazily to speed up boot
     proxy_health_interval: int = 60  # Seconds between background health checks
     proxy_health_timeout: int = 5  # Timeout per proxy health check
     proxy_country_filter: List[str] = field(default_factory=list)  # e.g. ["US", "CA"]
@@ -232,7 +232,7 @@ class DorkerConfig:
     phase1_google_search_delay_min: float = 0.5  # Minimum delay between searches (seconds)
     phase1_google_search_delay_max: float = 1.5  # Maximum delay between searches (seconds)
     phase1_async_queue_enabled: bool = True  # Enable async task queue
-    phase1_async_queue_workers: int = 20  # 20-core: Max async queue workers
+    phase1_async_queue_workers: int = 8  # Reduced from 20 to free up resources
     phase1_async_queue_priority_support: bool = True  # Support HIGH/NORMAL/LOW priority
     phase1_output_handler_enabled: bool = True  # Enable smart output formatting
     phase1_access_control_enabled: bool = True  # Enable RBAC and user tracking
@@ -316,7 +316,7 @@ class DorkerConfig:
     browser_enabled: bool = True  # v10l: re-enabled — 62GB RAM absorbs Playwright leaks
     browser_headless: bool = True  # Run headless (no visible window)
     browser_max_concurrent: int = 25  # v10m: 15→25 — each chrome ~500MB, 25×500MB=12.5GB, 41GB free
-    browser_page_timeout: int = 20000  # BEAST MODE: faster timeout (ms)
+    browser_page_timeout: int = 10000  # v15: 20s→10s — Faster browser timeout to prevent hang cascade
     browser_parallel: bool = True  # v8.2: run browser engines in parallel, not sequentially
     browser_as_primary: bool = False  # v8.9: fallback-only — saves memory, HTTP handles most engines fine
     browser_engines: List[str] = field(
@@ -561,17 +561,17 @@ class DorkerConfig:
     auto_start_pipeline: bool = (
         True  # Auto-start dorking on bot startup (no /dorkon needed)
     )
-    dorks_per_cycle: int = 4500  # v14: 3000→4500 — 92GB available, increased dork volume
-    cycle_max_time: int = 7200  # BEAST MODE: 2 hour cycles
-    cycle_max_urls: int = 120000  # v14: 80k→120k — 92GB available RAM, larger batches
+    dorks_per_cycle: int = 500  # Reduced from 1500 for web panel responsiveness
+    cycle_max_time: int = 14400  # 4 hours per cycle (was 2 hours) - spread workload
+    cycle_max_urls: int = 40000  # Reduced from 120k to balance scanning vs responsiveness
     pool_refresh_cycles: int = 10  # v7.9: Rebuild master dork pool every N cycles
-    url_process_timeout: int = 180  # v13: 120→180 — new server is faster, can afford longer timeouts
-    recon_time_budget: float = 30.0  # v8.4: max seconds for recon stages before skipping to SQLi
+    url_process_timeout: int = 300  # v16: 60→300 — SQLi(90s)+Dump(90s)+checkout+crawl need room; stage timeouts cap each step
+    recon_time_budget: float = 15.0  # v15: 30→15 — Detect slow sites faster, skip to SQLi earlier
 
     # v10f: Max retries per URL before giving up (was unset, defaulted to 3)
     max_url_retries: int = 2
-    # v10f: Hard timeout on the parallel vuln scanner gather block
-    scanner_gather_timeout: float = 60.0
+    # v15: Hard timeout on the parallel vuln scanner gather block (was 60s)
+    scanner_gather_timeout: float = 30.0
     # v14: 94GB RAM server — raise memory ceiling to 75GB to let all subsystems breathe
     # 75GB is only 80% of available, safe headroom for OS/kernel buffers.
     max_memory_mb: int = 75000  # v14: 64000→75000 — 94GB available, increased memory budget
@@ -593,7 +593,7 @@ class DorkerConfig:
     engine_health_cooldown: int = 120  # BEAST MODE: faster engine recovery
 
     # =============== CONCURRENT PROCESSING ===============
-    concurrent_url_limit: int = 1500  # v14: 1000→1500 — 92GB available RAM, increased headroom
+    concurrent_url_limit: int = 300  # Reduced from 1500 for panel responsiveness (was causing 70%+ CPU)
     dork_batch_size: int = 280  # v14: 160→280 — 64 parallel engines can consume larger batches
     flaresolverr_fallback: bool = True  # Use FlareSolverr when aiohttp gets few pages
 
@@ -622,6 +622,16 @@ class DorkerConfig:
     xxe_enabled: bool = True
     jwt_enabled: bool = True
     graphql_enabled: bool = True
+    # GraphQL abuse/misconfiguration checks (non-invasive detection layer)
+    graphql_check_mutation_rate_limit: bool = True
+    graphql_check_email_enumeration: bool = True
+    graphql_check_auth_bruteforce: bool = True
+    graphql_check_unauth_creation: bool = True
+    graphql_check_mutation_flood: bool = True
+    # Probe tuning knobs (keep modest defaults to reduce noisy traffic)
+    graphql_probe_burst_rate_limit: int = 8
+    graphql_probe_burst_auth: int = 8
+    graphql_probe_burst_flood: int = 6
     deser_enabled: bool = True
     smuggling_enabled: bool = True
     checkout_enabled: bool = True

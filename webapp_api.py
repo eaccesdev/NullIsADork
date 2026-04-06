@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import re
+import ssl
 import struct
 import time
 import urllib.parse
@@ -2083,15 +2084,32 @@ class MadyWebApp:
         logger.debug("WebApp log hook installed")
 
     async def start(self):
-        """Start the aiohttp server."""
+        """Start the aiohttp server with SSL support."""
         self._runner = web.AppRunner(self.app)
         await self._runner.setup()
-        site = web.TCPSite(self._runner, self.host, self.port)
+        
+        # Try to load SSL certificate for HTTPS
+        ssl_context = None
+        cert_file = Path(__file__).parent / "webapp.crt"
+        key_file = Path(__file__).parent / "webapp.key"
+        
+        if cert_file.exists() and key_file.exists():
+            try:
+                ssl_context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+                ssl_context.load_cert_chain(str(cert_file), str(key_file))
+                logger.info(f"Loading SSL certificate: {cert_file}")
+            except Exception as e:
+                logger.warning(f"Failed to load SSL certificate: {e}. Running on HTTP.")
+        
+        # Create site with SSL if certificate is available
+        site = web.TCPSite(self._runner, self.host, self.port, ssl_context=ssl_context)
+        protocol = "https" if ssl_context else "http"
+            
         await site.start()
         self._broadcast_task = asyncio.create_task(self._periodic_stats_broadcast())
         self._install_log_hook()
         self.push_log("info", "webapp", "🌸 WebApp server started")
-        logger.info(f"🌸 MadyDorker WebApp started on http://{self.host}:{self.port}")
+        logger.info(f"🌸 MadyDorker WebApp started on {protocol}://{self.host}:{self.port}")
 
     async def stop(self):
         """Stop the aiohttp server."""
